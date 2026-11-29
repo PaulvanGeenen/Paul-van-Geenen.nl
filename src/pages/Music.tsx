@@ -59,6 +59,8 @@ interface Track {
   thumbnailJpg?: string;
   barcodePng?: string;
   videoMov?: string;
+  videoPortrait?: string;
+  videoLandscape?: string;
   subtitles?: {
     GB?: string;
     NL?: string;
@@ -366,7 +368,9 @@ export const normalizeTrack = (t: Track): Track => {
     mp3: mp3Url,
     audiobook: sanitizeMediaUrl(t.audiobook),
     reflection: sanitizeMediaUrl(t.reflection),
-    videoMov: sanitizeMediaUrl(t.videoMov),
+    videoMov: sanitizeMediaUrl(t.videoMov) || sanitizeMediaUrl(t.videoLandscape) || sanitizeMediaUrl(t.videoPortrait),
+    videoPortrait: sanitizeMediaUrl(t.videoPortrait),
+    videoLandscape: sanitizeMediaUrl(t.videoLandscape),
     coverJpg: coverJpg,
     portraitJpg: portraitUrl || coverJpg,
     landscapeJpg: sanitizeCoverImageUrl(t.landscapeJpg),
@@ -998,6 +1002,7 @@ export function Music() {
 
   const introAudioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lastVideoTrackIdRef = useRef<string | null>(null);
   const savedTimeRef = useRef<number>(0);
   const shouldAutoPlayRef = useRef<boolean>(false);
   const hasRegisteredListenRef = useRef<boolean>(false);
@@ -1810,16 +1815,21 @@ export function Music() {
   // Calculate effective format for a track based on user preference (sticky mode)
   const getEffectiveFormat = (track: Track | undefined, preferredFormat: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     if (!track) return 'mp3';
-    if (preferredFormat === 'video' && track.videoMov) return 'video';
+    if (preferredFormat === 'video' && (track.videoMov || track.videoPortrait || track.videoLandscape)) return 'video';
     if (preferredFormat === 'audiobook' && track.audiobook) return 'audiobook';
     if (preferredFormat === 'reflection' && track.reflection) return 'reflection';
     return 'mp3';
   };
 
-  // Handle media URL retrieval based on effective format
+  // Handle media URL retrieval based on effective format & current device orientation
   const getMediaUrl = (track: Track | undefined, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     if (!track) return undefined;
-    if (format === 'video' && track.videoMov) return track.videoMov;
+    if (format === 'video') {
+      if (orientation === 'portrait') {
+        return track.videoPortrait || track.videoMov || track.videoLandscape;
+      }
+      return track.videoLandscape || track.videoMov || track.videoPortrait;
+    }
     if (format === 'audiobook' && track.audiobook) return track.audiobook;
     if (format === 'reflection' && track.reflection) return track.reflection;
     return track.mp3;
@@ -1948,7 +1958,8 @@ export function Music() {
     return () => clearInterval(interval);
   }, [isPlaying, isVideo, selectedFormat, currentTrack]);
 
-  // Ensure video element begins playing automatically as soon as it mounts in player phase
+  // Ensure video element begins playing automatically as soon as it mounts in player phase,
+  // and seamlessly switches between Portrait and Landscape video files at the exact currentTime on device rotation
   useEffect(() => {
     if (phase === 'player' && effectiveFormat === 'video' && currentMediaUrl) {
       const vid = videoRef.current;
@@ -1960,6 +1971,22 @@ export function Music() {
             !vid.src.endsWith(targetEncodedUrl) &&
             decodeURIComponent(vid.src) !== decodeURIComponent(currentMediaUrl));
         if (isDifferent) {
+          const isOrientationSwitchOnSameTrack =
+            Boolean(currentTrack?.id) &&
+            lastVideoTrackIdRef.current === currentTrack?.id &&
+            vid.currentTime > 0.05;
+
+          if (isOrientationSwitchOnSameTrack) {
+            const resumeAt = vid.currentTime;
+            const wasPlaying = !vid.paused;
+            savedTimeRef.current = resumeAt;
+            shouldAutoPlayRef.current = wasPlaying;
+            vid.src = currentMediaUrl;
+            vid.load();
+            return;
+          }
+
+          lastVideoTrackIdRef.current = currentTrack?.id || null;
           vid.src = currentMediaUrl;
         }
         // During the end-of-track fade transition or unlock ceremony, only preload; playback starts after the fade-in
@@ -1968,7 +1995,7 @@ export function Music() {
         }
       }
     }
-  }, [phase, effectiveFormat, currentMediaUrl, currentTrackIndex]);
+  }, [phase, effectiveFormat, currentMediaUrl, currentTrackIndex, currentTrack?.id]);
 
   // Track rating state (persisted locally on device per track + format)
   const [userRating, setUserRating] = useState<'up' | 'down' | null>(null);
@@ -4895,6 +4922,7 @@ export function Music() {
                     if (videoRef.current && effectiveFormat === 'video') {
                       if (savedTimeRef.current > 0) {
                         videoRef.current.currentTime = savedTimeRef.current;
+                        savedTimeRef.current = 0;
                       }
                       if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
                         shouldAutoPlayRef.current = false;

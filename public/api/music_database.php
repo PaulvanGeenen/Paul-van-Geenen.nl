@@ -185,6 +185,8 @@ function resolveTrackFiles($folderName, $title) {
         'audiobook' => null,
         'reflection' => null,
         'videoMov' => null,
+        'videoPortrait' => null,
+        'videoLandscape' => null,
         'coverJpg' => null,
         'portraitJpg' => null,
         'landscapeJpg' => null,
@@ -246,9 +248,15 @@ function resolveTrackFiles($folderName, $title) {
         else if (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false) {
             $result['reflection'] = $fileUrl;
         }
-        // Video MOV of MP4
-        else if (preg_match('/\.(mov|mp4)$/i', $f)) {
-            $result['videoMov'] = $fileUrl;
+        // Video MOV, MP4 of WebM (met automatische Portrait / Landscape herkenning)
+        else if (preg_match('/\.(mov|mp4|webm)$/i', $f)) {
+            if (strpos($fLower, 'portrait') !== false || strpos($fLower, 'staand') !== false || strpos($fLower, '9x16') !== false || strpos($fLower, '9_16') !== false) {
+                $result['videoPortrait'] = $fileUrl;
+            } else if (strpos($fLower, 'landscape') !== false || strpos($fLower, 'liggend') !== false || strpos($fLower, '16x9') !== false || strpos($fLower, '16_9') !== false) {
+                $result['videoLandscape'] = $fileUrl;
+            } else {
+                $result['videoMov'] = $fileUrl;
+            }
         }
         // Portrait afbeelding
         else if ((strpos($fLower, 'portrait') !== false || strpos($fLower, 'staand') !== false) && preg_match('/\.(jpg|jpeg|webp)$/i', $f)) {
@@ -275,6 +283,10 @@ function resolveTrackFiles($folderName, $title) {
         else if (preg_match('/\.srt$/i', $f)) {
             $result['subtitles']['DEFAULT'] = $fileUrl;
         }
+    }
+
+    if (empty($result['videoMov'])) {
+        $result['videoMov'] = $result['videoLandscape'] ?? $result['videoPortrait'] ?? null;
     }
 
     if (empty($result['portraitJpg']) && !empty($result['coverJpg'])) {
@@ -734,6 +746,8 @@ if ($action === 'get_catalog') {
                 "audiobook" => $media['audiobook'],
                 "reflection" => $media['reflection'],
                 "videoMov" => $media['videoMov'],
+                "videoPortrait" => $media['videoPortrait'],
+                "videoLandscape" => $media['videoLandscape'],
                 "coverJpg" => $media['coverJpg'],
                 "portraitJpg" => $media['portraitJpg'],
                 "landscapeJpg" => $media['landscapeJpg'],
