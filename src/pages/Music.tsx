@@ -1966,11 +1966,12 @@ export function Music() {
       const vid = videoRef.current;
       if (vid) {
         const targetEncodedUrl = encodeURI(currentMediaUrl);
+        const currentVidSrcBase = (vid.src || '').split('#')[0];
         const isDifferent =
-          !vid.src ||
-          (vid.src !== currentMediaUrl &&
-            !vid.src.endsWith(targetEncodedUrl) &&
-            decodeURIComponent(vid.src) !== decodeURIComponent(currentMediaUrl));
+          !currentVidSrcBase ||
+          (currentVidSrcBase !== currentMediaUrl &&
+            !currentVidSrcBase.endsWith(targetEncodedUrl) &&
+            decodeURIComponent(currentVidSrcBase) !== decodeURIComponent(currentMediaUrl));
         if (isDifferent) {
           const isOrientationSwitchOnSameTrack =
             Boolean(currentTrack?.id) &&
@@ -1983,7 +1984,9 @@ export function Music() {
             pendingOrientationResumeRef.current = { time: resumeAt, shouldPlay: wasPlaying };
             savedTimeRef.current = resumeAt;
             shouldAutoPlayRef.current = wasPlaying;
-            vid.src = currentMediaUrl;
+            // Media Fragment #t=... tells Android/iOS/desktop browsers to start decoding directly at resumeAt
+            // instead of flashing frame 0 (cover art) or restarting from 0:00
+            vid.src = `${currentMediaUrl}#t=${resumeAt.toFixed(2)}`;
             vid.load();
             return;
           }
@@ -4914,16 +4917,28 @@ export function Music() {
                   onTimeUpdate={() => {
                     if (effectiveFormat === 'video') handleMediaTimeUpdate(videoRef.current);
                   }}
+                  onSeeked={() => {
+                    if (videoRef.current && effectiveFormat === 'video' && pendingOrientationResumeRef.current) {
+                      const { shouldPlay } = pendingOrientationResumeRef.current;
+                      pendingOrientationResumeRef.current = null;
+                      savedTimeRef.current = 0;
+                      shouldAutoPlayRef.current = false;
+                      if (shouldPlay) {
+                        videoRef.current.play().catch(() => {});
+                      }
+                    }
+                  }}
                   onCanPlay={() => {
                     if (videoRef.current && effectiveFormat === 'video') {
                       if (pendingOrientationResumeRef.current) {
                         const { time, shouldPlay } = pendingOrientationResumeRef.current;
-                        if (Math.abs(videoRef.current.currentTime - time) > 0.35) {
+                        if (Math.abs(videoRef.current.currentTime - time) > 0.5) {
                           try {
                             videoRef.current.currentTime = time;
                           } catch {
                             // ignore
                           }
+                          return;
                         }
                         pendingOrientationResumeRef.current = null;
                         savedTimeRef.current = 0;
@@ -4943,11 +4958,6 @@ export function Music() {
                   onLoadedData={() => {
                     if (videoRef.current && effectiveFormat === 'video') {
                       if (pendingOrientationResumeRef.current) {
-                        try {
-                          videoRef.current.currentTime = pendingOrientationResumeRef.current.time;
-                        } catch {
-                          // ignore
-                        }
                         return;
                       }
                       if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {

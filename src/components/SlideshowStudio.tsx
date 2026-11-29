@@ -371,6 +371,7 @@ export function SlideshowStudio() {
   const [converterFile, setConverterFile] = useState<File | null>(null);
   const [converterMode, setConverterMode] = useState<'smart' | 'center' | 'manual'>('smart');
   const [converterFocalX, setConverterFocalX] = useState<number>(0.5);
+  const converterFocalXRef = useRef<number>(0.5);
   const [exportRunning, setExportRunning] = useState(false);
   const [exportProgress, setExportProgress] = useState<{
     phase: string;
@@ -380,6 +381,7 @@ export function SlideshowStudio() {
   } | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
   const exportPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const exportFullFrameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const converterInputRef = useRef<HTMLInputElement | null>(null);
 
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -757,11 +759,13 @@ export function SlideshowStudio() {
       const result = await convertLandscapeVideoToPortrait({
         file: converterFile,
         mode: converterMode,
-        focalX: converterFocalX,
+        focalX: converterFocalXRef.current,
+        getFocalX: () => converterFocalXRef.current,
         introPortraitCoverUrl: portraitIntroCover,
         introCoverDuration: portraitIntroCover && firstCueSec > 1 ? firstCueSec : 0,
         outroCoverStartSec: portraitIntroCover && outroStartSec > firstCueSec ? outroStartSec : 0,
         previewCanvas: exportPreviewCanvasRef.current,
+        fullFramePreviewCanvas: exportFullFrameCanvasRef.current,
         signal: controller.signal,
         onProgress: (p) => setExportProgress(p),
       });
@@ -1516,7 +1520,7 @@ export function SlideshowStudio() {
                       ? '16:9 Master Video Export (YouTube)'
                       : exportModal === 'master9x16'
                         ? '9:16 Master Video Export (Reels / Shorts)'
-                        : '16:9 → 9:16 Video Converter (Slim positioneren)'}
+                        : '16:9 → 9:16 Video Converter'}
                   </h3>
                   <p className="text-[11px] text-white/50">{trackDetail.title}</p>
                 </div>
@@ -1661,11 +1665,11 @@ export function SlideshowStudio() {
                       </div>
 
                       {converterMode === 'manual' && (
-                        <div className="pt-2 space-y-1">
+                        <div className="pt-2 space-y-1.5">
                           <div className="flex justify-between text-[11px] text-white/60">
                             <span>Links</span>
                             <span className="text-earth-gold font-mono">
-                              Focus: {Math.round(converterFocalX * 100)}%
+                              Live Focus: {Math.round(converterFocalX * 100)}%
                             </span>
                             <span>Rechts</span>
                           </div>
@@ -1673,25 +1677,50 @@ export function SlideshowStudio() {
                             type="range"
                             min={0}
                             max={1}
-                            step={0.02}
-                            disabled={exportRunning}
+                            step={0.01}
                             value={converterFocalX}
-                            onChange={(e) => setConverterFocalX(parseFloat(e.target.value))}
-                            className="w-full accent-amber-400"
+                            onChange={(e) => {
+                              const val = parseFloat(e.target.value);
+                              converterFocalXRef.current = val;
+                              setConverterFocalX(val);
+                            }}
+                            className="w-full accent-amber-400 cursor-pointer"
                           />
+                          <p className="text-[10px] text-white/45">
+                            Je kunt deze schuifbalk (of het gouden kader hieronder) <strong>live tijdens het opnemen</strong> naar links en rechts sturen!
+                          </p>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  {/* Live Preview Canvas (9:16) */}
-                  <div className="flex justify-center">
+                  {/* Full 16:9 Overview Preview with Dimmed Sides + Bright Golden 9:16 Active Window */}
+                  <div className="flex flex-col items-center gap-1.5">
                     <canvas
-                      ref={exportPreviewCanvasRef}
-                      width={180}
-                      height={320}
-                      className="w-[180px] h-[320px] rounded-xl bg-black border border-white/15 shadow-lg"
+                      ref={exportFullFrameCanvasRef}
+                      width={480}
+                      height={270}
+                      onMouseDown={(e) => {
+                        if (converterMode !== 'manual') return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                        converterFocalXRef.current = ratio;
+                        setConverterFocalX(ratio);
+                      }}
+                      onMouseMove={(e) => {
+                        if (converterMode !== 'manual' || e.buttons !== 1) return;
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                        converterFocalXRef.current = ratio;
+                        setConverterFocalX(ratio);
+                      }}
+                      className={`w-full max-w-[480px] aspect-video rounded-xl bg-black border border-white/15 shadow-lg ${
+                        converterMode === 'manual' ? 'cursor-ew-resize' : ''
+                      }`}
                     />
+                    <span className="text-[10px] text-white/45">
+                      Volledig 16:9 totaalbeeld · het heldere gouden kader is jouw 9:16 Portrait-uitsnede
+                    </span>
                   </div>
                 </>
               )}

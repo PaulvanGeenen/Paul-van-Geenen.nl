@@ -25,6 +25,8 @@ export interface ConvertVideoToPortraitOptions {
   mode: 'smart' | 'center' | 'manual';
   /** 0 = far left, 0.5 = center, 1 = far right (used when mode === 'manual') */
   focalX?: number;
+  /** Optional live getter for focalX so the user can smoothly pan left/right in real time while recording */
+  getFocalX?: () => number;
   /** Optional 9:16 portrait cover image to show during the intro before the first lyric */
   introPortraitCoverUrl?: string | null;
   /** Duration in seconds for the intro portrait cover (e.g. first cue's startSeconds) */
@@ -32,6 +34,8 @@ export interface ConvertVideoToPortraitOptions {
   /** Optional start timestamp (in seconds) after which the 9:16 portrait cover fades back in for the outro */
   outroCoverStartSec?: number;
   previewCanvas?: HTMLCanvasElement | null;
+  /** Optional 16:9 full-frame preview canvas showing dimmed outer areas + bright 9:16 crop window */
+  fullFramePreviewCanvas?: HTMLCanvasElement | null;
   signal?: AbortSignal;
   onProgress?: (progress: {
     phase: string;
@@ -572,10 +576,12 @@ export async function convertLandscapeVideoToPortrait(
     file,
     mode,
     focalX = 0.5,
+    getFocalX,
     introPortraitCoverUrl,
     introCoverDuration = 0,
     outroCoverStartSec = 0,
     previewCanvas,
+    fullFramePreviewCanvas,
     signal,
     onProgress,
   } = options;
@@ -701,7 +707,9 @@ export async function convertLandscapeVideoToPortrait(
     } else if (mode === 'center') {
       currentFocalX = 0.5;
     } else if (mode === 'manual') {
-      currentFocalX = focalX;
+      const targetX = getFocalX ? getFocalX() : focalX;
+      // Smooth cinematic pan toward the user's live slider/drag position
+      currentFocalX = currentFocalX + (targetX - currentFocalX) * 0.18;
     }
     frameCounter++;
 
@@ -713,19 +721,19 @@ export async function convertLandscapeVideoToPortrait(
 
     // If a dedicated 9:16 Portrait cover is provided for the intro/outro, overlay it cleanly
     // with smooth crossfades so neither the opening nor closing cover art is ever cropped
+    let activeCoverAlpha = 0;
     if (introCoverImg) {
-      let coverAlpha = 0;
       if (introCoverDuration > 0.5 && nowSec < introCoverDuration + CROSSFADE_SECONDS) {
-        coverAlpha =
+        activeCoverAlpha =
           nowSec <= introCoverDuration
             ? 1
             : Math.max(0, 1 - (nowSec - introCoverDuration) / CROSSFADE_SECONDS);
       } else if (outroCoverStartSec > 0 && nowSec >= outroCoverStartSec) {
-        coverAlpha = Math.min(1, (nowSec - outroCoverStartSec) / CROSSFADE_SECONDS);
+        activeCoverAlpha = Math.min(1, (nowSec - outroCoverStartSec) / CROSSFADE_SECONDS);
       }
-      if (coverAlpha > 0) {
+      if (activeCoverAlpha > 0) {
         ctx.save();
-        ctx.globalAlpha = coverAlpha;
+        ctx.globalAlpha = activeCoverAlpha;
         drawCoverFrame(ctx, introCoverImg, width, height, 0.5, 0.5, 1);
         ctx.restore();
       }
@@ -735,6 +743,38 @@ export async function convertLandscapeVideoToPortrait(
       const pCtx = previewCanvas.getContext('2d');
       if (pCtx) {
         pCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      }
+    }
+
+    // Draw full 16:9 overview with dimmed outer regions + bright golden 9:16 active window
+    if (fullFramePreviewCanvas) {
+      const fCtx = fullFramePreviewCanvas.getContext('2d');
+      if (fCtx) {
+        const fw = fullFramePreviewCanvas.width;
+        const fh = fullFramePreviewCanvas.height;
+        fCtx.fillStyle = '#000000';
+        fCtx.fillRect(0, 0, fw, fh);
+
+        // Full 16:9 frame dimmed
+        fCtx.save();
+        fCtx.globalAlpha = 0.38;
+        fCtx.drawImage(video, 0, 0, fw, fh);
+        fCtx.restore();
+
+        // Compute the 9:16 window inside the 16:9 preview
+        const winW = fh * (9 / 16);
+        const clampedX = Math.max(0, Math.min(1, currentFocalX));
+        const winX = (fw - winW) * clampedX;
+
+        // Draw the active 9:16 output (including intro/outro portrait cover!) at 100% brightness
+        fCtx.drawImage(canvas, 0, 0, width, height, winX, 0, winW, fh);
+
+        // Crisp golden frame around the active 9:16 window
+        fCtx.save();
+        fCtx.strokeStyle = '#d4af37';
+        fCtx.lineWidth = 2.5;
+        fCtx.strokeRect(winX + 1, 1, winW - 2, fh - 2);
+        fCtx.restore();
       }
     }
 
