@@ -144,6 +144,23 @@ function findTrackCover(string $trackPath): ?string {
     return $fallback;
 }
 
+function findTrackCoverVariant(string $trackPath, string $variant): ?string {
+    $entries = @scandir($trackPath);
+    if (!$entries) return null;
+    $needle = strtolower($variant);
+    foreach ($entries as $entry) {
+        if ($entry === '.' || $entry === '..') continue;
+        if (!is_file($trackPath . '/' . $entry)) continue;
+        if (!preg_match('/\.(jpg|jpeg|png|webp)$/i', $entry)) continue;
+        $lower = strtolower($entry);
+        if (strpos($lower, 'barcode') !== false || strpos($lower, 'qr') !== false) continue;
+        if (strpos($lower, $needle) !== false) {
+            return $entry;
+        }
+    }
+    return null;
+}
+
 /**
  * Parse SRT timestamp "HH:MM:SS,mmm" to float seconds.
  */
@@ -528,6 +545,8 @@ if ($action === 'get_track') {
     $txtFile = findTrackTxt($trackPath);
     $audioFile = findTrackAudio($trackPath);
     $coverFile = findTrackCover($trackPath);
+    $landscapeCoverFile = findTrackCoverVariant($trackPath, 'landscape');
+    $portraitCoverFile = findTrackCoverVariant($trackPath, 'portrait');
 
     $cues = [];
     if ($srtFile) {
@@ -571,6 +590,8 @@ if ($action === 'get_track') {
             'txtFile' => $txtFile,
             'audioUrl' => $audioFile ? encodeUrlPath($folderName . '/' . $audioFile) : null,
             'coverUrl' => $coverFile ? encodeUrlPath($folderName . '/' . $coverFile) : null,
+            'landscapeCoverUrl' => $landscapeCoverFile ? encodeUrlPath($folderName . '/' . $landscapeCoverFile) : null,
+            'portraitCoverUrl' => $portraitCoverFile ? encodeUrlPath($folderName . '/' . $portraitCoverFile) : null,
             'hasSlideshowDir' => is_dir($trackPath . '/slideshow'),
             'portraitCount' => count($portraitMap),
             'landscapeCount' => count($landscapeMap),

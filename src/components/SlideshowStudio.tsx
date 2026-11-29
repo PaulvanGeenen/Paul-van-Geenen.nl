@@ -73,6 +73,8 @@ interface TrackDetail {
   txtFile: string | null;
   audioUrl: string | null;
   coverUrl: string | null;
+  landscapeCoverUrl?: string | null;
+  portraitCoverUrl?: string | null;
   hasSlideshowDir: boolean;
   portraitCount: number;
   landscapeCount: number;
@@ -703,11 +705,16 @@ export function SlideshowStudio() {
     setExportProgress({ phase: 'Voorbereiden…', percent: 1, currentSec: 0, totalSec: 0 });
 
     try {
+      const preferredCover =
+        orientation === 'landscape'
+          ? trackDetail.landscapeCoverUrl || trackDetail.coverUrl
+          : trackDetail.portraitCoverUrl || trackDetail.coverUrl;
+
       const result = await exportTrackMasterVideo({
         title: trackDetail.title,
         orientation,
         audioUrl: toFullMediaUrl(trackDetail.audioUrl),
-        coverUrl: trackDetail.coverUrl ? toFullMediaUrl(trackDetail.coverUrl) : null,
+        coverUrl: preferredCover ? toFullMediaUrl(preferredCover) : null,
         slides,
         previewCanvas: exportPreviewCanvasRef.current,
         signal: controller.signal,

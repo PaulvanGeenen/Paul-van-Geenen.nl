@@ -222,6 +222,7 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     startSeconds: number;
     type: 'image' | 'video';
     el: HTMLImageElement | HTMLVideoElement;
+    isCover?: boolean;
   }
 
   const assets: LoadedAsset[] = [];
@@ -231,7 +232,7 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       const coverImg = await loadImage(coverUrl);
       // Use cover at t=0 if first slide starts after 0.5s
       if (sortedSlides.length === 0 || sortedSlides[0].startSeconds > 0.5) {
-        assets.push({ startSeconds: 0, type: 'image', el: coverImg });
+        assets.push({ startSeconds: 0, type: 'image', el: coverImg, isCover: true });
       }
     } catch {
       // ignore missing cover
@@ -390,10 +391,32 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       if (!asset || alpha <= 0) return;
       ctx.save();
       ctx.globalAlpha = alpha;
-      const elapsedOnSlide = Math.max(0, nowSec - asset.startSeconds);
-      // Subtle Ken Burns zoom on still images (1.0 -> 1.06 over 12s)
-      const zoom = asset.type === 'image' ? 1 + Math.min(0.06, elapsedOnSlide * 0.005) : 1;
-      drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.42, zoom);
+      if (asset.isCover && asset.el instanceof HTMLImageElement) {
+        // Never crop title text off the intro cover:
+        // If aspect ratio matches closely (e.g. landscape cover in 16:9), fill edge-to-edge cleanly with zoom=1.
+        // If aspect ratio differs significantly (e.g. 1:1 fallback cover), draw full cover centered over a soft blurred backdrop.
+        const imgW = asset.el.naturalWidth || asset.el.width;
+        const imgH = asset.el.naturalHeight || asset.el.height;
+        const imgRatio = imgW / Math.max(1, imgH);
+        const targetRatio = width / height;
+        if (Math.abs(imgRatio - targetRatio) <= 0.25) {
+          drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.5, 1);
+        } else {
+          ctx.save();
+          ctx.filter = 'blur(24px) brightness(0.45)';
+          drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.5, 1.08);
+          ctx.restore();
+          const scale = Math.min(width / imgW, height / imgH);
+          const dw = imgW * scale;
+          const dh = imgH * scale;
+          ctx.drawImage(asset.el, (width - dw) / 2, (height - dh) / 2, dw, dh);
+        }
+      } else {
+        const elapsedOnSlide = Math.max(0, nowSec - asset.startSeconds);
+        // Subtle Ken Burns zoom on still images (1.0 -> 1.06 over 12s)
+        const zoom = asset.type === 'image' ? 1 + Math.min(0.06, elapsedOnSlide * 0.005) : 1;
+        drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.42, zoom);
+      }
       ctx.restore();
     };
 
