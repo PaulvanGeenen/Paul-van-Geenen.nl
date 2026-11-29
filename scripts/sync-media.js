@@ -21,7 +21,7 @@ const SFTP_CONFIG = {
 
 const REMOTE_ROOT = '/data/sites/web/paulvangeenennl/www';
 
-async function syncDir(sftp, remoteDir, localDir) {
+async function syncDir(sftp, remoteDir, localDir, mirrorDeletions = false) {
   let downloadedCount = 0;
   if (!fs.existsSync(localDir)) {
     fs.mkdirSync(localDir, { recursive: true });
@@ -34,13 +34,15 @@ async function syncDir(sftp, remoteDir, localDir) {
     return 0;
   }
 
+  const remoteNames = new Set(remoteItems.map((i) => i.name));
+
   for (const item of remoteItems) {
     if (item.name === '.' || item.name === '..') continue;
     const remoteItemPath = `${remoteDir}/${item.name}`;
     const localItemPath = path.join(localDir, item.name);
 
     if (item.type === 'd') {
-      const subCount = await syncDir(sftp, remoteItemPath, localItemPath);
+      const subCount = await syncDir(sftp, remoteItemPath, localItemPath, mirrorDeletions);
       downloadedCount += subCount;
       // Ensure empty user-created folders get a .gitkeep so git tracks the folder
       const contents = fs.readdirSync(localItemPath);
@@ -61,6 +63,21 @@ async function syncDir(sftp, remoteDir, localDir) {
         await sftp.fastGet(remoteItemPath, localItemPath);
         console.log(`  📥 Download: ${path.relative(process.cwd(), localItemPath)}`);
         downloadedCount++;
+      }
+    }
+  }
+
+  // Mirror deletions when requested (e.g. when a .jpg slide is replaced by an .mp4 in Slideshow Studio)
+  if (mirrorDeletions && fs.existsSync(localDir)) {
+    for (const localName of fs.readdirSync(localDir)) {
+      if (localName === '.gitkeep') continue;
+      if (!remoteNames.has(localName)) {
+        const localItemPath = path.join(localDir, localName);
+        if (fs.statSync(localItemPath).isFile()) {
+          fs.unlinkSync(localItemPath);
+          console.log(`  🗑️ Verwijderd (vervangen/verwijderd op server): ${path.relative(process.cwd(), localItemPath)}`);
+          downloadedCount++;
+        }
       }
     }
   }
@@ -122,7 +139,7 @@ export async function syncMedia(autoCommitAndPush = true) {
         for (const found of checks) {
           if (!found) continue;
           const localSlideDir = path.join(localMusicRoot, found.name, 'slideshow');
-          const count = await syncDir(sftp, found.remoteSlideDir, localSlideDir);
+          const count = await syncDir(sftp, found.remoteSlideDir, localSlideDir, true);
           if (count > 0) {
             total += count;
             syncedSlideshowDirs.push(`public/@music/${found.name}/slideshow`);
