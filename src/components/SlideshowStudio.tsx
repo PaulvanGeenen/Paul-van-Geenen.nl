@@ -367,8 +367,7 @@ export function SlideshowStudio() {
   const [batchResizing, setBatchResizing] = useState(false);
 
   // Master Export (16:9 / 9:16) & Landscape->Portrait Converter state
-  const [exportModal, setExportModal] = useState<'master16x9' | 'portraitConverter' | null>(null);
-  const [portraitTab, setPortraitTab] = useState<'file' | 'track'>('file');
+  const [exportModal, setExportModal] = useState<'master16x9' | 'master9x16' | 'converter16to9' | null>(null);
   const [converterFile, setConverterFile] = useState<File | null>(null);
   const [converterMode, setConverterMode] = useState<'smart' | 'center' | 'manual'>('smart');
   const [converterFocalX, setConverterFocalX] = useState<number>(0.5);
@@ -1161,10 +1160,24 @@ export function SlideshowStudio() {
                         setExportModal('master16x9');
                       }}
                       className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-earth-gold to-amber-500 hover:from-amber-300 hover:to-earth-gold text-black text-xs font-bold shadow-md shadow-earth-gold/15 transition-all cursor-pointer disabled:opacity-45"
-                      title="Exporteer de volledige track (alle beelden + MP3) als één 16:9 Master video voor YouTube"
+                      title="Exporteer de Landscape-slots (+ MP3) als één 16:9 Master video voor YouTube"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      <Monitor className="w-3.5 h-3.5" />
                       <span>16:9 Master Export</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportRunning || !trackDetail.audioUrl}
+                      onClick={() => {
+                        setExportProgress(null);
+                        setExportModal('master9x16');
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-earth-gold/15 border border-earth-gold/40 hover:border-earth-gold text-white hover:text-earth-gold text-xs font-semibold transition-all cursor-pointer disabled:opacity-45"
+                      title="Exporteer de Portrait-slots (+ MP3) als één 9:16 Master video voor Reels & Shorts"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-earth-gold" />
+                      <span>9:16 Master Export</span>
                     </button>
 
                     <button
@@ -1172,13 +1185,13 @@ export function SlideshowStudio() {
                       disabled={exportRunning}
                       onClick={() => {
                         setExportProgress(null);
-                        setExportModal('portraitConverter');
+                        setExportModal('converter16to9');
                       }}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-earth-gold/15 border border-earth-gold/35 hover:border-earth-gold text-white hover:text-earth-gold text-xs font-medium transition-all cursor-pointer disabled:opacity-45"
-                      title="Converteer een 16:9 video slim naar 9:16 Portrait (Reels/Shorts) of exporteer deze track direct als 9:16"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-earth-gold/15 border border-white/15 hover:border-earth-gold/50 text-white/85 hover:text-earth-gold text-xs font-medium transition-all cursor-pointer disabled:opacity-45"
+                      title="Zet een bestaande 16:9 video met slimme positionering in één keer om naar 9:16 Portrait"
                     >
-                      <Scissors className="w-3.5 h-3.5 text-earth-gold" />
-                      <span>16:9 → 9:16 Portrait</span>
+                      <Scissors className="w-3.5 h-3.5 text-earth-gold/90" />
+                      <span>16:9 → 9:16 Converter</span>
                     </button>
 
                     {linesWithAnyMedia > 0 && (
@@ -1481,15 +1494,19 @@ export function SlideshowStudio() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-stone-900/70">
               <div className="flex items-center gap-2.5">
                 {exportModal === 'master16x9' ? (
-                  <Monitor className="w-5 h-5 text-sky-300" />
+                  <Monitor className="w-5 h-5 text-earth-gold" />
+                ) : exportModal === 'master9x16' ? (
+                  <Smartphone className="w-5 h-5 text-earth-gold" />
                 ) : (
-                  <Scissors className="w-5 h-5 text-emerald-300" />
+                  <Scissors className="w-5 h-5 text-earth-gold" />
                 )}
                 <div>
                   <h3 className="font-serif text-lg text-white leading-tight">
                     {exportModal === 'master16x9'
                       ? '16:9 Master Video Export (YouTube)'
-                      : '16:9 → 9:16 Portrait Converter (Reels / Shorts)'}
+                      : exportModal === 'master9x16'
+                        ? '9:16 Master Video Export (Reels / Shorts)'
+                        : '16:9 → 9:16 Video Converter (Slim positioneren)'}
                   </h3>
                   <p className="text-[11px] text-white/50">{trackDetail.title}</p>
                 </div>
@@ -1508,12 +1525,12 @@ export function SlideshowStudio() {
             <div className="p-5 space-y-5 max-h-[80vh] overflow-y-auto">
               {exportModal === 'master16x9' ? (
                 <>
-                  <div className="rounded-xl bg-sky-950/35 border border-sky-400/25 p-4 text-xs text-sky-100/85 space-y-1.5">
-                    <p className="font-semibold text-sky-200">
+                  <div className="rounded-xl bg-white/[0.04] border border-earth-gold/25 p-4 text-xs text-white/85 space-y-1.5">
+                    <p className="font-semibold text-earth-gold">
                       Volledige track exporteren als één 16:9 HD-video (1280×720) met MP3-audio
                     </p>
-                    <p className="text-sky-100/70">
-                      Gebruikt alle <strong>{filledLandscape}</strong> Landscape-slots (en valt bij lege slots automatisch terug op Portrait of de cover) met vloeiende 1,35s overgangen. De video wordt direct opgeslagen in je Downloads-map.
+                    <p className="text-white/65">
+                      Gebruikt alle <strong>{filledLandscape}</strong> Landscape-slots en jouw echte Landscape-cover voor de intro met vloeiende 1,35s overgangen.
                     </p>
                   </div>
 
@@ -1527,159 +1544,135 @@ export function SlideshowStudio() {
                     />
                   </div>
                 </>
-              ) : (
+              ) : exportModal === 'master9x16' ? (
                 <>
-                  {/* Mode Switcher Tabs */}
-                  <div className="grid grid-cols-2 gap-2 bg-black/50 p-1 rounded-xl border border-white/10">
-                    <button
-                      type="button"
-                      disabled={exportRunning}
-                      onClick={() => {
-                        setPortraitTab('file');
-                        setExportProgress(null);
-                      }}
-                      className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        portraitTab === 'file'
-                          ? 'bg-emerald-500 text-black'
-                          : 'text-white/65 hover:text-white'
-                      }`}
-                    >
-                      16:9 Bestand → 9:16
-                    </button>
-                    <button
-                      type="button"
-                      disabled={exportRunning}
-                      onClick={() => {
-                        setPortraitTab('track');
-                        setExportProgress(null);
-                      }}
-                      className={`py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        portraitTab === 'track'
-                          ? 'bg-emerald-500 text-black'
-                          : 'text-white/65 hover:text-white'
-                      }`}
-                    >
-                      Hele Track → 9:16 Master
-                    </button>
+                  <div className="rounded-xl bg-white/[0.04] border border-earth-gold/25 p-4 text-xs text-white/85 space-y-1.5">
+                    <p className="font-semibold text-earth-gold">
+                      Volledige track exporteren als één 9:16 Portrait Master (720×1280) met MP3-audio
+                    </p>
+                    <p className="text-white/65">
+                      Gebruikt alle <strong>{filledPortrait}</strong> Portrait-slots en jouw echte Portrait-cover voor de intro met vloeiende 1,35s overgangen. Klaar voor Reels & Shorts!
+                    </p>
                   </div>
 
-                  {portraitTab === 'file' ? (
-                    <div className="space-y-4">
-                      <input
-                        ref={converterInputRef}
-                        type="file"
-                        accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0] || null;
+                  {/* Live Preview Canvas (9:16) */}
+                  <div className="flex justify-center">
+                    <canvas
+                      ref={exportPreviewCanvasRef}
+                      width={180}
+                      height={320}
+                      className="w-[180px] h-[320px] rounded-xl bg-black border border-white/15 shadow-lg"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-4">
+                    <input
+                      ref={converterInputRef}
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        setConverterFile(f);
+                        setExportProgress(null);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+
+                    <div
+                      onClick={() => !exportRunning && converterInputRef.current?.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (exportRunning) return;
+                        const f = e.dataTransfer.files?.[0];
+                        if (f) {
                           setConverterFile(f);
                           setExportProgress(null);
-                          e.target.value = '';
-                        }}
-                        className="hidden"
-                      />
-
-                      <div
-                        onClick={() => !exportRunning && converterInputRef.current?.click()}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          if (exportRunning) return;
-                          const f = e.dataTransfer.files?.[0];
-                          if (f) {
-                            setConverterFile(f);
-                            setExportProgress(null);
-                          }
-                        }}
-                        className="rounded-xl border border-dashed border-emerald-400/45 bg-emerald-950/20 hover:bg-emerald-950/35 p-5 text-center cursor-pointer transition-colors"
-                      >
-                        <Upload className="w-6 h-6 text-emerald-300 mx-auto mb-2" />
-                        {converterFile ? (
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-semibold text-white truncate">
-                              {converterFile.name}
-                            </p>
-                            <p className="text-[11px] text-emerald-300/80">
-                              {(converterFile.size / (1024 * 1024)).toFixed(1)} MB · Klik om een ander bestand te kiezen
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-semibold text-white">
-                              Sleep een 16:9 video hierheen of klik om te kiezen
-                            </p>
-                            <p className="text-[11px] text-white/50">
-                              MP4, WebM of MOV — inclusief behoud van audio
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Framing Mode Picker */}
-                      <div className="space-y-2">
-                        <label className="text-[11px] uppercase tracking-wider text-white/60 font-semibold flex items-center gap-1.5">
-                          <Sliders className="w-3.5 h-3.5 text-emerald-300" />
-                          <span>Uitsnede-modus (16:9 → 9:16)</span>
-                        </label>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[
-                            { id: 'smart', label: 'Slimme Actie-volger', sub: 'Volgt beweging' },
-                            { id: 'center', label: 'Midden', sub: 'Exact gecentreerd' },
-                            { id: 'manual', label: 'Handmatig', sub: 'Links / Rechts' },
-                          ].map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={exportRunning}
-                              onClick={() => setConverterMode(opt.id as 'smart' | 'center' | 'manual')}
-                              className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                                converterMode === opt.id
-                                  ? 'bg-emerald-500/20 border-emerald-400 text-white'
-                                  : 'bg-white/[0.03] border-white/10 text-white/65 hover:text-white'
-                              }`}
-                            >
-                              <div className="text-xs font-semibold">{opt.label}</div>
-                              <div className="text-[10px] opacity-70">{opt.sub}</div>
-                            </button>
-                          ))}
+                        }
+                      }}
+                      className="rounded-xl border border-dashed border-earth-gold/45 bg-earth-gold/[0.04] hover:bg-earth-gold/[0.09] p-5 text-center cursor-pointer transition-colors"
+                    >
+                      <Upload className="w-6 h-6 text-earth-gold mx-auto mb-2" />
+                      {converterFile ? (
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-semibold text-white truncate">
+                            {converterFile.name}
+                          </p>
+                          <p className="text-[11px] text-earth-gold/85">
+                            {(converterFile.size / (1024 * 1024)).toFixed(1)} MB · Klik om een andere 16:9 video te kiezen
+                          </p>
                         </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-semibold text-white">
+                            Sleep je 16:9 video hierheen of klik om te kiezen
+                          </p>
+                          <p className="text-[11px] text-white/50">
+                            MP4, WebM of MOV — zet jouw 16:9 video met behoud van audio om naar 9:16
+                          </p>
+                        </div>
+                      )}
+                    </div>
 
-                        {converterMode === 'manual' && (
-                          <div className="pt-2 space-y-1">
-                            <div className="flex justify-between text-[11px] text-white/60">
-                              <span>Links</span>
-                              <span className="text-emerald-300 font-mono">
-                                Focus: {Math.round(converterFocalX * 100)}%
-                              </span>
-                              <span>Rechts</span>
-                            </div>
-                            <input
-                              type="range"
-                              min={0}
-                              max={1}
-                              step={0.02}
-                              disabled={exportRunning}
-                              value={converterFocalX}
-                              onChange={(e) => setConverterFocalX(parseFloat(e.target.value))}
-                              className="w-full accent-emerald-400"
-                            />
-                          </div>
-                        )}
+                    {/* Framing Mode Picker */}
+                    <div className="space-y-2">
+                      <label className="text-[11px] uppercase tracking-wider text-white/60 font-semibold flex items-center gap-1.5">
+                        <Sliders className="w-3.5 h-3.5 text-earth-gold" />
+                        <span>Positionering (16:9 → 9:16)</span>
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { id: 'smart', label: 'Slimme Actie-volger', sub: 'Volgt onderwerp' },
+                          { id: 'center', label: 'Midden', sub: 'Exact gecentreerd' },
+                          { id: 'manual', label: 'Handmatig', sub: 'Links / Rechts' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={exportRunning}
+                            onClick={() => setConverterMode(opt.id as 'smart' | 'center' | 'manual')}
+                            className={`p-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                              converterMode === opt.id
+                                ? 'bg-earth-gold/20 border-earth-gold text-white'
+                                : 'bg-white/[0.03] border-white/10 text-white/65 hover:text-white'
+                            }`}
+                          >
+                            <div className="text-xs font-semibold">{opt.label}</div>
+                            <div className="text-[10px] opacity-70">{opt.sub}</div>
+                          </button>
+                        ))}
                       </div>
+
+                      {converterMode === 'manual' && (
+                        <div className="pt-2 space-y-1">
+                          <div className="flex justify-between text-[11px] text-white/60">
+                            <span>Links</span>
+                            <span className="text-earth-gold font-mono">
+                              Focus: {Math.round(converterFocalX * 100)}%
+                            </span>
+                            <span>Rechts</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={1}
+                            step={0.02}
+                            disabled={exportRunning}
+                            value={converterFocalX}
+                            onChange={(e) => setConverterFocalX(parseFloat(e.target.value))}
+                            className="w-full accent-amber-400"
+                          />
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    <div className="rounded-xl bg-emerald-950/35 border border-emerald-400/25 p-4 text-xs text-emerald-100/85 space-y-1.5">
-                      <p className="font-semibold text-emerald-200">
-                        Volledige track exporteren als één 9:16 Portrait Master (720×1280) met MP3-audio
-                      </p>
-                      <p className="text-emerald-100/70">
-                        Gebruikt alle <strong>{filledPortrait}</strong> Portrait-slots (en snijdt bij lege slots automatisch de Landscape-media of cover bij naar 9:16). Klaar voor Facebook Reels & YouTube Shorts!
-                      </p>
-                    </div>
-                  )}
+                  </div>
 
                   {/* Live Preview Canvas (9:16) */}
                   <div className="flex justify-center">
@@ -1745,30 +1738,30 @@ export function SlideshowStudio() {
                         type="button"
                         disabled={!trackDetail.audioUrl}
                         onClick={() => handleStartTrackMasterExport('landscape')}
-                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
+                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-earth-gold to-amber-500 hover:from-amber-300 hover:to-earth-gold text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
                       >
                         <Download className="w-4 h-4" />
                         <span>Start 16:9 Master Export</span>
                       </button>
-                    ) : portraitTab === 'file' ? (
-                      <button
-                        type="button"
-                        disabled={!converterFile}
-                        onClick={handleStartPortraitFileConvert}
-                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
-                      >
-                        <Scissors className="w-4 h-4" />
-                        <span>Converteer naar 9:16</span>
-                      </button>
-                    ) : (
+                    ) : exportModal === 'master9x16' ? (
                       <button
                         type="button"
                         disabled={!trackDetail.audioUrl}
                         onClick={() => handleStartTrackMasterExport('portrait')}
-                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
+                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-earth-gold to-amber-500 hover:from-amber-300 hover:to-earth-gold text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
                       >
                         <Smartphone className="w-4 h-4" />
                         <span>Start 9:16 Master Export</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!converterFile}
+                        onClick={handleStartPortraitFileConvert}
+                        className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-earth-gold to-amber-500 hover:from-amber-300 hover:to-earth-gold text-black text-xs font-bold transition-colors cursor-pointer disabled:opacity-45"
+                      >
+                        <Scissors className="w-4 h-4" />
+                        <span>Converteer 16:9 → 9:16</span>
                       </button>
                     )}
                   </>
