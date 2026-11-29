@@ -748,6 +748,8 @@ export function SlideshowStudio() {
 
     try {
       const firstCueSec = trackDetail?.cues?.[0]?.startSeconds ?? 0;
+      const lastCue = trackDetail?.cues?.[trackDetail.cues.length - 1];
+      const outroStartSec = lastCue?.endSeconds ? lastCue.endSeconds : 0;
       const portraitIntroCover = trackDetail?.portraitCoverUrl
         ? toFullMediaUrl(trackDetail.portraitCoverUrl)
         : null;
@@ -758,6 +760,7 @@ export function SlideshowStudio() {
         focalX: converterFocalX,
         introPortraitCoverUrl: portraitIntroCover,
         introCoverDuration: portraitIntroCover && firstCueSec > 1 ? firstCueSec : 0,
+        outroCoverStartSec: portraitIntroCover && outroStartSec > firstCueSec ? outroStartSec : 0,
         previewCanvas: exportPreviewCanvasRef.current,
         signal: controller.signal,
         onProgress: (p) => setExportProgress(p),

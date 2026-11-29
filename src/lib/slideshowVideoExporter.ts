@@ -29,6 +29,8 @@ export interface ConvertVideoToPortraitOptions {
   introPortraitCoverUrl?: string | null;
   /** Duration in seconds for the intro portrait cover (e.g. first cue's startSeconds) */
   introCoverDuration?: number;
+  /** Optional start timestamp (in seconds) after which the 9:16 portrait cover fades back in for the outro */
+  outroCoverStartSec?: number;
   previewCanvas?: HTMLCanvasElement | null;
   signal?: AbortSignal;
   onProgress?: (progress: {
@@ -572,6 +574,7 @@ export async function convertLandscapeVideoToPortrait(
     focalX = 0.5,
     introPortraitCoverUrl,
     introCoverDuration = 0,
+    outroCoverStartSec = 0,
     previewCanvas,
     signal,
     onProgress,
@@ -584,7 +587,7 @@ export async function convertLandscapeVideoToPortrait(
   onProgress?.({ phase: 'Video inlezen…', percent: 2, currentSec: 0, totalSec: 0 });
 
   let introCoverImg: HTMLImageElement | null = null;
-  if (introPortraitCoverUrl && introCoverDuration > 0.5) {
+  if (introPortraitCoverUrl && (introCoverDuration > 0.5 || outroCoverStartSec > 0)) {
     try {
       introCoverImg = await loadImage(introPortraitCoverUrl);
     } catch {
@@ -708,13 +711,18 @@ export async function convertLandscapeVideoToPortrait(
 
     const nowSec = video.currentTime || 0;
 
-    // If a dedicated 9:16 Portrait cover is provided for the intro, overlay it cleanly
-    // until introCoverDuration and crossfade smoothly into the converted 16:9->9:16 video
-    if (introCoverImg && introCoverDuration > 0.5 && nowSec < introCoverDuration + CROSSFADE_SECONDS) {
-      const coverAlpha =
-        nowSec <= introCoverDuration
-          ? 1
-          : Math.max(0, 1 - (nowSec - introCoverDuration) / CROSSFADE_SECONDS);
+    // If a dedicated 9:16 Portrait cover is provided for the intro/outro, overlay it cleanly
+    // with smooth crossfades so neither the opening nor closing cover art is ever cropped
+    if (introCoverImg) {
+      let coverAlpha = 0;
+      if (introCoverDuration > 0.5 && nowSec < introCoverDuration + CROSSFADE_SECONDS) {
+        coverAlpha =
+          nowSec <= introCoverDuration
+            ? 1
+            : Math.max(0, 1 - (nowSec - introCoverDuration) / CROSSFADE_SECONDS);
+      } else if (outroCoverStartSec > 0 && nowSec >= outroCoverStartSec) {
+        coverAlpha = Math.min(1, (nowSec - outroCoverStartSec) / CROSSFADE_SECONDS);
+      }
       if (coverAlpha > 0) {
         ctx.save();
         ctx.globalAlpha = coverAlpha;
