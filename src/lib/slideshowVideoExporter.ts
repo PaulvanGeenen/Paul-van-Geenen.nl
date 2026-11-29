@@ -25,6 +25,10 @@ export interface ConvertVideoToPortraitOptions {
   mode: 'smart' | 'center' | 'manual';
   /** 0 = far left, 0.5 = center, 1 = far right (used when mode === 'manual') */
   focalX?: number;
+  /** Optional 9:16 portrait cover image to show during the intro before the first lyric */
+  introPortraitCoverUrl?: string | null;
+  /** Duration in seconds for the intro portrait cover (e.g. first cue's startSeconds) */
+  introCoverDuration?: number;
   previewCanvas?: HTMLCanvasElement | null;
   signal?: AbortSignal;
   onProgress?: (progress: {
@@ -562,13 +566,31 @@ function estimateSmartFocalX(
 export async function convertLandscapeVideoToPortrait(
   options: ConvertVideoToPortraitOptions
 ): Promise<ExportResult> {
-  const { file, mode, focalX = 0.5, previewCanvas, signal, onProgress } = options;
+  const {
+    file,
+    mode,
+    focalX = 0.5,
+    introPortraitCoverUrl,
+    introCoverDuration = 0,
+    previewCanvas,
+    signal,
+    onProgress,
+  } = options;
 
   const width = 720;
   const height = 1280;
   const { mimeType, extension } = pickBestVideoMimeType();
 
   onProgress?.({ phase: 'Video inlezen…', percent: 2, currentSec: 0, totalSec: 0 });
+
+  let introCoverImg: HTMLImageElement | null = null;
+  if (introPortraitCoverUrl && introCoverDuration > 0.5) {
+    try {
+      introCoverImg = await loadImage(introPortraitCoverUrl);
+    } catch {
+      introCoverImg = null;
+    }
+  }
 
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -684,6 +706,23 @@ export async function convertLandscapeVideoToPortrait(
     ctx.fillRect(0, 0, width, height);
     drawCoverFrame(ctx, video, width, height, currentFocalX, 0.45, 1);
 
+    const nowSec = video.currentTime || 0;
+
+    // If a dedicated 9:16 Portrait cover is provided for the intro, overlay it cleanly
+    // until introCoverDuration and crossfade smoothly into the converted 16:9->9:16 video
+    if (introCoverImg && introCoverDuration > 0.5 && nowSec < introCoverDuration + CROSSFADE_SECONDS) {
+      const coverAlpha =
+        nowSec <= introCoverDuration
+          ? 1
+          : Math.max(0, 1 - (nowSec - introCoverDuration) / CROSSFADE_SECONDS);
+      if (coverAlpha > 0) {
+        ctx.save();
+        ctx.globalAlpha = coverAlpha;
+        drawCoverFrame(ctx, introCoverImg, width, height, 0.5, 0.5, 1);
+        ctx.restore();
+      }
+    }
+
     if (previewCanvas) {
       const pCtx = previewCanvas.getContext('2d');
       if (pCtx) {
@@ -691,7 +730,6 @@ export async function convertLandscapeVideoToPortrait(
       }
     }
 
-    const nowSec = video.currentTime || 0;
     const pct = Math.min(99, 5 + Math.round((nowSec / totalSec) * 94));
     onProgress?.({
       phase: mode === 'smart' ? 'Slimme 9:16 uitsnede renderen…' : '9:16 Portrait renderen…',

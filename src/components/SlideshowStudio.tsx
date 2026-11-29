@@ -747,10 +747,17 @@ export function SlideshowStudio() {
     setExportProgress({ phase: 'Video inlezen…', percent: 1, currentSec: 0, totalSec: 0 });
 
     try {
+      const firstCueSec = trackDetail?.cues?.[0]?.startSeconds ?? 0;
+      const portraitIntroCover = trackDetail?.portraitCoverUrl
+        ? toFullMediaUrl(trackDetail.portraitCoverUrl)
+        : null;
+
       const result = await convertLandscapeVideoToPortrait({
         file: converterFile,
         mode: converterMode,
         focalX: converterFocalX,
+        introPortraitCoverUrl: portraitIntroCover,
+        introCoverDuration: portraitIntroCover && firstCueSec > 1 ? firstCueSec : 0,
         previewCanvas: exportPreviewCanvasRef.current,
         signal: controller.signal,
         onProgress: (p) => setExportProgress(p),
