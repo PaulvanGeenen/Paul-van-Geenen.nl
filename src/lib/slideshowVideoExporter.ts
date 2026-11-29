@@ -1,0 +1,727 @@
+export interface ExportSlideInput {
+  startSeconds: number;
+  url: string;
+  type: 'image' | 'video';
+}
+
+export interface MasterExportOptions {
+  title: string;
+  orientation: 'landscape' | 'portrait';
+  audioUrl: string;
+  coverUrl?: string | null;
+  slides: ExportSlideInput[];
+  previewCanvas?: HTMLCanvasElement | null;
+  signal?: AbortSignal;
+  onProgress?: (progress: {
+    phase: string;
+    percent: number;
+    currentSec: number;
+    totalSec: number;
+  }) => void;
+}
+
+export interface ConvertVideoToPortraitOptions {
+  file: File;
+  mode: 'smart' | 'center' | 'manual';
+  /** 0 = far left, 0.5 = center, 1 = far right (used when mode === 'manual') */
+  focalX?: number;
+  previewCanvas?: HTMLCanvasElement | null;
+  signal?: AbortSignal;
+  onProgress?: (progress: {
+    phase: string;
+    percent: number;
+    currentSec: number;
+    totalSec: number;
+  }) => void;
+}
+
+export interface ExportResult {
+  blob: Blob;
+  filename: string;
+  mimeType: string;
+  extension: 'mp4' | 'webm';
+}
+
+const CROSSFADE_SECONDS = 1.35;
+
+/**
+ * Picks the best supported MediaRecorder MIME type in the current browser.
+ * Prefers native H.264/AAC MP4 (Chrome/Edge 126+), falls back to VP9/VP8 WebM.
+ */
+export function pickBestVideoMimeType(): { mimeType: string; extension: 'mp4' | 'webm' } {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Deze browser ondersteunt geen video-export (MediaRecorder ontbreekt).');
+  }
+  const candidates: Array<{ mimeType: string; extension: 'mp4' | 'webm' }> = [
+    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+    { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
+    { mimeType: 'video/mp4', extension: 'mp4' },
+    { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
+    { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
+    { mimeType: 'video/webm', extension: 'webm' },
+  ];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported(c.mimeType)) {
+      return c;
+    }
+  }
+  return { mimeType: '', extension: 'webm' };
+}
+
+function sanitizeFileName(name: string): string {
+  return name.replace(/[<>:"/\\|?*\x00-\x1F]/g, '').trim() || 'export';
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/**
+ * Draws an image or video onto ctx using cover-crop framing.
+ * focalX in [0..1] controls horizontal crop center (0.5 = centered).
+ * zoom >= 1 adds subtle Ken Burns zoom.
+ */
+function drawCoverFrame(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLImageElement | HTMLVideoElement,
+  targetW: number,
+  targetH: number,
+  focalX = 0.5,
+  focalY = 0.42,
+  zoom = 1
+) {
+  const srcW = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth || source.width;
+  const srcH = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight || source.height;
+  if (!srcW || !srcH) return;
+
+  const targetRatio = targetW / targetH;
+  const srcRatio = srcW / srcH;
+
+  let baseSw = srcW;
+  let baseSh = srcH;
+
+  if (srcRatio > targetRatio) {
+    baseSw = srcH * targetRatio;
+  } else {
+    baseSh = srcW / targetRatio;
+  }
+
+  const sw = baseSw / Math.max(1, zoom);
+  const sh = baseSh / Math.max(1, zoom);
+
+  const clampedX = Math.max(0, Math.min(1, focalX));
+  const clampedY = Math.max(0, Math.min(1, focalY));
+
+  const sx = (srcW - sw) * clampedX;
+  const sy = (srcH - sh) * clampedY;
+
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, targetW, targetH);
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Kon afbeelding niet laden: ${url}`));
+    img.src = url;
+  });
+}
+
+function loadVideo(url: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve, reject) => {
+    const vid = document.createElement('video');
+    vid.crossOrigin = 'anonymous';
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.loop = true;
+    vid.preload = 'auto';
+    const onReady = () => {
+      cleanup();
+      resolve(vid);
+    };
+    const onErr = () => {
+      cleanup();
+      reject(new Error(`Kon video niet laden: ${url}`));
+    };
+    const cleanup = () => {
+      vid.removeEventListener('loadeddata', onReady);
+      vid.removeEventListener('error', onErr);
+    };
+    vid.addEventListener('loadeddata', onReady);
+    vid.addEventListener('error', onErr);
+    vid.src = url;
+    vid.load();
+  });
+}
+
+function loadAudio(url: string): Promise<HTMLAudioElement> {
+  return new Promise((resolve, reject) => {
+    const audio = new Audio();
+    audio.crossOrigin = 'anonymous';
+    audio.preload = 'auto';
+    const onReady = () => {
+      cleanup();
+      resolve(audio);
+    };
+    const onErr = () => {
+      cleanup();
+      reject(new Error('Kon de MP3-audio van deze track niet laden.'));
+    };
+    const cleanup = () => {
+      audio.removeEventListener('loadedmetadata', onReady);
+      audio.removeEventListener('error', onErr);
+    };
+    audio.addEventListener('loadedmetadata', onReady);
+    audio.addEventListener('error', onErr);
+    audio.src = url;
+    audio.load();
+  });
+}
+
+/**
+ * Exports a full track slideshow (images + video clips + MP3 audio) into a single
+ * 16:9 (1280x720) or 9:16 (720x1280) master video file directly in the browser.
+ */
+export async function exportTrackMasterVideo(options: MasterExportOptions): Promise<ExportResult> {
+  const {
+    title,
+    orientation,
+    audioUrl,
+    coverUrl,
+    slides,
+    previewCanvas,
+    signal,
+    onProgress,
+  } = options;
+
+  const isPortrait = orientation === 'portrait';
+  const width = isPortrait ? 720 : 1280;
+  const height = isPortrait ? 1280 : 720;
+
+  const { mimeType, extension } = pickBestVideoMimeType();
+
+  onProgress?.({ phase: 'Audio en media voorbereiden…', percent: 2, currentSec: 0, totalSec: 0 });
+
+  const sortedSlides = [...slides].sort((a, b) => a.startSeconds - b.startSeconds);
+
+  const audio = await loadAudio(audioUrl);
+  const totalSec = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 180;
+
+  if (signal?.aborted) throw new Error('Export geannuleerd.');
+
+  // Preload cover (for intro before first slide) and all slide assets
+  interface LoadedAsset {
+    startSeconds: number;
+    type: 'image' | 'video';
+    el: HTMLImageElement | HTMLVideoElement;
+  }
+
+  const assets: LoadedAsset[] = [];
+
+  if (coverUrl) {
+    try {
+      const coverImg = await loadImage(coverUrl);
+      // Use cover at t=0 if first slide starts after 0.5s
+      if (sortedSlides.length === 0 || sortedSlides[0].startSeconds > 0.5) {
+        assets.push({ startSeconds: 0, type: 'image', el: coverImg });
+      }
+    } catch {
+      // ignore missing cover
+    }
+  }
+
+  for (let i = 0; i < sortedSlides.length; i++) {
+    if (signal?.aborted) throw new Error('Export geannuleerd.');
+    const s = sortedSlides[i];
+    onProgress?.({
+      phase: `Media laden (${i + 1}/${sortedSlides.length})…`,
+      percent: 2 + Math.round(((i + 1) / Math.max(1, sortedSlides.length)) * 8),
+      currentSec: 0,
+      totalSec,
+    });
+    try {
+      if (s.type === 'video') {
+        const vid = await loadVideo(s.url);
+        assets.push({ startSeconds: s.startSeconds, type: 'video', el: vid });
+      } else {
+        const img = await loadImage(s.url);
+        assets.push({ startSeconds: s.startSeconds, type: 'image', el: img });
+      }
+    } catch {
+      // Skip broken media gracefully rather than aborting the whole export
+    }
+  }
+
+  if (assets.length === 0) {
+    throw new Error('Geen bruikbare afbeeldingen of video’s gevonden om te exporteren.');
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context niet beschikbaar.');
+
+  // Route MP3 audio through Web Audio API so MediaRecorder captures clean stereo audio
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const audioCtx = new AudioCtx();
+  const sourceNode = audioCtx.createMediaElementSource(audio);
+  const destNode = audioCtx.createMediaStreamDestination();
+  sourceNode.connect(destNode);
+  // Also connect at low gain to speakers? Keep muted so Paul isn't blasted during export.
+
+  const canvasStream = canvas.captureStream(30);
+  const combinedStream = new MediaStream([
+    ...canvasStream.getVideoTracks(),
+    ...destNode.stream.getAudioTracks(),
+  ]);
+
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: isPortrait ? 4_500_000 : 5_500_000,
+    audioBitsPerSecond: 192_000,
+  };
+  if (mimeType) recorderOptions.mimeType = mimeType;
+
+  const recorder = new MediaRecorder(combinedStream, recorderOptions);
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  let rafId = 0;
+  let activeVideoIndex = -1;
+  let prevIndex = -1;
+  let transitionStartSec = -999;
+
+  const cleanup = () => {
+    cancelAnimationFrame(rafId);
+    audio.pause();
+    for (const a of assets) {
+      if (a.type === 'video') {
+        (a.el as HTMLVideoElement).pause();
+      }
+    }
+    combinedStream.getTracks().forEach((t) => t.stop());
+    audioCtx.close().catch(() => {});
+  };
+
+  const stopPromise = new Promise<Blob>((resolve, reject) => {
+    recorder.onstop = () => {
+      resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
+    };
+    recorder.onerror = () => {
+      reject(new Error('Fout tijdens het opnemen van de master-video.'));
+    };
+  });
+
+  const onAbort = () => {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // ignore
+      }
+    }
+    cleanup();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  const renderFrame = () => {
+    if (signal?.aborted) return;
+
+    const nowSec = audio.currentTime || 0;
+
+    // Determine active asset index
+    let currentIdx = 0;
+    for (let i = assets.length - 1; i >= 0; i--) {
+      if (nowSec >= assets[i].startSeconds) {
+        currentIdx = i;
+        break;
+      }
+    }
+
+    if (currentIdx !== activeVideoIndex) {
+      prevIndex = activeVideoIndex;
+      activeVideoIndex = currentIdx;
+      transitionStartSec = nowSec;
+
+      const cur = assets[currentIdx];
+      if (cur && cur.type === 'video') {
+        const v = cur.el as HTMLVideoElement;
+        try {
+          v.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        v.play().catch(() => {});
+      }
+
+      // Pause older videos (keep prevIndex playing during crossfade)
+      assets.forEach((a, idx) => {
+        if (a.type === 'video' && idx !== currentIdx && idx !== prevIndex) {
+          (a.el as HTMLVideoElement).pause();
+        }
+      });
+    }
+
+    const fadeProgress =
+      prevIndex >= 0 ? Math.min(1, Math.max(0, (nowSec - transitionStartSec) / CROSSFADE_SECONDS)) : 1;
+
+    if (fadeProgress >= 1 && prevIndex >= 0 && prevIndex !== currentIdx) {
+      const prevAsset = assets[prevIndex];
+      if (prevAsset?.type === 'video') {
+        (prevAsset.el as HTMLVideoElement).pause();
+      }
+    }
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+
+    const drawAsset = (idx: number, alpha: number) => {
+      const asset = assets[idx];
+      if (!asset || alpha <= 0) return;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const elapsedOnSlide = Math.max(0, nowSec - asset.startSeconds);
+      // Subtle Ken Burns zoom on still images (1.0 -> 1.06 over 12s)
+      const zoom = asset.type === 'image' ? 1 + Math.min(0.06, elapsedOnSlide * 0.005) : 1;
+      drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.42, zoom);
+      ctx.restore();
+    };
+
+    if (prevIndex >= 0 && fadeProgress < 1) {
+      drawAsset(prevIndex, 1);
+      drawAsset(currentIdx, fadeProgress);
+    } else {
+      drawAsset(currentIdx, 1);
+    }
+
+    // Mirror onto live preview canvas if supplied
+    if (previewCanvas) {
+      const pCtx = previewCanvas.getContext('2d');
+      if (pCtx) {
+        pCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      }
+    }
+
+    const pct = Math.min(99, 10 + Math.round((nowSec / totalSec) * 89));
+    onProgress?.({
+      phase: isPortrait ? '9:16 Portrait Master opnemen…' : '16:9 Master opnemen…',
+      percent: pct,
+      currentSec: nowSec,
+      totalSec,
+    });
+
+    if (!audio.ended && !audio.paused) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  try {
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    recorder.start(250);
+    audio.currentTime = 0;
+
+    // Start first asset immediately
+    if (assets[0]?.type === 'video') {
+      (assets[0].el as HTMLVideoElement).play().catch(() => {});
+    }
+
+    await audio.play();
+    rafId = requestAnimationFrame(renderFrame);
+
+    await new Promise<void>((resolve, reject) => {
+      const onEnded = () => {
+        audio.removeEventListener('ended', onEnded);
+        resolve();
+      };
+      const onAudioAbort = () => {
+        audio.removeEventListener('ended', onEnded);
+        reject(new Error('Export geannuleerd.'));
+      };
+      audio.addEventListener('ended', onEnded);
+      signal?.addEventListener('abort', onAudioAbort, { once: true });
+    });
+
+    // Small tail buffer so final frames flush
+    await new Promise((r) => setTimeout(r, 250));
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+
+    const blob = await stopPromise;
+    onProgress?.({ phase: 'Klaar!', percent: 100, currentSec: totalSec, totalSec });
+
+    const suffix = isPortrait ? '9x16 Portrait Master' : '16x9 Master';
+    return {
+      blob,
+      filename: `${sanitizeFileName(title)} (${suffix}).${extension}`,
+      mimeType: mimeType || 'video/webm',
+      extension,
+    };
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    cleanup();
+  }
+}
+
+/**
+ * Computes a horizontal focal center (0..1) from an analysis canvas using
+ * motion difference + visual edge/luminance salience so the 9:16 crop window
+ * naturally follows the main subject/action in a 16:9 video.
+ */
+function estimateSmartFocalX(
+  analysisCtx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  prevLuma: Float32Array | null,
+  aW: number,
+  aH: number
+): { focalX: number; luma: Float32Array } {
+  analysisCtx.drawImage(video, 0, 0, aW, aH);
+  const { data } = analysisCtx.getImageData(0, 0, aW, aH);
+  const luma = new Float32Array(aW * aH);
+  const colWeights = new Float32Array(aW);
+
+  for (let y = 0; y < aH; y++) {
+    // Slightly emphasize upper-middle band where faces/subjects usually are
+    const yWeight = y >= aH * 0.12 && y <= aH * 0.78 ? 1.35 : 0.7;
+    for (let x = 0; x < aW; x++) {
+      const i = y * aW + x;
+      const p = i * 4;
+      const lum = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+      luma[i] = lum;
+
+      let energy = 0;
+      if (x > 0) {
+        energy += Math.abs(lum - luma[i - 1]) * 0.65;
+      }
+      if (prevLuma) {
+        energy += Math.abs(lum - prevLuma[i]) * 1.4;
+      }
+      colWeights[x] += energy * yWeight;
+    }
+  }
+
+  let totalWeight = 0;
+  let weightedSum = 0;
+  for (let x = 0; x < aW; x++) {
+    // Gentle center prior so completely static shots stay gracefully centered
+    const centerPrior = 1 - Math.abs(x / (aW - 1) - 0.5) * 0.35;
+    const w = colWeights[x] * centerPrior;
+    totalWeight += w;
+    weightedSum += x * w;
+  }
+
+  if (totalWeight <= 1) {
+    return { focalX: 0.5, luma };
+  }
+
+  const rawFocal = weightedSum / totalWeight / (aW - 1);
+  // Keep within a tasteful range [0.15 .. 0.85]
+  return { focalX: Math.max(0.15, Math.min(0.85, rawFocal)), luma };
+}
+
+/**
+ * Converts any local 16:9 Landscape video file into a 9:16 Portrait video (720x1280)
+ * preserving audio, with optional Smart Auto-Pan action tracking or manual focal framing.
+ */
+export async function convertLandscapeVideoToPortrait(
+  options: ConvertVideoToPortraitOptions
+): Promise<ExportResult> {
+  const { file, mode, focalX = 0.5, previewCanvas, signal, onProgress } = options;
+
+  const width = 720;
+  const height = 1280;
+  const { mimeType, extension } = pickBestVideoMimeType();
+
+  onProgress?.({ phase: 'Video inlezen…', percent: 2, currentSec: 0, totalSec: 0 });
+
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = objectUrl;
+
+  await new Promise<void>((resolve, reject) => {
+    const onReady = () => {
+      cleanupReady();
+      resolve();
+    };
+    const onErr = () => {
+      cleanupReady();
+      reject(new Error('Kon het gekozen videobestand niet openen.'));
+    };
+    const cleanupReady = () => {
+      video.removeEventListener('loadeddata', onReady);
+      video.removeEventListener('error', onErr);
+    };
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onErr);
+    video.load();
+  });
+
+  const totalSec = isFinite(video.duration) && video.duration > 0 ? video.duration : 10;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D context niet beschikbaar.');
+
+  // Tiny analysis canvas for Smart Auto-Pan (fast, ~0.2ms per frame)
+  const aW = 64;
+  const aH = 36;
+  const analysisCanvas = document.createElement('canvas');
+  analysisCanvas.width = aW;
+  analysisCanvas.height = aH;
+  const analysisCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
+
+  // Capture audio from the source video via Web Audio API
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const audioCtx = new AudioCtx();
+  const sourceNode = audioCtx.createMediaElementSource(video);
+  const destNode = audioCtx.createMediaStreamDestination();
+  sourceNode.connect(destNode);
+
+  const canvasStream = canvas.captureStream(30);
+  const combinedStream = new MediaStream([
+    ...canvasStream.getVideoTracks(),
+    ...destNode.stream.getAudioTracks(),
+  ]);
+
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: 4_500_000,
+    audioBitsPerSecond: 192_000,
+  };
+  if (mimeType) recorderOptions.mimeType = mimeType;
+
+  const recorder = new MediaRecorder(combinedStream, recorderOptions);
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  let rafId = 0;
+  let currentFocalX = mode === 'manual' ? focalX : 0.5;
+  let prevLuma: Float32Array | null = null;
+  let frameCounter = 0;
+
+  const cleanup = () => {
+    cancelAnimationFrame(rafId);
+    video.pause();
+    combinedStream.getTracks().forEach((t) => t.stop());
+    audioCtx.close().catch(() => {});
+    URL.revokeObjectURL(objectUrl);
+  };
+
+  const stopPromise = new Promise<Blob>((resolve, reject) => {
+    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
+    recorder.onerror = () => reject(new Error('Fout tijdens het converteren naar 9:16.'));
+  });
+
+  const onAbort = () => {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {
+        // ignore
+      }
+    }
+    cleanup();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  const renderFrame = () => {
+    if (signal?.aborted) return;
+
+    if (mode === 'smart' && analysisCtx && frameCounter % 3 === 0) {
+      const est = estimateSmartFocalX(analysisCtx, video, prevLuma, aW, aH);
+      prevLuma = est.luma;
+      // Smooth camera pan damping (never jittery)
+      currentFocalX = currentFocalX + (est.focalX - currentFocalX) * 0.07;
+    } else if (mode === 'center') {
+      currentFocalX = 0.5;
+    } else if (mode === 'manual') {
+      currentFocalX = focalX;
+    }
+    frameCounter++;
+
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+    drawCoverFrame(ctx, video, width, height, currentFocalX, 0.45, 1);
+
+    if (previewCanvas) {
+      const pCtx = previewCanvas.getContext('2d');
+      if (pCtx) {
+        pCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      }
+    }
+
+    const nowSec = video.currentTime || 0;
+    const pct = Math.min(99, 5 + Math.round((nowSec / totalSec) * 94));
+    onProgress?.({
+      phase: mode === 'smart' ? 'Slimme 9:16 uitsnede renderen…' : '9:16 Portrait renderen…',
+      percent: pct,
+      currentSec: nowSec,
+      totalSec,
+    });
+
+    if (!video.ended && !video.paused) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  try {
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
+    }
+
+    recorder.start(250);
+    video.currentTime = 0;
+    await video.play();
+    rafId = requestAnimationFrame(renderFrame);
+
+    await new Promise<void>((resolve, reject) => {
+      const onEnded = () => {
+        video.removeEventListener('ended', onEnded);
+        resolve();
+      };
+      const onVideoAbort = () => {
+        video.removeEventListener('ended', onEnded);
+        reject(new Error('Conversie geannuleerd.'));
+      };
+      video.addEventListener('ended', onEnded);
+      signal?.addEventListener('abort', onVideoAbort, { once: true });
+    });
+
+    await new Promise((r) => setTimeout(r, 250));
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+
+    const blob = await stopPromise;
+    onProgress?.({ phase: 'Klaar!', percent: 100, currentSec: totalSec, totalSec });
+
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    return {
+      blob,
+      filename: `${sanitizeFileName(baseName)} (9x16 Portrait).${extension}`,
+      mimeType: mimeType || 'video/webm',
+      extension,
+    };
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    cleanup();
+  }
+}
