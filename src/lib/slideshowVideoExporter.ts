@@ -430,11 +430,22 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       ctx.restore();
     };
 
+    // Draw the active slide(s)
     if (prevIndex >= 0 && fadeProgress < 1) {
       drawAsset(prevIndex, 1);
       drawAsset(currentIdx, fadeProgress);
     } else {
       drawAsset(currentIdx, 1);
+    }
+
+    // Smoothly fade the track cover back in during the final 4.5 seconds as a clean outro
+    const introCoverAsset = assets[0]?.isCover ? assets[0] : null;
+    const outroStart = totalSec - 4.5;
+    if (introCoverAsset && totalSec > 20 && nowSec >= outroStart && currentIdx !== 0) {
+      const outroAlpha = Math.min(1, Math.max(0, (nowSec - outroStart) / CROSSFADE_SECONDS));
+      if (outroAlpha > 0) {
+        drawAsset(0, outroAlpha);
+      }
     }
 
     // Mirror onto live preview canvas if supplied
@@ -719,17 +730,23 @@ export async function convertLandscapeVideoToPortrait(
 
     const nowSec = video.currentTime || 0;
 
-    // If a dedicated 9:16 Portrait cover is provided for the intro/outro, overlay it cleanly
-    // with smooth crossfades so neither the opening nor closing cover art is ever cropped
+    // If a dedicated 9:16 Portrait cover is provided, show it cleanly during the intro
+    // (until first lyric) AND fade it back in during the final 4.5 seconds as a clean outro
     let activeCoverAlpha = 0;
+    const effectiveOutroStart =
+      outroCoverStartSec > 0
+        ? outroCoverStartSec
+        : totalSec > introCoverDuration + 10
+          ? totalSec - 4.5
+          : 0;
     if (introCoverImg) {
       if (introCoverDuration > 0.5 && nowSec < introCoverDuration + CROSSFADE_SECONDS) {
         activeCoverAlpha =
           nowSec <= introCoverDuration
             ? 1
             : Math.max(0, 1 - (nowSec - introCoverDuration) / CROSSFADE_SECONDS);
-      } else if (outroCoverStartSec > 0 && nowSec >= outroCoverStartSec) {
-        activeCoverAlpha = Math.min(1, (nowSec - outroCoverStartSec) / CROSSFADE_SECONDS);
+      } else if (effectiveOutroStart > 0 && nowSec >= effectiveOutroStart) {
+        activeCoverAlpha = Math.min(1, (nowSec - effectiveOutroStart) / CROSSFADE_SECONDS);
       }
       if (activeCoverAlpha > 0) {
         ctx.save();

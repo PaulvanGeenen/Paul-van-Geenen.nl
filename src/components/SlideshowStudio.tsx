@@ -29,6 +29,7 @@ import {
   triggerBlobDownload,
   type ExportSlideInput,
 } from '../lib/slideshowVideoExporter';
+import { TrackSlideshowLayer, type SlideshowMediaItem } from './TrackSlideshowLayer';
 
 interface TrackSummary {
   folder: string;
@@ -383,6 +384,14 @@ export function SlideshowStudio() {
   const exportPreviewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const exportFullFrameCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const converterInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Live Studio Preview Player state (Portrait / Landscape with timeline scrubbing)
+  const [studioPreviewOpen, setStudioPreviewOpen] = useState(false);
+  const [studioPreviewOrientation, setStudioPreviewOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  const [studioPreviewPlaying, setStudioPreviewPlaying] = useState(false);
+  const [studioPreviewTime, setStudioPreviewTime] = useState(0);
+  const [studioPreviewDuration, setStudioPreviewDuration] = useState(0);
+  const studioPreviewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [previewModal, setPreviewModal] = useState<{
@@ -896,6 +905,61 @@ export function SlideshowStudio() {
   const filledLandscape = trackDetail?.cues.filter((c) => c.landscape).length || 0;
   const linesWithAnyMedia = trackDetail?.cues.filter((c) => c.portrait || c.landscape).length || 0;
 
+  const studioPreviewSlides = useMemo<SlideshowMediaItem[]>(() => {
+    if (!trackDetail) return [];
+    const items: SlideshowMediaItem[] = [];
+    for (const cue of trackDetail.cues) {
+      const m =
+        studioPreviewOrientation === 'landscape'
+          ? cue.landscape || cue.portrait
+          : cue.portrait || cue.landscape;
+      if (m) {
+        items.push({
+          seconds: cue.startSeconds,
+          mmSs: cue.mmSs,
+          url: toFullMediaUrl(m.url),
+          type: m.type,
+          filename: m.filename,
+        });
+      }
+    }
+    return items.sort((a, b) => a.seconds - b.seconds);
+  }, [trackDetail, studioPreviewOrientation]);
+
+  const activeStudioPreviewLyric = useMemo(() => {
+    if (!trackDetail) return '';
+    for (let i = trackDetail.cues.length - 1; i >= 0; i--) {
+      const c = trackDetail.cues[i];
+      if (studioPreviewTime >= c.startSeconds && studioPreviewTime <= c.endSeconds + 0.4) {
+        return c.text;
+      }
+    }
+    return '';
+  }, [trackDetail, studioPreviewTime]);
+
+  const openStudioPreview = (orientation: 'landscape' | 'portrait') => {
+    stopAudio();
+    setStudioPreviewOrientation(orientation);
+    setStudioPreviewTime(0);
+    setStudioPreviewPlaying(false);
+    setStudioPreviewOpen(true);
+    window.setTimeout(() => {
+      const a = studioPreviewAudioRef.current;
+      if (a) {
+        a.currentTime = 0;
+        a.play().then(() => setStudioPreviewPlaying(true)).catch(() => {});
+      }
+    }, 120);
+  };
+
+  const closeStudioPreview = () => {
+    if (studioPreviewAudioRef.current) {
+      studioPreviewAudioRef.current.pause();
+    }
+    setStudioPreviewPlaying(false);
+    setStudioPreviewOpen(false);
+  };
+
   return (
     <div className="space-y-6">
       <audio ref={audioRef} onEnded={() => setPlayingCueIndex(null)} className="hidden" />
@@ -1164,6 +1228,17 @@ export function SlideshowStudio() {
                   </span>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={exportRunning || !trackDetail.audioUrl}
+                      onClick={() => openStudioPreview(filledLandscape > 0 ? 'landscape' : 'portrait')}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-earth-gold/20 border border-earth-gold/50 hover:border-earth-gold text-earth-gold text-xs font-bold transition-all cursor-pointer disabled:opacity-45"
+                      title="Speel de hele slideshow-clip nu direct af in Landscape of Portrait om te zien wat je tot nu toe hebt gemaakt"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Preview Afspelen</span>
+                    </button>
+
                     <button
                       type="button"
                       disabled={exportRunning || !trackDetail.audioUrl}
@@ -1804,6 +1879,167 @@ export function SlideshowStudio() {
                   </>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Slideshow Studio Preview Player Modal (Portrait & Landscape with Timeline Scrubber) */}
+      {studioPreviewOpen && trackDetail && trackDetail.audioUrl && (
+        <div
+          onClick={closeStudioPreview}
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-4xl w-full bg-stone-950 border border-earth-gold/35 rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <audio
+              ref={studioPreviewAudioRef}
+              src={toFullMediaUrl(trackDetail.audioUrl)}
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration;
+                setStudioPreviewDuration(isFinite(dur) ? dur : 0);
+              }}
+              onTimeUpdate={(e) => setStudioPreviewTime(e.currentTarget.currentTime || 0)}
+              onEnded={() => setStudioPreviewPlaying(false)}
+              className="hidden"
+            />
+
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-white/10 bg-stone-900/75">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Film className="w-5 h-5 text-earth-gold shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="font-serif text-lg text-white truncate leading-tight">
+                    Live Preview · {trackDetail.title}
+                  </h3>
+                  <p className="text-[11px] text-white/50">
+                    {studioPreviewSlides.length} gekoppelde beelden/video’s
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center bg-black/60 p-1 rounded-xl border border-white/15">
+                  <button
+                    type="button"
+                    onClick={() => setStudioPreviewOrientation('landscape')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      studioPreviewOrientation === 'landscape'
+                        ? 'bg-earth-gold text-black'
+                        : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>16:9 Landscape</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudioPreviewOrientation('portrait')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      studioPreviewOrientation === 'portrait'
+                        ? 'bg-earth-gold text-black'
+                        : 'text-white/70 hover:text-white'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>9:16 Portrait</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={closeStudioPreview}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Video Stage */}
+            <div className="bg-black flex items-center justify-center p-4">
+              <div
+                className={`relative overflow-hidden rounded-xl border border-white/15 bg-black shadow-2xl ${
+                  studioPreviewOrientation === 'landscape'
+                    ? 'w-full max-w-[760px] aspect-video'
+                    : 'h-[62vh] max-h-[540px] aspect-[9/16]'
+                }`}
+              >
+                <TrackSlideshowLayer
+                  baseImageUrl={toFullMediaUrl(
+                    studioPreviewOrientation === 'landscape'
+                      ? trackDetail.landscapeCoverUrl || trackDetail.coverUrl
+                      : trackDetail.portraitCoverUrl || trackDetail.coverUrl
+                  )}
+                  alt={trackDetail.title}
+                  slides={studioPreviewSlides}
+                  currentTime={studioPreviewTime}
+                  isPlaying={studioPreviewPlaying}
+                  trackKey={`studio-preview-${trackDetail.folder}-${studioPreviewOrientation}`}
+                />
+
+                {/* Live Lyric Overlay */}
+                {activeStudioPreviewLyric && (
+                  <div className="absolute inset-x-3 bottom-4 z-30 flex justify-center pointer-events-none">
+                    <div className="px-4 py-1.5 rounded-xl bg-black/70 backdrop-blur-sm border border-white/15 text-center max-w-[92%]">
+                      <p className="font-serif text-sm sm:text-base text-white leading-snug drop-shadow">
+                        {activeStudioPreviewLyric}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Playback & Timeline Scrubber Controls */}
+            <div className="px-5 py-4 border-t border-white/10 bg-stone-900/60 flex items-center gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  const a = studioPreviewAudioRef.current;
+                  if (!a) return;
+                  if (a.paused) {
+                    a.play().then(() => setStudioPreviewPlaying(true)).catch(() => {});
+                  } else {
+                    a.pause();
+                    setStudioPreviewPlaying(false);
+                  }
+                }}
+                className="w-10 h-10 rounded-full bg-earth-gold hover:bg-amber-300 text-black flex items-center justify-center shrink-0 transition-colors cursor-pointer shadow-md"
+                title={studioPreviewPlaying ? 'Pauzeren' : 'Afspelen'}
+              >
+                {studioPreviewPlaying ? (
+                  <Pause className="w-4 h-4" />
+                ) : (
+                  <Play className="w-4 h-4 ml-0.5 fill-current" />
+                )}
+              </button>
+
+              <span className="text-xs font-mono text-earth-gold w-12 text-right shrink-0">
+                {formatDurationSec(studioPreviewTime)}
+              </span>
+
+              <input
+                type="range"
+                min={0}
+                max={studioPreviewDuration || 1}
+                step={0.1}
+                value={studioPreviewTime}
+                onChange={(e) => {
+                  const t = parseFloat(e.target.value);
+                  setStudioPreviewTime(t);
+                  if (studioPreviewAudioRef.current) {
+                    studioPreviewAudioRef.current.currentTime = t;
+                  }
+                }}
+                className="flex-1 accent-amber-400 cursor-pointer"
+              />
+
+              <span className="text-xs font-mono text-white/55 w-12 shrink-0">
+                {formatDurationSec(studioPreviewDuration)}
+              </span>
             </div>
           </div>
         </div>
