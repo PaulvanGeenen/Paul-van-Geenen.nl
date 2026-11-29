@@ -361,6 +361,18 @@ export function SlideshowStudio() {
     lyric: string;
     orientation: 'portrait' | 'landscape';
   } | null>(null);
+  const [previewDuration, setPreviewDuration] = useState<number | null>(null);
+  const [previewCurrentTime, setPreviewCurrentTime] = useState<number>(0);
+
+  const formatDurationSec = (sec: number | null) => {
+    if (sec === null || !isFinite(sec) || sec < 0) return '…';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const tenths = Math.floor((sec % 1) * 10);
+    return m > 0
+      ? `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+      : `${s},${tenths}s`;
+  };
 
   // Subtle audio audition state (optional play from any lyric line)
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -1194,7 +1206,11 @@ export function SlideshowStudio() {
       {/* Lightbox Preview Modal */}
       {previewModal && (
         <div
-          onClick={() => setPreviewModal(null)}
+          onClick={() => {
+            setPreviewModal(null);
+            setPreviewDuration(null);
+            setPreviewCurrentTime(0);
+          }}
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
         >
           <div
@@ -1202,17 +1218,32 @@ export function SlideshowStudio() {
             className="relative max-w-4xl w-full bg-stone-950 border border-earth-gold/30 rounded-2xl overflow-hidden shadow-2xl"
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
-              <div className="flex items-center gap-2 text-xs font-medium text-earth-gold uppercase tracking-wider">
-                {previewModal.orientation === 'portrait' ? (
-                  <Smartphone className="w-4 h-4" />
-                ) : (
-                  <Monitor className="w-4 h-4" />
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 text-xs font-medium text-earth-gold uppercase tracking-wider">
+                  {previewModal.orientation === 'portrait' ? (
+                    <Smartphone className="w-4 h-4" />
+                  ) : (
+                    <Monitor className="w-4 h-4" />
+                  )}
+                  <span>{previewModal.orientation === 'portrait' ? 'Portrait' : 'Landscape'}</span>
+                </div>
+                {previewModal.media.type === 'video' && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-earth-gold/15 border border-earth-gold/35 text-earth-gold text-xs font-mono font-semibold">
+                    <Film className="w-3 h-3" />
+                    <span>
+                      Duur: {formatDurationSec(previewDuration)}
+                      {previewDuration !== null ? ` (${formatDurationSec(previewCurrentTime)} / ${formatDurationSec(previewDuration)})` : ''}
+                    </span>
+                  </span>
                 )}
-                <span>{previewModal.orientation === 'portrait' ? 'Portrait' : 'Landscape'}</span>
               </div>
               <button
                 type="button"
-                onClick={() => setPreviewModal(null)}
+                onClick={() => {
+                  setPreviewModal(null);
+                  setPreviewDuration(null);
+                  setPreviewCurrentTime(0);
+                }}
                 className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1222,11 +1253,20 @@ export function SlideshowStudio() {
             <div className="bg-black flex items-center justify-center max-h-[70vh] overflow-hidden p-3">
               {previewModal.media.type === 'video' ? (
                 <video
+                  key={previewModal.media.url}
                   src={toFullMediaUrl(previewModal.media.url)}
                   controls
                   autoPlay
                   loop
                   playsInline
+                  onLoadedMetadata={(e) => {
+                    const dur = e.currentTarget.duration;
+                    setPreviewDuration(isFinite(dur) ? dur : null);
+                    setPreviewCurrentTime(0);
+                  }}
+                  onTimeUpdate={(e) => {
+                    setPreviewCurrentTime(e.currentTarget.currentTime || 0);
+                  }}
                   className="max-h-[66vh] max-w-full rounded-lg object-contain"
                 />
               ) : (
