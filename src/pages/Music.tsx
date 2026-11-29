@@ -4865,11 +4865,7 @@ export function Music() {
                         ? (startupLandscape || startupPortrait)
                         : (startupPortrait || startupLandscape)
                     }
-                    slides={
-                      (currentTrack?.videoMov || currentTrack?.videoPortrait || currentTrack?.videoLandscape)
-                        ? []
-                        : activeOrientationSlides
-                    }
+                    slides={[]}
                     currentTime={currentTime}
                     isPlaying={isPlaying}
                     trackKey={String(currentTrack?.id || currentTrackFolder || currBgImage)}
@@ -4900,7 +4896,7 @@ export function Music() {
 
               {/* Persistent Video Player: Stays continuously mounted across swiping gestures to eliminate black flickering */}
               <div
-                className={`absolute inset-0 w-full h-full overflow-hidden z-10 flex items-center justify-center bg-transparent pointer-events-none ${
+                className={`absolute inset-0 w-full h-full overflow-hidden z-10 flex items-center justify-center bg-black pointer-events-none ${
                   effectiveFormat === 'video' && currentMediaUrl ? 'opacity-100' : 'opacity-0'
                 }`}
                 style={{
