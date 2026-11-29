@@ -4856,7 +4856,11 @@ export function Music() {
                         ? (startupLandscape || startupPortrait)
                         : (startupPortrait || startupLandscape)
                     }
-                    slides={activeOrientationSlides}
+                    slides={
+                      (currentTrack?.videoMov || currentTrack?.videoPortrait || currentTrack?.videoLandscape)
+                        ? []
+                        : activeOrientationSlides
+                    }
                     currentTime={currentTime}
                     isPlaying={isPlaying}
                     trackKey={String(currentTrack?.id || currentTrackFolder || currBgImage)}
