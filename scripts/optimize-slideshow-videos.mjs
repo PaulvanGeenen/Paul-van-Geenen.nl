@@ -124,10 +124,11 @@ export async function optimizeSlideshowVideos(uploadToLive = true) {
   for (const v of toProcess) {
     const beforeSize = fs.statSync(v.localPath).size;
     const tmpOut = `${v.localPath}.opt.mp4`;
-    const scaleFilter =
+    // Force exact 16:9 (landscape) or 9:16 (portrait) cover-crop so videos never show pillarbox/letterbox bars
+    const vfFilter =
       v.orientation === 'portrait'
-        ? "scale='min(1080,iw)':-2:flags=lanczos"
-        : "scale='min(1920,iw)':-2:flags=lanczos";
+        ? "scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=1080:1920"
+        : "scale=1280:720:force_original_aspect_ratio=increase:flags=lanczos,crop=1280:720";
 
     try {
       execFileSync(
@@ -146,7 +147,7 @@ export async function optimizeSlideshowVideos(uploadToLive = true) {
           '-pix_fmt',
           'yuv420p',
           '-vf',
-          scaleFilter,
+          vfFilter,
           '-movflags',
           '+faststart',
           tmpOut,

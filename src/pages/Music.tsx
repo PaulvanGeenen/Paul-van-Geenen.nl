@@ -4872,7 +4872,8 @@ export function Music() {
                   ref={videoRef}
                   playsInline
                   preload="auto"
-                  className={`w-full h-full ${effectiveOrientation === 'portrait' ? 'object-cover' : 'object-contain'} bg-transparent`}
+                  className="w-full h-full object-cover object-center bg-transparent"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
                   onTimeUpdate={() => {
                     if (effectiveFormat === 'video') handleMediaTimeUpdate(videoRef.current);
                   }}

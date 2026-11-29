@@ -153,6 +153,7 @@ function SlideSlotView({
             notifyReady(visual.key);
           }}
           className="w-full h-full object-cover object-center select-none pointer-events-none"
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
         />
       ) : (
         <img
@@ -160,6 +161,7 @@ function SlideSlotView({
           src={visual.url}
           alt={alt}
           className="w-full h-full object-cover object-center select-none pointer-events-none"
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
           referrerPolicy="no-referrer"
           onError={(e) => {
             const target = e.currentTarget;
