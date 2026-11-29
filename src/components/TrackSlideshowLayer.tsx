@@ -43,7 +43,7 @@ function buildOrganicSchedule(slides: SlideshowMediaItem[]): TimedSlide[] {
   for (let i = 0; i < sorted.length; i++) {
     const slide = sorted[i];
     // Pick a gentle offset between -0.65s and +0.65s, avoiding exact 0.0
-    let jitter = (Math.random() * 1.3) - 0.65;
+    let jitter = Math.random() * 1.3 - 0.65;
     if (Math.abs(jitter) < 0.15) {
       jitter = jitter < 0 ? -0.22 : 0.22;
     }
@@ -72,28 +72,49 @@ function SlideSlotView({
   alt,
   fallbackImageUrl,
   isPlaying,
+  onMediaReady,
 }: {
   visual: VisualLayer | null;
   isActive: boolean;
   alt: string;
   fallbackImageUrl?: string;
   isPlaying: boolean;
+  onMediaReady?: (key: string) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const readyNotifiedKeyRef = useRef<string | null>(null);
+
+  const notifyReady = (key: string) => {
+    if (readyNotifiedKeyRef.current === key) return;
+    readyNotifiedKeyRef.current = key;
+    onMediaReady?.(key);
+  };
 
   useEffect(() => {
     if (!visual || visual.type !== 'video') return;
     const fg = videoRef.current;
+    if (!fg) return;
+
+    if (fg.readyState >= 2) {
+      notifyReady(visual.key);
+    }
+
     if (isActive && isPlaying) {
-      if (fg) fg.play().catch(() => {});
+      try {
+        if (fg.paused) {
+          fg.play().catch(() => {});
+        }
+      } catch {}
     } else if (!isActive) {
-      // Pause after fade-out completes so the outgoing video doesn't freeze mid-fade
+      // Keep incoming video pre-playing if it's about to fade in, or pause outgoing after fade-out
       const timer = window.setTimeout(() => {
-        if (fg) fg.pause();
-      }, CROSSFADE_MS + 100);
+        if (fg && !isActive) {
+          fg.pause();
+        }
+      }, CROSSFADE_MS + 120);
       return () => window.clearTimeout(timer);
     } else if (!isPlaying) {
-      if (fg) fg.pause();
+      fg.pause();
     }
   }, [visual, isActive, isPlaying]);
 
@@ -117,8 +138,20 @@ function SlideSlotView({
           muted
           loop
           playsInline
-          autoPlay={isActive && isPlaying}
+          autoPlay={isPlaying}
           preload="auto"
+          onLoadedData={() => {
+            if (videoRef.current && isPlaying) {
+              videoRef.current.play().catch(() => {});
+            }
+            notifyReady(visual.key);
+          }}
+          onCanPlay={() => {
+            if (videoRef.current && isPlaying) {
+              videoRef.current.play().catch(() => {});
+            }
+            notifyReady(visual.key);
+          }}
           className="w-full h-full object-cover object-center select-none pointer-events-none"
         />
       ) : (
@@ -183,6 +216,16 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
     };
   }, [scheduledSlides, currentTime, baseImageUrl]);
 
+  // Smart lookahead: find the next 2 upcoming video slides so the browser pre-buffers them well ahead of time
+  const upcomingVideoUrls = useMemo(() => {
+    if (scheduledSlides.length === 0) return [];
+    const upcoming = scheduledSlides
+      .filter((s) => s.type === 'video' && s.triggerAt > currentTime - 1 && s.url !== targetVisual.url)
+      .slice(0, 2)
+      .map((s) => s.url);
+    return upcoming;
+  }, [scheduledSlides, Math.floor(currentTime / 2), targetVisual.url]);
+
   // Dual-layer crossfade decks
   const [slotA, setSlotA] = useState<VisualLayer | null>(targetVisual);
   const [slotB, setSlotB] = useState<VisualLayer | null>(null);
@@ -192,12 +235,40 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
   const currentKeyRef = useRef<string>(targetVisual.key);
   const prevTrackKeyRef = useRef<string>(trackKey);
   const transitionTokenRef = useRef<number>(0);
+  const pendingVideoFlipRef = useRef<{
+    key: string;
+    token: number;
+    nextSlot: 'A' | 'B';
+    timer: number;
+  } | null>(null);
+
+  const flipToSlot = (nextSlot: 'A' | 'B', token: number) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (transitionTokenRef.current !== token) return;
+        activeSlotRef.current = nextSlot;
+        setActiveSlot(nextSlot);
+      });
+    });
+  };
+
+  const handleVideoReady = (readyKey: string) => {
+    const pending = pendingVideoFlipRef.current;
+    if (!pending || pending.key !== readyKey) return;
+    window.clearTimeout(pending.timer);
+    pendingVideoFlipRef.current = null;
+    flipToSlot(pending.nextSlot, pending.token);
+  };
 
   // Instant reset when switching tracks (so swipe/next track never crossfades from previous track)
   useEffect(() => {
     if (prevTrackKeyRef.current !== trackKey) {
       prevTrackKeyRef.current = trackKey;
       transitionTokenRef.current += 1;
+      if (pendingVideoFlipRef.current) {
+        window.clearTimeout(pendingVideoFlipRef.current.timer);
+        pendingVideoFlipRef.current = null;
+      }
       const initial: VisualLayer = {
         key: `base:${baseImageUrl}`,
         url: baseImageUrl,
@@ -211,12 +282,12 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
     }
   }, [trackKey, baseImageUrl]);
 
-  // Preload upcoming 3 image slides for zero-flicker transitions
+  // Preload upcoming 3 image slides in memory for zero-flicker transitions
   useEffect(() => {
     if (scheduledSlides.length === 0) return;
     let nextIdx = scheduledSlides.findIndex((s) => s.triggerAt > currentTime);
     if (nextIdx === -1) nextIdx = 0;
-    const toPreload = scheduledSlides.slice(nextIdx, nextIdx + 3);
+    const toPreload = scheduledSlides.slice(nextIdx, nextIdx + 4);
     toPreload.forEach((s) => {
       if (s.type === 'image') {
         const img = new Image();
@@ -232,31 +303,29 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
     const token = ++transitionTokenRef.current;
     const nextSlot: 'A' | 'B' = activeSlotRef.current === 'A' ? 'B' : 'A';
 
-    const commitCrossfade = () => {
-      if (transitionTokenRef.current !== token) return;
-      currentKeyRef.current = targetVisual.key;
-      if (nextSlot === 'A') {
-        setSlotA(targetVisual);
-      } else {
-        setSlotB(targetVisual);
-      }
-      // Double rAF guarantees the newly mounted layer paints at opacity 0 before fading to 1
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          if (transitionTokenRef.current !== token) return;
-          activeSlotRef.current = nextSlot;
-          setActiveSlot(nextSlot);
-        });
-      });
-    };
+    if (pendingVideoFlipRef.current) {
+      window.clearTimeout(pendingVideoFlipRef.current.timer);
+      pendingVideoFlipRef.current = null;
+    }
 
     if (targetVisual.type === 'image') {
+      const commitImageCrossfade = () => {
+        if (transitionTokenRef.current !== token) return;
+        currentKeyRef.current = targetVisual.key;
+        if (nextSlot === 'A') {
+          setSlotA(targetVisual);
+        } else {
+          setSlotB(targetVisual);
+        }
+        flipToSlot(nextSlot, token);
+      };
+
       const preloader = new Image();
       let settled = false;
       const done = () => {
         if (settled) return;
         settled = true;
-        commitCrossfade();
+        commitImageCrossfade();
       };
       const safetyTimer = window.setTimeout(done, 750);
       preloader.onload = () => {
@@ -276,7 +345,27 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
         window.clearTimeout(safetyTimer);
       };
     } else {
-      commitCrossfade();
+      // Mount video into inactive slot immediately, wait for first decoded frame (or 600ms safety), then crossfade
+      currentKeyRef.current = targetVisual.key;
+      if (nextSlot === 'A') {
+        setSlotA(targetVisual);
+      } else {
+        setSlotB(targetVisual);
+      }
+
+      const safetyTimer = window.setTimeout(() => {
+        if (pendingVideoFlipRef.current?.token === token) {
+          pendingVideoFlipRef.current = null;
+          flipToSlot(nextSlot, token);
+        }
+      }, 600);
+
+      pendingVideoFlipRef.current = {
+        key: targetVisual.key,
+        token,
+        nextSlot,
+        timer: safetyTimer,
+      };
     }
   }, [targetVisual]);
 
@@ -288,6 +377,7 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
         alt={alt}
         fallbackImageUrl={fallbackImageUrl}
         isPlaying={isPlaying}
+        onMediaReady={handleVideoReady}
       />
       <SlideSlotView
         visual={slotB}
@@ -295,7 +385,26 @@ export const TrackSlideshowLayer: React.FC<TrackSlideshowLayerProps> = ({
         alt={alt}
         fallbackImageUrl={fallbackImageUrl}
         isPlaying={isPlaying}
+        onMediaReady={handleVideoReady}
       />
+
+      {/* Hidden smart lookahead video preloader pool so upcoming video slides start on frame 1 with zero buffering */}
+      {upcomingVideoUrls.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="fixed -left-[9999px] top-0 w-px h-px overflow-hidden opacity-0 pointer-events-none"
+        >
+          {upcomingVideoUrls.map((url) => (
+            <video
+              key={`preload-${url}`}
+              src={url}
+              muted
+              playsInline
+              preload="auto"
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 };

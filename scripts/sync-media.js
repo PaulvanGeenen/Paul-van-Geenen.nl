@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import { execSync } from 'child_process';
+import { optimizeSlideshowVideos } from './optimize-slideshow-videos.mjs';
 
 const envLocalPath = path.join(process.cwd(), '.env.local');
 if (fs.existsSync(envLocalPath)) {
@@ -134,6 +135,18 @@ export async function syncMedia(autoCommitAndPush = true) {
 
     if (total > 0) {
       console.log(`✅ ${total} nieuw(e) geüpload(e) bestand(en)/map(pen) binnengehaald vanaf TransIP!`);
+    }
+
+    // Optimaliseer eventuele nieuwe slideshow-video's (kleiner in MB, audio eruit, +faststart) en zet ze direct live
+    let optimizedVideos = 0;
+    try {
+      const optRes = await optimizeSlideshowVideos(true);
+      optimizedVideos = optRes.optimizedCount || 0;
+    } catch (optErr) {
+      console.warn('⚠️ Kon slideshow-video\'s niet optimaliseren:', optErr.message);
+    }
+
+    if (total > 0 || optimizedVideos > 0) {
       if (autoCommitAndPush) {
         try {
           const pathsToAdd = [
@@ -144,11 +157,14 @@ export async function syncMedia(autoCommitAndPush = true) {
             'public/videos/logboek',
             ...syncedSlideshowDirs,
           ];
+          if (optimizedVideos > 0) {
+            pathsToAdd.push('scripts/.optimized-slideshow-videos.json');
+          }
           const quotedPaths = pathsToAdd.map((p) => `"${p}"`).join(' ');
           execSync(`git add ${quotedPaths}`, { stdio: 'ignore' });
           const status = execSync(`git status --porcelain ${quotedPaths}`).toString().trim();
           if (status) {
-            execSync('git commit -m "chore(media): sync uploaded storage, logboek and slideshow media from TransIP"', { stdio: 'inherit' });
+            execSync('git commit -m "chore(media): sync and optimize storage, logboek and slideshow media"', { stdio: 'inherit' });
             execSync('git push', { stdio: 'inherit' });
             console.log('✅ Nieuwe media direct gecommit en gepusht naar Git!');
           }
