@@ -1065,88 +1065,43 @@ export function SlideshowStudio() {
           ) : (
             <>
               {/* Track Overview Card */}
-              <div className="bg-stone-900/75 border border-earth-gold/25 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-16 h-16 rounded-xl overflow-hidden bg-black border border-earth-gold/30 shrink-0 flex items-center justify-center">
-                    {trackDetail.coverUrl ? (
-                      <img
-                        src={toFullMediaUrl(trackDetail.coverUrl)}
-                        alt={trackDetail.title}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <Music className="w-6 h-6 text-white/30" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-serif text-xl sm:text-2xl text-white truncate">
-                      {trackDetail.title}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/75">
-                        <FolderOpen className="w-3 h-3 text-earth-gold" />
-                        {trackDetail.folder}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 font-medium">
-                        <Smartphone className="w-3 h-3" />
-                        Portrait: {filledPortrait} / {totalCues}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 font-medium">
-                        <Monitor className="w-3 h-3" />
-                        Landscape: {filledLandscape} / {totalCues}
-                      </span>
+              <div className="bg-stone-900/75 border border-earth-gold/25 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-black border border-earth-gold/30 shrink-0 flex items-center justify-center">
+                      {trackDetail.coverUrl ? (
+                        <img
+                          src={toFullMediaUrl(trackDetail.coverUrl)}
+                          alt={trackDetail.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Music className="w-6 h-6 text-white/30" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-serif text-xl sm:text-2xl text-white truncate">
+                        {trackDetail.title}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-[11px]">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/75">
+                          <FolderOpen className="w-3 h-3 text-earth-gold" />
+                          {trackDetail.folder}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-200 font-medium">
+                          <Smartphone className="w-3 h-3" />
+                          Portrait: {filledPortrait} / {totalCues}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-200 font-medium">
+                          <Monitor className="w-3 h-3" />
+                          Landscape: {filledLandscape} / {totalCues}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Filter, Export & Converter buttons */}
-                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
-                  <button
-                    type="button"
-                    disabled={exportRunning || !trackDetail.audioUrl}
-                    onClick={() => {
-                      setExportProgress(null);
-                      setExportModal('master16x9');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45"
-                    title="Exporteer de volledige track (alle beelden + MP3) als één 16:9 Master video voor YouTube"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>16:9 Master Export</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={exportRunning}
-                    onClick={() => {
-                      setExportProgress(null);
-                      setExportModal('portraitConverter');
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-45"
-                    title="Converteer een 16:9 video slim naar 9:16 Portrait (Reels/Shorts) of exporteer deze track direct als 9:16"
-                  >
-                    <Scissors className="w-3.5 h-3.5" />
-                    <span>16:9 → 9:16 Portrait</span>
-                  </button>
-
-                  {linesWithAnyMedia > 0 && (
-                    <button
-                      type="button"
-                      disabled={batchResizing}
-                      onClick={handleBatchRenderExisting}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-earth-gold/15 hover:bg-earth-gold/25 border border-earth-gold/40 text-earth-gold text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
-                      title="Snijd alle al geüploade foto's van dit nummer automatisch bij naar exact 9:16 (Portrait) en 16:9 (Landscape)"
-                    >
-                      {batchResizing ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Sparkles className="w-3.5 h-3.5" />
-                      )}
-                      <span>{batchResizing ? 'Renderen…' : 'Bestaande → 9:16 / 16:9'}</span>
-                    </button>
-                  )}
-
-                  <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-xl border border-white/10">
+                  {/* Cue Filter Pills */}
+                  <div className="flex items-center gap-1 bg-black/45 p-1 rounded-xl border border-white/10 self-start xl:self-auto shrink-0">
                     <button
                       type="button"
                       onClick={() => setCueFilter('all')}
@@ -1180,6 +1135,61 @@ export function SlideshowStudio() {
                     >
                       Nog leeg ({totalCues - linesWithAnyMedia})
                     </button>
+                  </div>
+                </div>
+
+                {/* Clean Studio Export & Tools Bar */}
+                <div className="pt-3.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span className="text-[11px] uppercase tracking-widest text-white/40 font-semibold flex items-center gap-1.5">
+                    <Film className="w-3.5 h-3.5 text-earth-gold/80" />
+                    <span>Video Export & Tools</span>
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={exportRunning || !trackDetail.audioUrl}
+                      onClick={() => {
+                        setExportProgress(null);
+                        setExportModal('master16x9');
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-earth-gold to-amber-500 hover:from-amber-300 hover:to-earth-gold text-black text-xs font-bold shadow-md shadow-earth-gold/15 transition-all cursor-pointer disabled:opacity-45"
+                      title="Exporteer de volledige track (alle beelden + MP3) als één 16:9 Master video voor YouTube"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>16:9 Master Export</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={exportRunning}
+                      onClick={() => {
+                        setExportProgress(null);
+                        setExportModal('portraitConverter');
+                      }}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-earth-gold/15 border border-earth-gold/35 hover:border-earth-gold text-white hover:text-earth-gold text-xs font-medium transition-all cursor-pointer disabled:opacity-45"
+                      title="Converteer een 16:9 video slim naar 9:16 Portrait (Reels/Shorts) of exporteer deze track direct als 9:16"
+                    >
+                      <Scissors className="w-3.5 h-3.5 text-earth-gold" />
+                      <span>16:9 → 9:16 Portrait</span>
+                    </button>
+
+                    {linesWithAnyMedia > 0 && (
+                      <button
+                        type="button"
+                        disabled={batchResizing}
+                        onClick={handleBatchRenderExisting}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/15 hover:border-white/30 text-white/75 hover:text-white text-xs font-medium transition-all cursor-pointer disabled:opacity-50"
+                        title="Snijd alle al geüploade foto's van dit nummer automatisch bij naar exact 9:16 (Portrait) en 16:9 (Landscape)"
+                      >
+                        {batchResizing ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-earth-gold" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5 text-earth-gold/80" />
+                        )}
+                        <span>{batchResizing ? 'Renderen…' : 'Foto’s → 9:16 / 16:9'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
