@@ -1003,6 +1003,7 @@ export function Music() {
   const introAudioRef = useRef<HTMLAudioElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const lastVideoTrackIdRef = useRef<string | null>(null);
+  const pendingOrientationResumeRef = useRef<{ time: number; shouldPlay: boolean } | null>(null);
   const savedTimeRef = useRef<number>(0);
   const shouldAutoPlayRef = useRef<boolean>(false);
   const hasRegisteredListenRef = useRef<boolean>(false);
@@ -1979,6 +1980,7 @@ export function Music() {
           if (isOrientationSwitchOnSameTrack) {
             const resumeAt = vid.currentTime;
             const wasPlaying = !vid.paused;
+            pendingOrientationResumeRef.current = { time: resumeAt, shouldPlay: wasPlaying };
             savedTimeRef.current = resumeAt;
             shouldAutoPlayRef.current = wasPlaying;
             vid.src = currentMediaUrl;
@@ -1987,7 +1989,11 @@ export function Music() {
           }
 
           lastVideoTrackIdRef.current = currentTrack?.id || null;
+          pendingOrientationResumeRef.current = null;
           vid.src = currentMediaUrl;
+        } else if (currentTrack?.id) {
+          // Keep track ID synced even when src was set by switchFormat/direct handler
+          lastVideoTrackIdRef.current = currentTrack.id;
         }
         // During the end-of-track fade transition or unlock ceremony, only preload; playback starts after the fade-in
         if (vid.paused && !isEndTransitioningRef.current && !isUnlockCeremonyActiveRef.current) {
@@ -4909,21 +4915,58 @@ export function Music() {
                     if (effectiveFormat === 'video') handleMediaTimeUpdate(videoRef.current);
                   }}
                   onCanPlay={() => {
-                    if (videoRef.current && (shouldAutoPlayRef.current || isDirectVideoRequested.current) && effectiveFormat === 'video') {
-                      shouldAutoPlayRef.current = false;
-                      isDirectVideoRequested.current = false;
-                      startPlaybackWithVolumeRamp(videoRef.current);
+                    if (videoRef.current && effectiveFormat === 'video') {
+                      if (pendingOrientationResumeRef.current) {
+                        const { time, shouldPlay } = pendingOrientationResumeRef.current;
+                        if (Math.abs(videoRef.current.currentTime - time) > 0.35) {
+                          try {
+                            videoRef.current.currentTime = time;
+                          } catch {
+                            // ignore
+                          }
+                        }
+                        pendingOrientationResumeRef.current = null;
+                        savedTimeRef.current = 0;
+                        shouldAutoPlayRef.current = false;
+                        if (shouldPlay) {
+                          videoRef.current.play().catch(() => {});
+                        }
+                        return;
+                      }
+                      if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
+                        shouldAutoPlayRef.current = false;
+                        isDirectVideoRequested.current = false;
+                        startPlaybackWithVolumeRamp(videoRef.current);
+                      }
                     }
                   }}
                   onLoadedData={() => {
-                    if (videoRef.current && (shouldAutoPlayRef.current || isDirectVideoRequested.current) && effectiveFormat === 'video') {
-                      shouldAutoPlayRef.current = false;
-                      isDirectVideoRequested.current = false;
-                      startPlaybackWithVolumeRamp(videoRef.current);
+                    if (videoRef.current && effectiveFormat === 'video') {
+                      if (pendingOrientationResumeRef.current) {
+                        try {
+                          videoRef.current.currentTime = pendingOrientationResumeRef.current.time;
+                        } catch {
+                          // ignore
+                        }
+                        return;
+                      }
+                      if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
+                        shouldAutoPlayRef.current = false;
+                        isDirectVideoRequested.current = false;
+                        startPlaybackWithVolumeRamp(videoRef.current);
+                      }
                     }
                   }}
                   onLoadedMetadata={() => {
                     if (videoRef.current && effectiveFormat === 'video') {
+                      if (pendingOrientationResumeRef.current) {
+                        try {
+                          videoRef.current.currentTime = pendingOrientationResumeRef.current.time;
+                        } catch {
+                          // ignore
+                        }
+                        return;
+                      }
                       if (savedTimeRef.current > 0) {
                         videoRef.current.currentTime = savedTimeRef.current;
                         savedTimeRef.current = 0;
