@@ -692,8 +692,18 @@ export function SlideshowStudio() {
     }
 
     const slides: ExportSlideInput[] = [];
+    const hasOwnOrientationSlides = trackDetail.cues.some((c) =>
+      orientation === 'landscape' ? Boolean(c.landscape) : Boolean(c.portrait)
+    );
     for (const cue of trackDetail.cues) {
-      const preferred = orientation === 'landscape' ? cue.landscape || cue.portrait : cue.portrait || cue.landscape;
+      const preferred =
+        orientation === 'landscape'
+          ? hasOwnOrientationSlides
+            ? cue.landscape
+            : cue.portrait
+          : hasOwnOrientationSlides
+            ? cue.portrait
+            : cue.landscape;
       if (preferred) {
         slides.push({
           startSeconds: cue.startSeconds,
@@ -908,11 +918,18 @@ export function SlideshowStudio() {
   const studioPreviewSlides = useMemo<SlideshowMediaItem[]>(() => {
     if (!trackDetail) return [];
     const items: SlideshowMediaItem[] = [];
+    const hasOwnOrientationSlides = trackDetail.cues.some((c) =>
+      studioPreviewOrientation === 'landscape' ? Boolean(c.landscape) : Boolean(c.portrait)
+    );
     for (const cue of trackDetail.cues) {
       const m =
         studioPreviewOrientation === 'landscape'
-          ? cue.landscape || cue.portrait
-          : cue.portrait || cue.landscape;
+          ? hasOwnOrientationSlides
+            ? cue.landscape
+            : cue.portrait
+          : hasOwnOrientationSlides
+            ? cue.portrait
+            : cue.landscape;
       if (m) {
         items.push({
           seconds: cue.startSeconds,
