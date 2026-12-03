@@ -22,6 +22,7 @@ import {
   Download,
   Scissors,
   Sliders,
+  Clock,
 } from 'lucide-react';
 import {
   exportTrackMasterVideo,
@@ -410,6 +411,14 @@ export function SlideshowStudio() {
     return m > 0
       ? `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
       : `${s},${tenths}s`;
+  };
+
+  const formatMmSs = (sec: number) => {
+    if (!isFinite(sec) || sec < 0) return '00:00';
+    const total = Math.round(sec);
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
   // Subtle audio audition state (optional play from any lyric line)
@@ -914,6 +923,29 @@ export function SlideshowStudio() {
   const filledPortrait = trackDetail?.cues.filter((c) => c.portrait).length || 0;
   const filledLandscape = trackDetail?.cues.filter((c) => c.landscape).length || 0;
   const linesWithAnyMedia = trackDetail?.cues.filter((c) => c.portrait || c.landscape).length || 0;
+
+  // Duration (in seconds) from each cue's start until the next cue's start
+  // (or until the cue's own end for the final line of the track).
+  const cueDurationMap = useMemo(() => {
+    const map = new Map<number, { seconds: number; isLast: boolean }>();
+    const cues = trackDetail?.cues || [];
+    for (let i = 0; i < cues.length; i++) {
+      const curr = cues[i];
+      const next = cues[i + 1];
+      if (next) {
+        map.set(curr.index, {
+          seconds: Math.max(0, next.startSeconds - curr.startSeconds),
+          isLast: false,
+        });
+      } else {
+        map.set(curr.index, {
+          seconds: Math.max(0, curr.endSeconds - curr.startSeconds),
+          isLast: true,
+        });
+      }
+    }
+    return map;
+  }, [trackDetail]);
 
   const studioPreviewSlides = useMemo<SlideshowMediaItem[]>(() => {
     if (!trackDetail) return [];
@@ -1430,22 +1462,37 @@ export function SlideshowStudio() {
                                       {cue.text}
                                     </p>
 
-                                    {hasAny && (
-                                      <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                                        {cue.portrait && (
-                                          <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
-                                            <Smartphone className="w-2.5 h-2.5" />
-                                            Portrait gekoppeld
+                                    <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                      {(() => {
+                                        const durInfo = cueDurationMap.get(cue.index);
+                                        if (!durInfo) return null;
+                                        return (
+                                          <span
+                                            className="inline-flex items-center gap-1 text-[10px] font-mono tabular-nums px-2 py-0.5 rounded-full bg-earth-gold/10 text-earth-gold border border-earth-gold/25"
+                                            title={
+                                              durInfo.isLast
+                                                ? 'Duur van deze laatste zin (mm:ss)'
+                                                : 'Duur tot aan de volgende zin (mm:ss)'
+                                            }
+                                          >
+                                            <Clock className="w-2.5 h-2.5" />
+                                            {formatMmSs(durInfo.seconds)}
                                           </span>
-                                        )}
-                                        {cue.landscape && (
-                                          <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/25">
-                                            <Monitor className="w-2.5 h-2.5" />
-                                            Landscape gekoppeld
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
+                                        );
+                                      })()}
+                                      {cue.portrait && (
+                                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
+                                          <Smartphone className="w-2.5 h-2.5" />
+                                          Portrait gekoppeld
+                                        </span>
+                                      )}
+                                      {cue.landscape && (
+                                        <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/25">
+                                          <Monitor className="w-2.5 h-2.5" />
+                                          Landscape gekoppeld
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
 
