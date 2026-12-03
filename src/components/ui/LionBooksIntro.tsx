@@ -68,13 +68,13 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
   }, [isVisible]);
 
   const handleDismiss = () => {
+    // Synchronously unlock & start homepage soundtrack FIRST inside the user's click gesture
+    // (critical on iPadOS/iOS Safari so audio gets top priority for user activation)
+    homeSoundtrack.unlockFromIntroClick();
     // Request fullscreen synchronously inside the user's first click gesture
     requestAutoFullscreenOnce();
     setIsVisible(false);
     sessionStorage.setItem('lion_books_intro_seen_v6', 'true');
-    // Synchronously unlock & start homepage soundtrack inside the user's click gesture
-    // (plays if homepage volume is enabled / > 0)
-    homeSoundtrack.unlockFromIntroClick();
     window.dispatchEvent(new Event('lion-intro-dismissed'));
     if (onComplete) {
       setTimeout(onComplete, 2200);

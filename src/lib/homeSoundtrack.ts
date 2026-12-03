@@ -31,9 +31,15 @@ export interface HomeSoundtrackSnapshot {
   track: HomeSoundtrackTrack;
   isPlaying: boolean;
   showTitleBadge: boolean;
+  autoplayBlocked: boolean;
   volume: number;
   muted: boolean;
 }
+
+const IS_IOS =
+  typeof navigator !== 'undefined' &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 type Listener = (snapshot: HomeSoundtrackSnapshot) => void;
 
@@ -100,6 +106,7 @@ class HomeSoundtrackController {
   private badgedTrackIndex: number | null = null;
   private showTitleBadge = false;
   private isPlaying = false;
+  private autoplayBlocked = false;
   private listeners = new Set<Listener>();
   private gestureCleanup: (() => void) | null = null;
 
@@ -108,7 +115,9 @@ class HomeSoundtrackController {
     if (!this.audio) {
       const a = new Audio();
       a.preload = 'auto';
-      a.volume = 0;
+      if (!IS_IOS) {
+        a.volume = 0;
+      }
       a.addEventListener('ended', this.handleEnded);
       a.addEventListener('playing', this.handlePlaying);
       a.addEventListener('pause', this.handlePause);
@@ -118,11 +127,22 @@ class HomeSoundtrackController {
     return this.audio;
   }
 
+  private preloadCurrentTrack() {
+    const a = this.ensureAudio();
+    if (!a) return;
+    const track = HOME_SOUNDTRACK_TRACKS[this.trackIndex] || HOME_SOUNDTRACK_TRACKS[0];
+    const absoluteTarget = new URL(track.url, window.location.origin).href;
+    if (a.src !== absoluteTarget) {
+      a.src = track.url;
+    }
+  }
+
   private emit() {
     const snap: HomeSoundtrackSnapshot = {
       track: HOME_SOUNDTRACK_TRACKS[this.trackIndex] || HOME_SOUNDTRACK_TRACKS[0],
       isPlaying: this.isPlaying,
       showTitleBadge: this.showTitleBadge,
+      autoplayBlocked: this.autoplayBlocked,
       volume: this.targetVolume,
       muted: this.muted,
     };
@@ -135,6 +155,7 @@ class HomeSoundtrackController {
       track: HOME_SOUNDTRACK_TRACKS[this.trackIndex] || HOME_SOUNDTRACK_TRACKS[0],
       isPlaying: this.isPlaying,
       showTitleBadge: this.showTitleBadge,
+      autoplayBlocked: this.autoplayBlocked,
       volume: this.targetVolume,
       muted: this.muted,
     });
@@ -174,23 +195,39 @@ class HomeSoundtrackController {
       this.gestureCleanup();
       this.gestureCleanup = null;
     }
+    if (this.autoplayBlocked) {
+      this.autoplayBlocked = false;
+    }
   }
 
   private armGestureFallback() {
+    if (!this.autoplayBlocked) {
+      this.autoplayBlocked = true;
+      this.emit();
+    }
     if (this.gestureCleanup || typeof window === 'undefined') return;
+    // Use click / touchend / keydown (capture phase): on iPadOS/iOS Safari,
+    // touchstart and pointerdown do NOT reliably unlock HTML5 audio playback,
+    // whereas click and touchend do. Keep armed until play() actually resolves.
     const onGesture = () => {
-      this.clearGestureFallback();
-      if (this.isOnHome && this.heroInView && !this.introActive && !this.muted && this.targetVolume > 0 && !document.hidden) {
+      if (
+        this.isOnHome &&
+        this.heroInView &&
+        !this.introActive &&
+        !this.muted &&
+        this.targetVolume > 0 &&
+        !document.hidden
+      ) {
         this.startOrResume(true);
       }
     };
-    window.addEventListener('pointerdown', onGesture, { passive: true });
-    window.addEventListener('touchstart', onGesture, { passive: true });
-    window.addEventListener('keydown', onGesture, { passive: true });
+    window.addEventListener('click', onGesture, { capture: true, passive: true });
+    window.addEventListener('touchend', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true, passive: true });
     this.gestureCleanup = () => {
-      window.removeEventListener('pointerdown', onGesture);
-      window.removeEventListener('touchstart', onGesture);
-      window.removeEventListener('keydown', onGesture);
+      window.removeEventListener('click', onGesture, { capture: true });
+      window.removeEventListener('touchend', onGesture, { capture: true });
+      window.removeEventListener('keydown', onGesture, { capture: true });
     };
   }
 
@@ -219,7 +256,8 @@ class HomeSoundtrackController {
 
   private handlePlaying = () => {
     this.isPlaying = true;
-    // Show title badge once per track when playback starts
+    this.clearGestureFallback();
+    // Show title badge once per track only when actual audio playback starts
     if (
       this.isOnHome &&
       this.heroInView &&
@@ -236,7 +274,7 @@ class HomeSoundtrackController {
     if (!this.audio || !this.isOnHome || !this.heroInView || this.muted || this.audio.paused) return;
     if (this.badgedTrackIndex === this.trackIndex) return;
     const t = this.audio.currentTime || 0;
-    if (t >= 0.5 && t <= 8.5 && !this.showTitleBadge && this.titleBadgeTimer === null) {
+    if (t >= 0.3 && t <= 8.5 && !this.showTitleBadge && this.titleBadgeTimer === null) {
       this.triggerTitleBadge(7500);
     }
   };
@@ -246,6 +284,10 @@ class HomeSoundtrackController {
       this.savedTime = this.audio.currentTime || this.savedTime;
     }
     this.isPlaying = false;
+    if (this.showTitleBadge && (!this.audio || (this.audio.currentTime || 0) < 0.25)) {
+      this.clearTitleBadgeTimer();
+      this.showTitleBadge = false;
+    }
     this.emit();
   };
 
@@ -266,7 +308,6 @@ class HomeSoundtrackController {
 
     if (a.src !== absoluteTarget) {
       a.src = track.url;
-      a.load();
     }
 
     try {
@@ -276,7 +317,9 @@ class HomeSoundtrackController {
     } catch {}
 
     this.clearFade();
-    a.volume = 0;
+    if (!IS_IOS) {
+      a.volume = 0;
+    }
 
     const p = a.play();
     if (p && typeof p.then === 'function') {
@@ -286,12 +329,21 @@ class HomeSoundtrackController {
           a.pause();
           return;
         }
-        this.fadeVolume(0, this.targetVolume, fadeInMs);
-        if (showBadge) {
+        if (!IS_IOS) {
+          this.fadeVolume(0, this.targetVolume, fadeInMs);
+        }
+        // Only trigger title badge if audio is actually playing (not stalled/paused)
+        if (showBadge && !a.paused && this.badgedTrackIndex !== this.trackIndex) {
+          this.isPlaying = true;
           this.triggerTitleBadge(7500);
+        } else {
+          this.emit();
         }
       }).catch(() => {
-        // Autoplay blocked until first user interaction
+        // Autoplay blocked until first valid user tap/click
+        this.isPlaying = false;
+        this.clearTitleBadgeTimer();
+        this.showTitleBadge = false;
         this.armGestureFallback();
       });
     }
@@ -299,8 +351,12 @@ class HomeSoundtrackController {
 
   public setIntroActive(active: boolean) {
     this.introActive = active;
-    if (active && this.audio && !this.audio.paused) {
-      this.audio.pause();
+    if (active) {
+      // Preload audio source while intro overlay is showing so tapping it starts immediately on iOS/iPadOS
+      this.preloadCurrentTrack();
+      if (this.audio && !this.audio.paused) {
+        this.audio.pause();
+      }
     }
   }
 
@@ -316,6 +372,7 @@ class HomeSoundtrackController {
     this.isOnHome = true;
     this.heroInView = true;
     this.badgedTrackIndex = null;
+    this.preloadCurrentTrack();
     if (!this.introActive && !this.suppressedByExternal && !this.muted && this.targetVolume > 0.001 && !document.hidden) {
       this.startOrResume(true);
     } else {

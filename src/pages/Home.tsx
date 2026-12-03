@@ -592,18 +592,19 @@ export function Home() {
             </motion.div>
           )}
         </div>
-          {/* Prominent Song Credit Badge at the start of each track */}
+          {/* Prominent Song Credit Badge at the start of each track (only when actually playing; no CSS blur filter to prevent iPadOS Safari flicker) */}
           <AnimatePresence mode="wait">
-            {soundtrackState?.showTitleBadge && soundtrackState?.track && (
+            {soundtrackState?.showTitleBadge && soundtrackState?.isPlaying && soundtrackState?.track && (
               <motion.div
                 key={`home-song-credit-${soundtrackState.track.index}`}
-                initial={{ opacity: 0, y: 18, scale: 0.96, filter: 'blur(6px)' }}
-                animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-                exit={{ opacity: 0, y: 12, scale: 0.97, filter: 'blur(6px)' }}
-                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.98 }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                style={{ willChange: 'transform, opacity' }}
                 className="absolute left-4 sm:left-8 md:left-12 bottom-7 sm:bottom-10 md:bottom-12 z-40 pointer-events-none select-none max-w-[90%] sm:max-w-md md:max-w-lg"
               >
-                <div className="flex items-center gap-3.5 sm:gap-4 bg-black/80 backdrop-blur-xl px-4 sm:px-6 py-3 sm:py-3.5 rounded-2xl border border-earth-gold/55 shadow-[0_14px_40px_rgba(0,0,0,0.85),0_0_28px_rgba(212,175,55,0.22)] ring-1 ring-white/10">
+                <div className="flex items-center gap-3.5 sm:gap-4 bg-black/85 px-4 sm:px-6 py-3 sm:py-3.5 rounded-2xl border border-earth-gold/55 shadow-[0_14px_40px_rgba(0,0,0,0.85),0_0_28px_rgba(212,175,55,0.22)] ring-1 ring-white/10">
                   <div className="shrink-0">
                     <div className="animate-pendant-dangle w-8 h-9 sm:w-9 sm:h-10 flex items-center justify-center drop-shadow-[0_3px_10px_rgba(212,175,55,0.45)]">
                       <IvoryHeartPendant size="md" className="w-8 h-8 sm:w-9 sm:h-9" />
@@ -634,7 +635,7 @@ export function Home() {
               wakeHeroControls();
             }}
             className={`absolute right-4 sm:right-8 md:right-12 bottom-7 sm:bottom-10 md:bottom-12 z-40 flex items-center gap-2.5 bg-black/75 backdrop-blur-xl px-3.5 py-2 rounded-full border border-earth-gold/45 shadow-[0_10px_30px_rgba(0,0,0,0.75)] transition-opacity duration-700 ease-in-out ${
-              heroControlsVisible
+              heroControlsVisible || soundtrackState?.autoplayBlocked
                 ? 'opacity-100 pointer-events-auto'
                 : 'opacity-0 pointer-events-none'
             }`}
