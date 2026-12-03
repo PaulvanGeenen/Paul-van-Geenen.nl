@@ -23,10 +23,12 @@ import {
   Scissors,
   Sliders,
   Clock,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   exportTrackMasterVideo,
   convertLandscapeVideoToPortrait,
+  cropSteadyClipToPortrait,
   triggerBlobDownload,
   type ExportSlideInput,
 } from '../lib/slideshowVideoExporter';
@@ -394,6 +396,7 @@ export function SlideshowStudio() {
   const [studioPreviewDuration, setStudioPreviewDuration] = useState(0);
   const studioPreviewAudioRef = useRef<HTMLAudioElement | null>(null);
 
+  const [steadyCropCue, setSteadyCropCue] = useState<LyricCue | null>(null);
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [previewModal, setPreviewModal] = useState<{
     media: SlideMedia;
@@ -1515,6 +1518,21 @@ export function SlideshowStudio() {
                                       })
                                     }
                                   />
+                                  {cue.landscape?.type === 'video' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSteadyCropCue(cue)}
+                                      disabled={Boolean(busySlots[`${cue.mmSs}:portrait`])}
+                                      title="Steady 9:16 video uitsnijden vanuit deze 16:9 clip en links plaatsen"
+                                      className="flex flex-col items-center justify-center gap-0.5 px-2 py-2 rounded-xl bg-earth-gold/15 hover:bg-earth-gold/30 text-earth-gold border border-earth-gold/40 hover:border-earth-gold transition-all cursor-pointer disabled:opacity-40 shrink-0 shadow-sm"
+                                    >
+                                      <Scissors className="w-3.5 h-3.5" />
+                                      <span className="inline-flex items-center gap-0.5 text-[9px] font-bold tracking-tight leading-none">
+                                        <ArrowLeft className="w-2.5 h-2.5" />
+                                        9:16
+                                      </span>
+                                    </button>
+                                  )}
                                   <MediaSlot
                                     orientation="landscape"
                                     media={cue.landscape}
@@ -2108,6 +2126,419 @@ export function SlideshowStudio() {
           </div>
         </div>
       )}
+
+      {/* Steady 16:9 -> 9:16 Single-Clip Crop Modal */}
+      {steadyCropCue && steadyCropCue.landscape && (
+        <SteadyPortraitCropModal
+          cue={steadyCropCue}
+          videoUrl={toFullMediaUrl(steadyCropCue.landscape.url)}
+          onClose={() => setSteadyCropCue(null)}
+          onComplete={async (file) => {
+            await handleUploadSlot(steadyCropCue, 'portrait', file);
+            setSteadyCropCue(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface SteadyPortraitCropModalProps {
+  cue: LyricCue;
+  videoUrl: string;
+  onClose: () => void;
+  onComplete: (file: File) => Promise<void>;
+}
+
+function SteadyPortraitCropModal({
+  cue,
+  videoUrl,
+  onClose,
+  onComplete,
+}: SteadyPortraitCropModalProps) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [videoAspect, setVideoAspect] = useState<number>(16 / 9);
+  const [focalX, setFocalX] = useState<number>(0.5);
+  const [isPlaying, setIsPlaying] = useState<boolean>(true);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [duration, setDuration] = useState<number>(0);
+  const [isRendering, setIsRendering] = useState<boolean>(false);
+  const [progress, setProgress] = useState<{ phase: string; percent: number } | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef<boolean>(false);
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Buffer video into local Blob URL for smooth scrubbing + CORS-safe canvas recording
+  useEffect(() => {
+    const controller = new AbortController();
+    let objectUrl: string | null = null;
+    setBlobUrl(null);
+    setLoadError(null);
+
+    fetch(videoUrl, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob);
+        setBlobUrl(objectUrl);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setLoadError(err?.message || 'Kon 16:9 video niet laden.');
+      });
+
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [videoUrl]);
+
+  // Exact 9:16 crop window width as a percentage of the 16:9 stage width
+  const frameWidthPct = Math.min(100, ((9 / 16) / Math.max(0.5, videoAspect)) * 100);
+  const maxLeftPct = Math.max(0, 100 - frameWidthPct);
+  const leftPct = focalX * maxLeftPct;
+
+  const updateFocalFromClientX = (clientX: number) => {
+    const rect = stageRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const framePx = (frameWidthPct / 100) * rect.width;
+    const usableW = Math.max(1, rect.width - framePx);
+    // Center the 9:16 frame on the pointer's X coordinate
+    const rawLeft = clientX - rect.left - framePx / 2;
+    const nextFocal = Math.max(0, Math.min(1, rawLeft / usableW));
+    setFocalX(nextFocal);
+  };
+
+  const handleTogglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play().catch(() => {});
+      setIsPlaying(true);
+    } else {
+      v.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  const handleRenderAndPlace = async () => {
+    if (!blobUrl || isRendering) return;
+    setIsRendering(true);
+    setLoadError(null);
+    setProgress({ phase: 'Voorbereiden…', percent: 2 });
+
+    // Pause preview playback while rendering
+    if (videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+      setIsPlaying(false);
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    try {
+      const result = await cropSteadyClipToPortrait({
+        sourceUrl: blobUrl,
+        focalX,
+        baseName: `${cue.mmSs}_${cue.text.slice(0, 32)}`,
+        signal: controller.signal,
+        onProgress: (p) => setProgress({ phase: p.phase, percent: p.percent }),
+      });
+
+      const file = new File([result.blob], result.filename, {
+        type: result.mimeType,
+      });
+
+      setProgress({ phase: 'Plaatsen in Portrait-slot (9:16)…', percent: 99 });
+      await onComplete(file);
+    } catch (err: any) {
+      if (!controller.signal.aborted) {
+        setLoadError(err?.message || 'Uitsnijden naar 9:16 is mislukt.');
+      }
+      setIsRendering(false);
+      setProgress(null);
+    } finally {
+      abortRef.current = null;
+    }
+  };
+
+  const handleCancel = () => {
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    onClose();
+  };
+
+  const fmtTime = (sec: number) => {
+    const s = Math.max(0, Math.floor(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  return (
+    <div
+      onClick={() => {
+        if (!isRendering) handleCancel();
+      }}
+      className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-4xl bg-[#16110d] border border-earth-gold/35 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh]"
+      >
+        {/* Header */}
+        <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-4 bg-black/30">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-earth-gold text-xs font-bold uppercase tracking-wider">
+              <Scissors className="w-3.5 h-3.5" />
+              <span>Steady 16:9 → 9:16 Clip Maker</span>
+            </div>
+            <p className="text-sm font-serif text-white/90 truncate mt-0.5">
+              &ldquo;{cue.text}&rdquo;
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="p-2 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            title="Sluiten"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-4">
+          <p className="text-xs text-white/65">
+            Sleep het gouden <strong className="text-earth-gold">9:16 kader</strong> naar de gewenste plek op de 16:9 video (of gebruik de slider hieronder). De clip wordt precies op deze vaste positie uitgesneden en direct in het <strong className="text-emerald-300">Portrait-slot links</strong> geplaatst.
+          </p>
+
+          {/* Interactive 16:9 Stage with Draggable 9:16 Frame */}
+          <div className="flex justify-center">
+            <div
+              ref={stageRef}
+              onPointerDown={(e) => {
+                if (isRendering || !blobUrl) return;
+                draggingRef.current = true;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                updateFocalFromClientX(e.clientX);
+              }}
+              onPointerMove={(e) => {
+                if (!draggingRef.current || isRendering) return;
+                updateFocalFromClientX(e.clientX);
+              }}
+              onPointerUp={(e) => {
+                if (!draggingRef.current) return;
+                draggingRef.current = false;
+                try {
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+                } catch {}
+              }}
+              className={`relative w-full max-w-3xl aspect-video bg-black rounded-xl overflow-hidden border border-white/15 select-none touch-none ${
+                isRendering ? 'cursor-wait' : 'cursor-ew-resize'
+              }`}
+            >
+              {!blobUrl && !loadError && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/60 text-xs">
+                  <Loader2 className="w-6 h-6 animate-spin text-earth-gold" />
+                  <span>16:9 video laden…</span>
+                </div>
+              )}
+
+              {loadError && (
+                <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-red-300 text-xs">
+                  {loadError}
+                </div>
+              )}
+
+              {blobUrl && (
+                <>
+                  <video
+                    ref={videoRef}
+                    src={blobUrl}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoAspect(v.videoWidth / v.videoHeight);
+                      }
+                      setDuration(isFinite(v.duration) ? v.duration : 0);
+                    }}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    className="w-full h-full object-contain pointer-events-none"
+                  />
+
+                  {/* Dimmed outer areas (left & right of the 9:16 crop window) */}
+                  <div
+                    className="absolute top-0 bottom-0 left-0 bg-black/65 pointer-events-none"
+                    style={{ width: `${leftPct}%` }}
+                  />
+                  <div
+                    className="absolute top-0 bottom-0 right-0 bg-black/65 pointer-events-none"
+                    style={{ width: `${Math.max(0, 100 - leftPct - frameWidthPct)}%` }}
+                  />
+
+                  {/* Bright Golden 9:16 Selection Frame */}
+                  <div
+                    className="absolute top-0 bottom-0 border-2 border-earth-gold shadow-[0_0_24px_rgba(212,175,55,0.5)] pointer-events-none"
+                    style={{
+                      left: `${leftPct}%`,
+                      width: `${frameWidthPct}%`,
+                    }}
+                  >
+                    {/* Subtle rule-of-thirds guides */}
+                    <div className="absolute inset-y-0 left-1/3 w-px bg-earth-gold/25" />
+                    <div className="absolute inset-y-0 left-2/3 w-px bg-earth-gold/25" />
+                    <div className="absolute inset-x-0 top-1/3 h-px bg-earth-gold/25" />
+                    <div className="absolute inset-x-0 top-2/3 h-px bg-earth-gold/25" />
+
+                    {/* Top badge inside frame */}
+                    <div className="absolute top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/80 border border-earth-gold/60 text-[10px] font-bold text-earth-gold whitespace-nowrap">
+                      9:16 · {Math.round(focalX * 100)}%
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Video Timeline + Play/Pause */}
+          {blobUrl && (
+            <div className="flex items-center gap-3 px-1">
+              <button
+                type="button"
+                onClick={handleTogglePlay}
+                disabled={isRendering}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-earth-gold hover:text-black text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+                title={isPlaying ? 'Pauzeer' : 'Speel af'}
+              >
+                {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+              </button>
+              <span className="text-[11px] font-mono text-white/70 w-10 text-right shrink-0">
+                {fmtTime(currentTime)}
+              </span>
+              <input
+                type="range"
+                min={0}
+                max={duration || 1}
+                step={0.05}
+                value={currentTime}
+                disabled={isRendering}
+                onChange={(e) => {
+                  const t = parseFloat(e.target.value);
+                  setCurrentTime(t);
+                  if (videoRef.current) videoRef.current.currentTime = t;
+                }}
+                className="flex-1 accent-amber-400 cursor-pointer"
+              />
+              <span className="text-[11px] font-mono text-white/45 w-10 shrink-0">
+                {fmtTime(duration)}
+              </span>
+            </div>
+          )}
+
+          {/* Horizontal Frame Position Slider + Quick Presets */}
+          <div className="bg-white/[0.03] border border-white/10 rounded-xl p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-white/80">
+                Horizontale positie 9:16 kader
+              </span>
+              <div className="flex items-center gap-1.5">
+                {[
+                  { label: 'Links', val: 0 },
+                  { label: 'Midden', val: 0.5 },
+                  { label: 'Rechts', val: 1 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={isRendering}
+                    onClick={() => setFocalX(preset.val)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer disabled:opacity-40 ${
+                      Math.abs(focalX - preset.val) < 0.03
+                        ? 'bg-earth-gold text-black border-earth-gold'
+                        : 'bg-white/5 text-white/70 border-white/15 hover:border-earth-gold/50 hover:text-white'
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-[10px] text-white/45 w-10">Links</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={0.5}
+                value={Math.round(focalX * 1000) / 10}
+                disabled={isRendering}
+                onChange={(e) => setFocalX(parseFloat(e.target.value) / 100)}
+                className="flex-1 accent-amber-400 cursor-pointer"
+              />
+              <span className="text-[10px] text-white/45 w-10 text-right">Rechts</span>
+            </div>
+          </div>
+
+          {/* Progress Bar while Rendering */}
+          {progress && (
+            <div className="bg-earth-gold/10 border border-earth-gold/30 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-earth-gold font-medium flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {progress.phase}
+                </span>
+                <span className="font-mono text-earth-gold">{progress.percent}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-black/50 overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-earth-gold to-emerald-400 transition-all duration-200"
+                  style={{ width: `${progress.percent}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="px-5 py-3.5 border-t border-white/10 bg-black/30 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="px-4 py-2 rounded-xl text-xs font-medium text-white/70 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
+          >
+            {isRendering ? 'Annuleren' : 'Sluiten'}
+          </button>
+          <button
+            type="button"
+            onClick={handleRenderAndPlace}
+            disabled={!blobUrl || isRendering}
+            className="px-5 py-2.5 rounded-xl text-xs font-bold bg-earth-gold hover:bg-amber-300 text-black flex items-center gap-2 shadow-lg shadow-earth-gold/25 transition-all cursor-pointer disabled:opacity-40"
+          >
+            {isRendering ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Bezig met uitsnijden…</span>
+              </>
+            ) : (
+              <>
+                <Scissors className="w-4 h-4" />
+                <span>Maak steady 9:16 &amp; plaats in Portrait-slot</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

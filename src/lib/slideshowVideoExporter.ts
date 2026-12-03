@@ -851,3 +851,219 @@ export async function convertLandscapeVideoToPortrait(
     cleanup();
   }
 }
+
+export interface CropSteadyClipOptions {
+  sourceUrl: string;
+  focalX: number; // 0 = far left, 0.5 = center, 1 = far right
+  baseName?: string;
+  signal?: AbortSignal;
+  onProgress?: (progress: {
+    phase: string;
+    percent: number;
+    currentSec: number;
+    totalSec: number;
+  }) => void;
+}
+
+/**
+ * Extracts a 100% steady 9:16 (720x1280) silent portrait clip from a 16:9 landscape clip
+ * at a fixed horizontal focal position (focalX in [0..1]).
+ */
+export async function cropSteadyClipToPortrait(
+  options: CropSteadyClipOptions
+): Promise<ExportResult> {
+  const {
+    sourceUrl,
+    focalX,
+    baseName = 'portrait_clip',
+    signal,
+    onProgress,
+  } = options;
+
+  const width = 720;
+  const height = 1280;
+  const { mimeType, extension } = pickBestVideoMimeType();
+
+  onProgress?.({ phase: '16:9 clip laden…', percent: 3, currentSec: 0, totalSec: 0 });
+
+  // Buffer remote URL into a local Blob URL so canvas capture never taints or stalls on network
+  let createdBlobUrl: string | null = null;
+  let videoSrc = sourceUrl;
+  if (!sourceUrl.startsWith('blob:')) {
+    const res = await fetch(sourceUrl, { signal });
+    if (!res.ok) throw new Error(`Kon 16:9 video niet laden (HTTP ${res.status}).`);
+    const srcBlob = await res.blob();
+    createdBlobUrl = URL.createObjectURL(srcBlob);
+    videoSrc = createdBlobUrl;
+  }
+
+  const video = document.createElement('video');
+  video.src = videoSrc;
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+
+  await new Promise<void>((resolve, reject) => {
+    const onLoaded = () => {
+      cleanupMeta();
+      resolve();
+    };
+    const onErr = () => {
+      cleanupMeta();
+      reject(new Error('Kon 16:9 videobestand niet openen.'));
+    };
+    const cleanupMeta = () => {
+      video.removeEventListener('loadeddata', onLoaded);
+      video.removeEventListener('error', onErr);
+    };
+    video.addEventListener('loadeddata', onLoaded);
+    video.addEventListener('error', onErr);
+    video.load();
+  });
+
+  if (signal?.aborted) {
+    if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+    throw new Error('Uitsnijden geannuleerd.');
+  }
+
+  const totalSec = video.duration || 5;
+  const vw = video.videoWidth || 1280;
+  const vh = video.videoHeight || 720;
+  const targetAspect = width / height; // 9/16
+
+  // Compute exact 9:16 source rectangle inside the 16:9 video frame
+  let srcW: number;
+  let srcH: number;
+  let srcX: number;
+  let srcY: number;
+
+  if (vw / vh >= targetAspect) {
+    srcH = vh;
+    srcW = Math.min(vw, Math.round(vh * targetAspect));
+    const maxOffset = Math.max(0, vw - srcW);
+    srcX = Math.round(maxOffset * Math.max(0, Math.min(1, focalX)));
+    srcY = 0;
+  } else {
+    srcW = vw;
+    srcH = Math.min(vh, Math.round(vw / targetAspect));
+    srcX = 0;
+    srcY = Math.round((vh - srcH) / 2);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+    throw new Error('Canvas 2D context niet beschikbaar.');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  const canvasStream = canvas.captureStream(30);
+  const recorderOptions: MediaRecorderOptions = {
+    videoBitsPerSecond: 5_500_000,
+  };
+  if (mimeType) recorderOptions.mimeType = mimeType;
+
+  const recorder = new MediaRecorder(canvasStream, recorderOptions);
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+  };
+
+  let rafId = 0;
+  const cleanup = () => {
+    if (rafId) cancelAnimationFrame(rafId);
+    try {
+      video.pause();
+    } catch {}
+    canvasStream.getTracks().forEach((t) => t.stop());
+    if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+  };
+
+  const stopPromise = new Promise<Blob>((resolve, reject) => {
+    recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
+    recorder.onerror = () => reject(new Error('Fout tijdens het opnemen van de 9:16 uitsnede.'));
+  });
+
+  const onAbort = () => {
+    if (recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch {}
+    }
+    cleanup();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
+
+  const renderFrame = () => {
+    if (signal?.aborted) return;
+    if (video.readyState >= 2) {
+      ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
+    }
+    const nowSec = Math.min(totalSec, video.currentTime || 0);
+    const pct = Math.min(98, 5 + Math.round((nowSec / Math.max(0.1, totalSec)) * 93));
+    onProgress?.({
+      phase: 'Steady 9:16 clip uitsnijden…',
+      percent: pct,
+      currentSec: nowSec,
+      totalSec,
+    });
+    if (!video.ended && !video.paused) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  };
+
+  try {
+    // Draw first frame before starting recorder so frame 0 is never black
+    video.currentTime = 0;
+    await new Promise<void>((r) => {
+      const onSeeked = () => {
+        video.removeEventListener('seeked', onSeeked);
+        r();
+      };
+      video.addEventListener('seeked', onSeeked);
+      setTimeout(r, 150);
+    });
+    if (video.readyState >= 2) {
+      ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
+    }
+
+    recorder.start(200);
+    await video.play();
+    rafId = requestAnimationFrame(renderFrame);
+
+    await new Promise<void>((resolve, reject) => {
+      const onEnded = () => {
+        video.removeEventListener('ended', onEnded);
+        resolve();
+      };
+      const onVideoAbort = () => {
+        video.removeEventListener('ended', onEnded);
+        reject(new Error('Uitsnijden geannuleerd.'));
+      };
+      video.addEventListener('ended', onEnded);
+      signal?.addEventListener('abort', onVideoAbort, { once: true });
+    });
+
+    await new Promise((r) => setTimeout(r, 180));
+    if (recorder.state !== 'inactive') {
+      recorder.stop();
+    }
+
+    const blob = await stopPromise;
+    onProgress?.({ phase: 'Uploaden naar Portrait-slot…', percent: 99, currentSec: totalSec, totalSec });
+
+    return {
+      blob,
+      filename: `${sanitizeFileName(baseName)}_portrait.${extension}`,
+      mimeType: mimeType || 'video/webm',
+      extension,
+    };
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
+    cleanup();
+  }
+}
