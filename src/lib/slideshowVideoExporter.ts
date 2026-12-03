@@ -54,6 +54,83 @@ export interface ExportResult {
 
 const CROSSFADE_SECONDS = 1.35;
 
+// Singleton lazy-loaded ffmpeg.wasm instance for instant -c copy -movflags +faststart remuxing
+let ffmpegInstance: import('@ffmpeg/ffmpeg').FFmpeg | null = null;
+let ffmpegLoadingPromise: Promise<import('@ffmpeg/ffmpeg').FFmpeg> | null = null;
+
+async function getFfmpegInstance(): Promise<import('@ffmpeg/ffmpeg').FFmpeg> {
+  if (ffmpegInstance) return ffmpegInstance;
+  if (ffmpegLoadingPromise) return ffmpegLoadingPromise;
+
+  ffmpegLoadingPromise = (async () => {
+    const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
+      import('@ffmpeg/ffmpeg'),
+      import('@ffmpeg/util'),
+    ]);
+    const ffmpeg = new FFmpeg();
+    const baseURL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+    const [coreURL, wasmURL] = await Promise.all([
+      toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
+      toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
+    ]);
+    await ffmpeg.load({ coreURL, wasmURL });
+    ffmpegInstance = ffmpeg;
+    return ffmpeg;
+  })();
+
+  try {
+    return await ffmpegLoadingPromise;
+  } catch (err) {
+    ffmpegLoadingPromise = null;
+    throw err;
+  }
+}
+
+/**
+ * Remuxes a browser-recorded fragmented MP4 into a standard seekable MP4
+ * with the moov atom at the beginning (-c copy -movflags +faststart).
+ * Zero re-encoding, zero quality loss, finishes in ~1-2 seconds.
+ */
+async function remuxMp4Faststart(
+  blob: Blob,
+  onStatus?: (phase: string) => void
+): Promise<Blob> {
+  try {
+    onStatus?.('Seek-index toevoegen (+faststart)…');
+    const ffmpeg = await getFfmpegInstance();
+    const inputBytes = new Uint8Array(await blob.arrayBuffer());
+    await ffmpeg.writeFile('input.mp4', inputBytes);
+    const exitCode = await ffmpeg.exec([
+      '-y',
+      '-i',
+      'input.mp4',
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      'output.mp4',
+    ]);
+    if (exitCode !== 0) {
+      throw new Error(`ffmpeg remux exit code ${exitCode}`);
+    }
+    const outData = await ffmpeg.readFile('output.mp4');
+    try {
+      await ffmpeg.deleteFile('input.mp4');
+      await ffmpeg.deleteFile('output.mp4');
+    } catch {}
+    if (outData instanceof Uint8Array && outData.byteLength > 0) {
+      // Copy into a fresh standard ArrayBuffer so Blob accepts it cleanly under strict TS
+      const copy = new Uint8Array(outData.byteLength);
+      copy.set(outData);
+      return new Blob([copy.buffer], { type: 'video/mp4' });
+    }
+    return blob;
+  } catch (err) {
+    console.warn('[SlideshowExporter] Faststart remux fallback to raw blob:', err);
+    return blob;
+  }
+}
+
 /**
  * Picks the best supported MediaRecorder MIME type in the current browser.
  * Prefers native H.264/AAC MP4 (Chrome/Edge 126+), falls back to VP9/VP8 WebM.
@@ -510,7 +587,12 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       recorder.stop();
     }
 
-    const blob = await stopPromise;
+    let blob = await stopPromise;
+    if (extension === 'mp4') {
+      blob = await remuxMp4Faststart(blob, (phase) =>
+        onProgress?.({ phase, percent: 99, currentSec: totalSec, totalSec })
+      );
+    }
     onProgress?.({ phase: 'Klaar!', percent: 100, currentSec: totalSec, totalSec });
 
     const suffix = isPortrait ? '9x16 Portrait Master' : '16x9 Master';
@@ -846,7 +928,12 @@ export async function convertLandscapeVideoToPortrait(
       recorder.stop();
     }
 
-    const blob = await stopPromise;
+    let blob = await stopPromise;
+    if (extension === 'mp4') {
+      blob = await remuxMp4Faststart(blob, (phase) =>
+        onProgress?.({ phase, percent: 99, currentSec: totalSec, totalSec })
+      );
+    }
     onProgress?.({ phase: 'Klaar!', percent: 100, currentSec: totalSec, totalSec });
 
     const baseName = file.name.replace(/\.[^.]+$/, '');
