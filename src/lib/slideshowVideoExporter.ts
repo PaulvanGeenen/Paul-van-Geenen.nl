@@ -474,7 +474,13 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       await audioCtx.resume();
     }
 
-    recorder.start(250);
+    // Calling recorder.start() WITHOUT a timeslice for MP4 makes Chrome/Edge write a standard
+    // seekable MP4 (full moov sample table + duration) instead of an unseekable fragmented fMP4.
+    if (extension === 'mp4') {
+      recorder.start();
+    } else {
+      recorder.start(250);
+    }
     audio.currentTime = 0;
 
     // Start first asset immediately
@@ -813,7 +819,11 @@ export async function convertLandscapeVideoToPortrait(
       await audioCtx.resume();
     }
 
-    recorder.start(250);
+    if (extension === 'mp4') {
+      recorder.start();
+    } else {
+      recorder.start(250);
+    }
     video.currentTime = 0;
     await video.play();
     rafId = requestAnimationFrame(renderFrame);
@@ -1075,7 +1085,11 @@ export async function cropSteadyClipToPortrait(
       ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
     }
 
-    recorder.start(200);
+    if (extension === 'mp4') {
+      recorder.start();
+    } else {
+      recorder.start(200);
+    }
     await video.play();
 
     // Drive frames continuously via both rAF and 30fps interval so Chromium never stops capturing
