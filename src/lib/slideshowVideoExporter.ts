@@ -139,8 +139,11 @@ export function pickBestVideoMimeType(): { mimeType: string; extension: 'mp4' | 
   if (typeof MediaRecorder === 'undefined') {
     throw new Error('Deze browser ondersteunt geen video-export (MediaRecorder ontbreekt).');
   }
+  // Prefer H.264 Level 4.0+ (avc1.640028 / avc1.4D0028) which natively supports BOTH 1280x720 (16:9)
+  // AND 720x1280 (9:16 Portrait). Avoid avc1.42E01E (Level 3.0), whose 720px max height breaks 9:16!
   const candidates: Array<{ mimeType: string; extension: 'mp4' | 'webm' }> = [
-    { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+    { mimeType: 'video/mp4;codecs=avc1.640028,mp4a.40.2', extension: 'mp4' },
+    { mimeType: 'video/mp4;codecs=avc1.4D0028,mp4a.40.2', extension: 'mp4' },
     { mimeType: 'video/mp4;codecs=avc1,mp4a.40.2', extension: 'mp4' },
     { mimeType: 'video/mp4', extension: 'mp4' },
     { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
@@ -304,15 +307,20 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
   if (signal?.aborted) throw new Error('Export geannuleerd.');
 
-  // Preload cover (for intro before first slide) and all slide assets
+  // Preload cover (for intro before first slide) and all slide assets.
+  // For video slides, buffer into local blob: URLs and play them via a reusable 2-deck
+  // DOM-mounted <video> pool so we NEVER exceed Chromium's hardware decoder limit (~8-12)
+  // and NEVER suffer offscreen detached-video throttling!
   interface LoadedAsset {
     startSeconds: number;
     type: 'image' | 'video';
-    el: HTMLImageElement | HTMLVideoElement;
+    el?: HTMLImageElement;
+    blobUrl?: string;
     isCover?: boolean;
   }
 
   const assets: LoadedAsset[] = [];
+  const createdBlobUrls: string[] = [];
 
   if (coverUrl) {
     try {
@@ -327,7 +335,10 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   }
 
   for (let i = 0; i < sortedSlides.length; i++) {
-    if (signal?.aborted) throw new Error('Export geannuleerd.');
+    if (signal?.aborted) {
+      createdBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+      throw new Error('Export geannuleerd.');
+    }
     const s = sortedSlides[i];
     onProgress?.({
       phase: `Media laden (${i + 1}/${sortedSlides.length})…`,
@@ -337,8 +348,12 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     });
     try {
       if (s.type === 'video') {
-        const vid = await loadVideo(s.url);
-        assets.push({ startSeconds: s.startSeconds, type: 'video', el: vid });
+        const res = await fetch(s.url, { signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const b = await res.blob();
+        const blobUrl = URL.createObjectURL(b);
+        createdBlobUrls.push(blobUrl);
+        assets.push({ startSeconds: s.startSeconds, type: 'video', blobUrl });
       } else {
         const img = await loadImage(s.url);
         assets.push({ startSeconds: s.startSeconds, type: 'image', el: img });
@@ -349,14 +364,86 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   }
 
   if (assets.length === 0) {
+    createdBlobUrls.forEach((u) => URL.revokeObjectURL(u));
     throw new Error('Geen bruikbare afbeeldingen of video’s gevonden om te exporteren.');
+  }
+
+  // Create 2 reusable DOM-mounted hidden <video> decks for rock-solid hardware decoding
+  const createHiddenDeck = (): HTMLVideoElement => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.playsInline = true;
+    v.loop = true;
+    v.preload = 'auto';
+    v.style.position = 'fixed';
+    v.style.left = '-9999px';
+    v.style.top = '0';
+    v.style.width = '2px';
+    v.style.height = '2px';
+    v.style.opacity = '0.001';
+    v.style.pointerEvents = 'none';
+    document.body.appendChild(v);
+    return v;
+  };
+  const videoDecks: [HTMLVideoElement, HTMLVideoElement] = [createHiddenDeck(), createHiddenDeck()];
+  const deckOwnerIdx: [number, number] = [-1, -1];
+  let lastUsedDeck = 1; // so first video takes deck 0
+
+  const assignVideoToDeck = (assetIdx: number, autoPlay: boolean): HTMLVideoElement | null => {
+    const asset = assets[assetIdx];
+    if (!asset || asset.type !== 'video' || !asset.blobUrl) return null;
+
+    // Already loaded on one of the 2 decks?
+    const existingSlot = deckOwnerIdx.indexOf(assetIdx);
+    if (existingSlot !== -1) {
+      const v = videoDecks[existingSlot];
+      lastUsedDeck = existingSlot;
+      if (autoPlay && v.paused) {
+        try {
+          v.currentTime = 0;
+        } catch {}
+        v.play().catch(() => {});
+      }
+      return v;
+    }
+
+    // Pick the alternate deck so the outgoing video can keep playing during the 1.35s crossfade
+    const slot = lastUsedDeck === 0 ? 1 : 0;
+    lastUsedDeck = slot;
+    deckOwnerIdx[slot] = assetIdx;
+    const v = videoDecks[slot];
+    v.pause();
+    v.src = asset.blobUrl;
+    v.currentTime = 0;
+    v.load();
+    if (autoPlay) {
+      v.play().catch(() => {});
+    }
+    return v;
+  };
+
+  const getVideoElForAsset = (assetIdx: number): HTMLVideoElement | null => {
+    const slot = deckOwnerIdx.indexOf(assetIdx);
+    return slot !== -1 ? videoDecks[slot] : null;
+  };
+
+  // Pre-warm the first video slide into deck 0 so there is zero frame delay when it starts
+  const firstVideoAssetIdx = assets.findIndex((a) => a.type === 'video');
+  if (firstVideoAssetIdx !== -1) {
+    assignVideoToDeck(firstVideoAssetIdx, false);
   }
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D context niet beschikbaar.');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) {
+    videoDecks.forEach((v) => v.parentNode?.removeChild(v));
+    createdBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+    throw new Error('Canvas 2D context niet beschikbaar.');
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   // Route MP3 audio through Web Audio API so MediaRecorder captures clean stereo audio
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -364,7 +451,6 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   const sourceNode = audioCtx.createMediaElementSource(audio);
   const destNode = audioCtx.createMediaStreamDestination();
   sourceNode.connect(destNode);
-  // Also connect at low gain to speakers? Keep muted so Paul isn't blasted during export.
 
   const canvasStream = canvas.captureStream(30);
   const combinedStream = new MediaStream([
@@ -373,7 +459,7 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   ]);
 
   const recorderOptions: MediaRecorderOptions = {
-    videoBitsPerSecond: isPortrait ? 4_500_000 : 5_500_000,
+    videoBitsPerSecond: 5_500_000,
     audioBitsPerSecond: 192_000,
   };
   if (mimeType) recorderOptions.mimeType = mimeType;
@@ -385,18 +471,29 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   };
 
   let rafId = 0;
+  let intervalId: number | null = null;
+  let exportDone = false;
   let activeVideoIndex = -1;
   let prevIndex = -1;
   let transitionStartSec = -999;
 
   const cleanup = () => {
+    exportDone = true;
     cancelAnimationFrame(rafId);
-    audio.pause();
-    for (const a of assets) {
-      if (a.type === 'video') {
-        (a.el as HTMLVideoElement).pause();
-      }
+    if (intervalId !== null) {
+      window.clearInterval(intervalId);
+      intervalId = null;
     }
+    audio.pause();
+    for (const v of videoDecks) {
+      try {
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      } catch {}
+      if (v.parentNode) v.parentNode.removeChild(v);
+    }
+    createdBlobUrls.forEach((u) => URL.revokeObjectURL(u));
     combinedStream.getTracks().forEach((t) => t.stop());
     audioCtx.close().catch(() => {});
   };
@@ -411,6 +508,7 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   });
 
   const onAbort = () => {
+    exportDone = true;
     if (recorder.state !== 'inactive') {
       try {
         recorder.stop();
@@ -422,8 +520,8 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   };
   signal?.addEventListener('abort', onAbort, { once: true });
 
-  const renderFrame = () => {
-    if (signal?.aborted) return;
+  const drawTick = () => {
+    if (signal?.aborted || exportDone) return;
 
     const nowSec = audio.currentTime || 0;
 
@@ -443,30 +541,33 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
       const cur = assets[currentIdx];
       if (cur && cur.type === 'video') {
-        const v = cur.el as HTMLVideoElement;
-        try {
-          v.currentTime = 0;
-        } catch {
-          // ignore
-        }
-        v.play().catch(() => {});
+        assignVideoToDeck(currentIdx, true);
       }
-
-      // Pause older videos (keep prevIndex playing during crossfade)
-      assets.forEach((a, idx) => {
-        if (a.type === 'video' && idx !== currentIdx && idx !== prevIndex) {
-          (a.el as HTMLVideoElement).pause();
-        }
-      });
     }
 
     const fadeProgress =
       prevIndex >= 0 ? Math.min(1, Math.max(0, (nowSec - transitionStartSec) / CROSSFADE_SECONDS)) : 1;
 
     if (fadeProgress >= 1 && prevIndex >= 0 && prevIndex !== currentIdx) {
-      const prevAsset = assets[prevIndex];
-      if (prevAsset?.type === 'video') {
-        (prevAsset.el as HTMLVideoElement).pause();
+      const prevEl = getVideoElForAsset(prevIndex);
+      if (prevEl && !prevEl.paused) {
+        prevEl.pause();
+      }
+      // Pre-load the NEXT upcoming video slide into the now-idle deck so it starts with zero lag!
+      const nextVideoIdx = assets.findIndex((a, idx) => idx > currentIdx && a.type === 'video');
+      if (nextVideoIdx !== -1 && deckOwnerIdx.indexOf(nextVideoIdx) === -1) {
+        const idleSlot = deckOwnerIdx.indexOf(currentIdx) === 0 ? 1 : 0;
+        if (deckOwnerIdx[idleSlot] !== nextVideoIdx) {
+          const nextAsset = assets[nextVideoIdx];
+          if (nextAsset?.blobUrl) {
+            deckOwnerIdx[idleSlot] = nextVideoIdx;
+            const v = videoDecks[idleSlot];
+            v.pause();
+            v.src = nextAsset.blobUrl;
+            v.currentTime = 0;
+            v.load();
+          }
+        }
       }
     }
 
@@ -476,33 +577,33 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     const drawAsset = (idx: number, alpha: number) => {
       const asset = assets[idx];
       if (!asset || alpha <= 0) return;
+      const sourceEl = asset.type === 'video' ? getVideoElForAsset(idx) : asset.el;
+      if (!sourceEl) return;
+      if (sourceEl instanceof HTMLVideoElement && sourceEl.readyState < 2) return;
+
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (asset.isCover && asset.el instanceof HTMLImageElement) {
-        // Never crop title text off the intro cover:
-        // If aspect ratio matches closely (e.g. landscape cover in 16:9), fill edge-to-edge cleanly with zoom=1.
-        // If aspect ratio differs significantly (e.g. 1:1 fallback cover), draw full cover centered over a soft blurred backdrop.
-        const imgW = asset.el.naturalWidth || asset.el.width;
-        const imgH = asset.el.naturalHeight || asset.el.height;
+      if (asset.isCover && sourceEl instanceof HTMLImageElement) {
+        const imgW = sourceEl.naturalWidth || sourceEl.width;
+        const imgH = sourceEl.naturalHeight || sourceEl.height;
         const imgRatio = imgW / Math.max(1, imgH);
         const targetRatio = width / height;
         if (Math.abs(imgRatio - targetRatio) <= 0.25) {
-          drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.5, 1);
+          drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.5, 1);
         } else {
           ctx.save();
           ctx.filter = 'blur(24px) brightness(0.45)';
-          drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.5, 1.08);
+          drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.5, 1.08);
           ctx.restore();
           const scale = Math.min(width / imgW, height / imgH);
           const dw = imgW * scale;
           const dh = imgH * scale;
-          ctx.drawImage(asset.el, (width - dw) / 2, (height - dh) / 2, dw, dh);
+          ctx.drawImage(sourceEl, (width - dw) / 2, (height - dh) / 2, dw, dh);
         }
       } else {
         const elapsedOnSlide = Math.max(0, nowSec - asset.startSeconds);
-        // Subtle Ken Burns zoom on still images (1.0 -> 1.06 over 12s)
         const zoom = asset.type === 'image' ? 1 + Math.min(0.06, elapsedOnSlide * 0.005) : 1;
-        drawCoverFrame(ctx, asset.el, width, height, 0.5, 0.42, zoom);
+        drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.42, zoom);
       }
       ctx.restore();
     };
@@ -533,17 +634,19 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       }
     }
 
-    const pct = Math.min(99, 10 + Math.round((nowSec / totalSec) * 89));
+    const pct = Math.min(98, 10 + Math.round((nowSec / totalSec) * 88));
     onProgress?.({
       phase: isPortrait ? '9:16 Portrait Master opnemen…' : '16:9 Master opnemen…',
       percent: pct,
       currentSec: nowSec,
       totalSec,
     });
+  };
 
-    if (!audio.ended && !audio.paused) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
+  const renderFrame = () => {
+    if (signal?.aborted || exportDone) return;
+    drawTick();
+    rafId = requestAnimationFrame(renderFrame);
   };
 
   try {
@@ -562,11 +665,12 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
     // Start first asset immediately
     if (assets[0]?.type === 'video') {
-      (assets[0].el as HTMLVideoElement).play().catch(() => {});
+      assignVideoToDeck(0, true);
     }
 
     await audio.play();
     rafId = requestAnimationFrame(renderFrame);
+    intervalId = window.setInterval(drawTick, 33);
 
     await new Promise<void>((resolve, reject) => {
       const onEnded = () => {
@@ -583,6 +687,12 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
     // Small tail buffer so final frames flush
     await new Promise((r) => setTimeout(r, 250));
+    exportDone = true;
+    if (recorder.state === 'recording') {
+      try {
+        recorder.requestData();
+      } catch {}
+    }
     if (recorder.state !== 'inactive') {
       recorder.stop();
     }
