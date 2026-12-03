@@ -902,31 +902,64 @@ export async function cropSteadyClipToPortrait(
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
+  // Mount invisibly in DOM so Chromium/Edge/Safari never throttle offscreen video decoding after ~1s
+  video.style.position = 'fixed';
+  video.style.left = '-9999px';
+  video.style.top = '0';
+  video.style.width = '2px';
+  video.style.height = '2px';
+  video.style.opacity = '0.001';
+  video.style.pointerEvents = 'none';
+  document.body.appendChild(video);
 
-  await new Promise<void>((resolve, reject) => {
-    const onLoaded = () => {
-      cleanupMeta();
-      resolve();
-    };
-    const onErr = () => {
-      cleanupMeta();
-      reject(new Error('Kon 16:9 videobestand niet openen.'));
-    };
-    const cleanupMeta = () => {
-      video.removeEventListener('loadeddata', onLoaded);
-      video.removeEventListener('error', onErr);
-    };
-    video.addEventListener('loadeddata', onLoaded);
-    video.addEventListener('error', onErr);
-    video.load();
-  });
+  const removeHiddenVideo = () => {
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {}
+    if (video.parentNode) {
+      video.parentNode.removeChild(video);
+    }
+  };
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const onReady = () => {
+        if (video.readyState >= 2 && isFinite(video.duration) && video.duration > 0) {
+          cleanupMeta();
+          resolve();
+        }
+      };
+      const onErr = () => {
+        cleanupMeta();
+        reject(new Error('Kon 16:9 videobestand niet openen.'));
+      };
+      const cleanupMeta = () => {
+        video.removeEventListener('canplaythrough', onReady);
+        video.removeEventListener('canplay', onReady);
+        video.removeEventListener('loadeddata', onReady);
+        video.removeEventListener('error', onErr);
+      };
+      video.addEventListener('canplaythrough', onReady);
+      video.addEventListener('canplay', onReady);
+      video.addEventListener('loadeddata', onReady);
+      video.addEventListener('error', onErr);
+      video.load();
+    });
+  } catch (err) {
+    removeHiddenVideo();
+    if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
+    throw err;
+  }
 
   if (signal?.aborted) {
+    removeHiddenVideo();
     if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     throw new Error('Uitsnijden geannuleerd.');
   }
 
-  const totalSec = video.duration || 5;
+  const totalSec = isFinite(video.duration) && video.duration > 0 ? video.duration : 5;
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
   const targetAspect = width / height; // 9/16
@@ -955,6 +988,7 @@ export async function cropSteadyClipToPortrait(
   canvas.height = height;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) {
+    removeHiddenVideo();
     if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
     throw new Error('Canvas 2D context niet beschikbaar.');
   }
@@ -974,11 +1008,17 @@ export async function cropSteadyClipToPortrait(
   };
 
   let rafId = 0;
+  let intervalId: number | null = null;
+  let recordingDone = false;
+
   const cleanup = () => {
+    recordingDone = true;
     if (rafId) cancelAnimationFrame(rafId);
-    try {
-      video.pause();
-    } catch {}
+    if (intervalId !== null) {
+      window.clearInterval(intervalId);
+      intervalId = null;
+    }
+    removeHiddenVideo();
     canvasStream.getTracks().forEach((t) => t.stop());
     if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl);
   };
@@ -989,6 +1029,7 @@ export async function cropSteadyClipToPortrait(
   });
 
   const onAbort = () => {
+    recordingDone = true;
     if (recorder.state !== 'inactive') {
       try {
         recorder.stop();
@@ -998,8 +1039,8 @@ export async function cropSteadyClipToPortrait(
   };
   signal?.addEventListener('abort', onAbort, { once: true });
 
-  const renderFrame = () => {
-    if (signal?.aborted) return;
+  const drawCurrentFrame = () => {
+    if (signal?.aborted || recordingDone) return;
     if (video.readyState >= 2) {
       ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
     }
@@ -1011,13 +1052,16 @@ export async function cropSteadyClipToPortrait(
       currentSec: nowSec,
       totalSec,
     });
-    if (!video.ended && !video.paused) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
+  };
+
+  const rafLoop = () => {
+    if (signal?.aborted || recordingDone) return;
+    drawCurrentFrame();
+    rafId = requestAnimationFrame(rafLoop);
   };
 
   try {
-    // Draw first frame before starting recorder so frame 0 is never black
+    // Seek to 0 and draw first frame before starting recorder so frame 0 is never black
     video.currentTime = 0;
     await new Promise<void>((r) => {
       const onSeeked = () => {
@@ -1025,7 +1069,7 @@ export async function cropSteadyClipToPortrait(
         r();
       };
       video.addEventListener('seeked', onSeeked);
-      setTimeout(r, 150);
+      setTimeout(r, 200);
     });
     if (video.readyState >= 2) {
       ctx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, width, height);
@@ -1033,22 +1077,59 @@ export async function cropSteadyClipToPortrait(
 
     recorder.start(200);
     await video.play();
-    rafId = requestAnimationFrame(renderFrame);
 
+    // Drive frames continuously via both rAF and 30fps interval so Chromium never stops capturing
+    rafId = requestAnimationFrame(rafLoop);
+    intervalId = window.setInterval(drawCurrentFrame, 33);
+
+    // Wait until the FULL duration of the 16:9 video has actually played to the end
     await new Promise<void>((resolve, reject) => {
-      const onEnded = () => {
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
         video.removeEventListener('ended', onEnded);
+        video.removeEventListener('timeupdate', onTimeUpdate);
+        window.clearTimeout(safetyTimer);
         resolve();
       };
+      const onEnded = () => {
+        // Draw final frame before finishing
+        drawCurrentFrame();
+        done();
+      };
+      const onTimeUpdate = () => {
+        if (video.ended || (totalSec > 0.3 && video.currentTime >= totalSec - 0.04)) {
+          drawCurrentFrame();
+          done();
+        }
+      };
       const onVideoAbort = () => {
+        if (finished) return;
+        finished = true;
         video.removeEventListener('ended', onEnded);
+        video.removeEventListener('timeupdate', onTimeUpdate);
+        window.clearTimeout(safetyTimer);
         reject(new Error('Uitsnijden geannuleerd.'));
       };
+      const safetyTimer = window.setTimeout(() => {
+        drawCurrentFrame();
+        done();
+      }, Math.max(8000, Math.round((totalSec + 6) * 1000)));
+
       video.addEventListener('ended', onEnded);
+      video.addEventListener('timeupdate', onTimeUpdate);
       signal?.addEventListener('abort', onVideoAbort, { once: true });
     });
 
-    await new Promise((r) => setTimeout(r, 180));
+    // Keep drawing final frame briefly so MediaRecorder flushes the tail cleanly
+    await new Promise((r) => setTimeout(r, 250));
+    recordingDone = true;
+    if (recorder.state === 'recording') {
+      try {
+        recorder.requestData();
+      } catch {}
+    }
     if (recorder.state !== 'inactive') {
       recorder.stop();
     }

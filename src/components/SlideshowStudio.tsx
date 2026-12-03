@@ -2164,7 +2164,12 @@ function SteadyPortraitCropModal({
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
   const [isRendering, setIsRendering] = useState<boolean>(false);
-  const [progress, setProgress] = useState<{ phase: string; percent: number } | null>(null);
+  const [progress, setProgress] = useState<{
+    phase: string;
+    percent: number;
+    currentSec?: number;
+    totalSec?: number;
+  } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -2247,7 +2252,13 @@ function SteadyPortraitCropModal({
         focalX,
         baseName: `${cue.mmSs}_${cue.text.slice(0, 32)}`,
         signal: controller.signal,
-        onProgress: (p) => setProgress({ phase: p.phase, percent: p.percent }),
+        onProgress: (p) =>
+          setProgress({
+            phase: p.phase,
+            percent: p.percent,
+            currentSec: p.currentSec,
+            totalSec: p.totalSec,
+          }),
       });
 
       const file = new File([result.blob], result.filename, {
@@ -2498,7 +2509,12 @@ function SteadyPortraitCropModal({
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   {progress.phase}
                 </span>
-                <span className="font-mono text-earth-gold">{progress.percent}%</span>
+                <span className="font-mono text-earth-gold">
+                  {progress.totalSec && progress.totalSec > 0
+                    ? `${fmtTime(progress.currentSec || 0)} / ${fmtTime(progress.totalSec)} · `
+                    : ''}
+                  {progress.percent}%
+                </span>
               </div>
               <div className="h-2 rounded-full bg-black/50 overflow-hidden">
                 <div
