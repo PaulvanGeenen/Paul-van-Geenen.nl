@@ -140,11 +140,11 @@ export function ChristmasAtmosphere() {
 
   return (
     <>
-      {/* Subtle twinkling golden fairy-lights festoon along the top edge */}
-      {!isMinimalOverlay && (
+      {/* Subtle twinkling golden fairy-lights festoon along the top edge (also visible in Music player!) */}
+      {(!isMinimalOverlay || isMusic) && (
         <div
           aria-hidden="true"
-          className="fixed top-0 left-0 right-0 z-[55] pointer-events-none select-none overflow-hidden h-9"
+          className="fixed top-0 left-0 right-0 z-[81] pointer-events-none select-none overflow-hidden h-9"
         >
           <svg
             viewBox="0 0 1440 36"
