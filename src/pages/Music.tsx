@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAudio } from '../context/AudioContext';
 import { homeSoundtrack } from '../lib/homeSoundtrack';
+import { christmasAlbumPlayer } from '../lib/christmasAlbumPlayer';
 import { IvoryHeartPendant } from '../components/ui/IvoryHeartPendant';
 import { isOwnAnalyticsIgnored, getUserGeoLocation, getSubtitlePreferences, setSubtitlePreferences, recordMusicPlay, updateMusicPlay, recordMusicRating, SubtitleSize } from '../lib/analytics';
 import { EqualizerModal } from '../components/EqualizerModal';
@@ -558,9 +559,10 @@ export function Music() {
   const isDirectTrackRequested = useRef(checkHasDirectTrackRequest());
   const isDirectVideoRequested = useRef(checkHasDirectVideoRequest());
 
-  // Stop ambient bird sounds & any lingering homepage soundtrack immediately while visiting /music
+  // Stop ambient bird sounds, Christmas mini-player & any lingering homepage soundtrack immediately while visiting /music
   useEffect(() => {
     homeSoundtrack.stopImmediately();
+    christmasAlbumPlayer.stop(false);
     setIsAmbientPlaying(false);
     reportVideoAudioStatus(true);
     return () => {
@@ -2334,7 +2336,13 @@ export function Music() {
     clearElFadeTimer(el);
 
     const startVol = typeof el.volume === 'number' ? el.volume : 0;
-    if (Math.abs(startVol - targetVolume) < 0.01) {
+    // When screen is locked / backgrounded (e.g. Bluetooth car radio), setInterval is throttled to 1s/tick
+    // on Android Chrome & iOS Safari, which would delay play/pause by up to 30 seconds. Apply immediately!
+    if (
+      durationMs <= 0 ||
+      (typeof document !== 'undefined' && document.hidden) ||
+      Math.abs(startVol - targetVolume) < 0.01
+    ) {
       try {
         el.volume = targetVolume;
       } catch (e) {}
@@ -2556,8 +2564,9 @@ export function Music() {
       return;
     }
 
-    // On iOS/iPadOS Safari, HTMLMediaElement.volume is read-only (hardware controls volume)
-    if (isIOS || el.paused || el.volume === 0) {
+    // On iOS/iPadOS Safari (read-only volume), when screen is locked/backgrounded (car radio),
+    // or when instant pause is requested (durationMs <= 0), pause immediately without interval fade.
+    if (isIOS || durationMs <= 0 || (typeof document !== 'undefined' && document.hidden) || el.paused || el.volume === 0) {
       if (!isIOS && !isMobileDevice) {
         equalizerEngine.onPauseMediaElement(el);
       }
@@ -3339,18 +3348,29 @@ export function Music() {
   };
 
   // Next / Previous track actions with visual slide and acoustic crossfade (ZERO opacity fade)
-  const handleNext = () => {
+  // Pass instant=true (or when screen is locked/backgrounded in car) so MediaSession track switches
+  // finalize synchronously without waiting on throttled setTimeout timers.
+  const handleNext = (instantOrEvent?: boolean | React.MouseEvent) => {
+    const instant = instantOrEvent === true;
     resetNavBarTimer();
     setSlideDirection('next');
-    const containerWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
     const nextIndex = getNextTrackIndex();
     const targetTrack = tracks[nextIndex] || tracks[0];
     const targetEffectiveFormat = getEffectiveFormat(targetTrack, selectedFormat);
-    setIsSwipingRelease(true);
-    setDragX(-containerWidth);
     startDeckPlayback(targetTrack, targetEffectiveFormat);
 
     if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+    if (instant || (typeof document !== 'undefined' && document.hidden)) {
+      finalizeTrackSwitch(nextIndex, selectedFormat);
+      setDragX(0);
+      setIsSwiping(false);
+      setIsSwipingRelease(false);
+      return;
+    }
+
+    const containerWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
+    setIsSwipingRelease(true);
+    setDragX(-containerWidth);
     releaseTimerRef.current = setTimeout(() => {
       finalizeTrackSwitch(nextIndex, selectedFormat);
       setDragX(0);
@@ -3359,7 +3379,8 @@ export function Music() {
     }, 280);
   };
 
-  const handlePrev = () => {
+  const handlePrev = (instantOrEvent?: boolean | React.MouseEvent) => {
+    const instant = instantOrEvent === true;
     resetNavBarTimer();
     const effectiveFmt = getEffectiveFormat(currentTrack, selectedFormat);
     const el = effectiveFmt === 'video' ? videoRef.current : getActiveAudioEl();
@@ -3376,15 +3397,23 @@ export function Music() {
     }
 
     setSlideDirection('prev');
-    const containerWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
     const prevIndex = getPrevTrackIndex();
     const targetTrack = tracks[prevIndex] || tracks[0];
     const targetEffectiveFormat = getEffectiveFormat(targetTrack, selectedFormat);
-    setIsSwipingRelease(true);
-    setDragX(containerWidth);
     startDeckPlayback(targetTrack, targetEffectiveFormat);
 
     if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+    if (instant || (typeof document !== 'undefined' && document.hidden)) {
+      finalizeTrackSwitch(prevIndex, selectedFormat);
+      setDragX(0);
+      setIsSwiping(false);
+      setIsSwipingRelease(false);
+      return;
+    }
+
+    const containerWidth = typeof window !== 'undefined' ? window.innerWidth : 400;
+    setIsSwipingRelease(true);
+    setDragX(containerWidth);
     releaseTimerRef.current = setTimeout(() => {
       finalizeTrackSwitch(prevIndex, selectedFormat);
       setDragX(0);
@@ -3468,18 +3497,33 @@ export function Music() {
   // Keep always-fresh callbacks for MediaSession action handlers so we register them ONCE on mount
   // and NEVER clear them to `null` between tracks/duration updates (clearing to null disables Bluetooth AVRCP skip buttons!)
   const mediaSessionCallbacksRef = useRef({
-    isPlaying: false,
-    togglePlayPause: () => {},
+    playNow: () => {},
+    pauseNow: () => {},
     handlePrev: () => {},
     handleNext: () => {},
     seekTo: (_time: number) => {},
   });
 
   mediaSessionCallbacksRef.current = {
-    isPlaying,
-    togglePlayPause,
-    handlePrev,
-    handleNext,
+    playNow: () => {
+      const effectiveFmt = getEffectiveFormat(currentTrack, selectedFormat);
+      const el = effectiveFmt === 'video' ? videoRef.current : getActiveAudioEl();
+      if (!el || el.paused || el.ended) {
+        togglePlayPause();
+      }
+    },
+    pauseNow: () => {
+      const effectiveFmt = getEffectiveFormat(currentTrack, selectedFormat);
+      const el = effectiveFmt === 'video' ? videoRef.current : getActiveAudioEl();
+      // Pause immediately (0ms fade) when triggered from car radio / lock screen so Bluetooth hardware buttons respond instantly
+      if (el && !el.paused) {
+        pausePlaybackWithVolumeRamp(el, 0);
+      } else if (isPlaying) {
+        pausePlaybackWithVolumeRamp(el, 0);
+      }
+    },
+    handlePrev: () => handlePrev(true),
+    handleNext: () => handleNext(true),
     seekTo: (seekTime: number) => {
       const effectiveFmt = getEffectiveFormat(currentTrack, selectedFormat);
       const el = effectiveFmt === 'video' ? videoRef.current : getActiveAudioEl();
@@ -3490,20 +3534,19 @@ export function Music() {
 
   // Helper to (re-)bind MediaSession action handlers using always-fresh refs.
   // Called on mount AND re-confirmed whenever playback starts / metadata updates so Android Chrome,
-  // iOS Safari, and Bluetooth AVRCP car radios ALWAYS keep next/prev track buttons active.
+  // iOS Safari, and Bluetooth AVRCP car radios ALWAYS keep next/prev/play/pause buttons active.
   const bindMediaSessionActionHandlers = () => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     const actionHandlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ['play', () => {
-        if (!mediaSessionCallbacksRef.current.isPlaying) {
-          mediaSessionCallbacksRef.current.togglePlayPause();
-        }
+        mediaSessionCallbacksRef.current.playNow();
       }],
       ['pause', () => {
-        if (mediaSessionCallbacksRef.current.isPlaying) {
-          mediaSessionCallbacksRef.current.togglePlayPause();
-        }
+        mediaSessionCallbacksRef.current.pauseNow();
+      }],
+      ['stop', () => {
+        mediaSessionCallbacksRef.current.pauseNow();
       }],
       ['previoustrack', () => {
         mediaSessionCallbacksRef.current.handlePrev();
@@ -3538,7 +3581,7 @@ export function Music() {
     bindMediaSessionActionHandlers();
 
     return () => {
-      (['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as MediaSessionAction[]).forEach((action) => {
+      (['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekto'] as MediaSessionAction[]).forEach((action) => {
         try {
           navigator.mediaSession.setActionHandler(action, null);
         } catch (err) {}
@@ -3557,7 +3600,7 @@ export function Music() {
 
     const rawArtworkUrl = getTrackBgImage(currentTrack, 'portrait') || '/apple-touch-icon.png';
     const rawAbsolute = typeof window !== 'undefined'
-      ? (rawArtworkUrl?.startsWith('http') ? rawArtworkUrl : `${window.location.origin}${rawArtworkUrl || '/apple-touch-icon.png'}`)
+      ? (rawArtworkUrl?.startsWith('http') ? rawArtworkUrl : `${window.location.origin}${rawArtworkUrl?.startsWith('/') ? rawArtworkUrl : `/${rawArtworkUrl || 'apple-touch-icon.png'}`}`)
       : rawArtworkUrl;
     let absoluteArtworkUrl = rawAbsolute || '';
     try {
@@ -3577,22 +3620,32 @@ export function Music() {
 
     const applyMediaSessionMetadata = () => {
       try {
+        const effectiveFmt = getEffectiveFormat(currentTrack, selectedFormat);
+        const activeEl = effectiveFmt === 'video' ? videoRef.current : getActiveAudioEl();
+        const actuallyPlaying = activeEl ? !activeEl.paused && !activeEl.ended : isPlaying;
+
         navigator.mediaSession.metadata = new MediaMetadata({
           title: trackTitle,
           artist: bookTitle,
           album: bookTitle,
           artwork: absoluteArtworkUrl
-            ? [
-                { src: absoluteArtworkUrl, sizes: '512x512', type: artworkMimeType },
-                { src: absoluteArtworkUrl, sizes: '384x384', type: artworkMimeType },
-                { src: absoluteArtworkUrl, sizes: '256x256', type: artworkMimeType },
-                { src: absoluteArtworkUrl, sizes: '128x128', type: artworkMimeType },
-                { src: absoluteArtworkUrl, sizes: '96x96', type: artworkMimeType },
-              ]
+            ? [{ src: absoluteArtworkUrl, type: artworkMimeType }]
             : [],
         });
-        navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+        navigator.mediaSession.playbackState = actuallyPlaying ? 'playing' : 'paused';
         bindMediaSessionActionHandlers();
+
+        if ('setPositionState' in navigator.mediaSession && activeEl) {
+          const dur = activeEl.duration;
+          const pos = activeEl.currentTime || 0;
+          if (dur && !isNaN(dur) && isFinite(dur) && dur > 0) {
+            navigator.mediaSession.setPositionState({
+              duration: Math.max(0, dur),
+              playbackRate: activeEl.playbackRate || 1,
+              position: Math.min(Math.max(0, pos), dur),
+            });
+          }
+        }
       } catch (e) {
         console.log('[MediaSession] metadata setup error:', e);
       }
@@ -3604,7 +3657,7 @@ export function Music() {
 
     applyMediaSessionMetadata();
 
-    // iOS Safari, Android Chrome & Bluetooth AVRCP resetten soms Now Playing direct na het starten van <audio>:
+    // iOS Safari, Android Chrome & Bluetooth AVRCP resetten soms Now Playing direct na het starten van <audio>/<video>:
     // herbevestig metadata + action handlers kort nadat afspelen actief is.
     let refreshTimer1: number | null = null;
     let refreshTimer2: number | null = null;
@@ -3619,8 +3672,10 @@ export function Music() {
     mediaEls.forEach((el) => {
       el.addEventListener('play', onMediaEvent);
       el.addEventListener('playing', onMediaEvent);
+      el.addEventListener('pause', onMediaEvent);
       el.addEventListener('loadedmetadata', onMediaEvent);
     });
+    document.addEventListener('visibilitychange', onMediaEvent);
 
     return () => {
       if (refreshTimer1) window.clearTimeout(refreshTimer1);
@@ -3628,11 +3683,13 @@ export function Music() {
       mediaEls.forEach((el) => {
         el.removeEventListener('play', onMediaEvent);
         el.removeEventListener('playing', onMediaEvent);
+        el.removeEventListener('pause', onMediaEvent);
         el.removeEventListener('loadedmetadata', onMediaEvent);
       });
+      document.removeEventListener('visibilitychange', onMediaEvent);
       document.title = prevDocTitle;
     };
-  }, [currentTrack, isPlaying]);
+  }, [currentTrack, isPlaying, phase, selectedFormat]);
 
   // Keep screen awake while music is playing or in Car Mode (Screen Wake Lock API)
   // Overrides Android system sleep timeout (e.g. 5-min corporate policy) without user-visible interruptions
