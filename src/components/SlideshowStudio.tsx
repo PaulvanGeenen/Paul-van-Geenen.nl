@@ -187,6 +187,27 @@ function toFullMediaUrl(url: string | null | undefined): string {
   return `${MEDIA_ORIGIN}${url}`;
 }
 
+async function downloadSlideMedia(media: SlideMedia): Promise<void> {
+  const fullUrl = toFullMediaUrl(media.url);
+  if (!fullUrl) return;
+  const filename = media.filename || `slide.${media.type === 'video' ? 'mp4' : 'jpg'}`;
+  try {
+    const res = await fetch(fullUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    triggerBlobDownload(blob, filename);
+  } catch {
+    const a = document.createElement('a');
+    a.href = fullUrl;
+    a.download = filename;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+}
+
 function MediaSlot({
   orientation,
   media,
@@ -227,6 +248,12 @@ function MediaSlot({
   };
 
   const fullSrc = media ? toFullMediaUrl(media.url) : '';
+
+  const handleDownload = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!media || !fullSrc) return;
+    await downloadSlideMedia(media);
+  };
 
   return (
     <div className="flex flex-col items-center gap-1 shrink-0">
@@ -305,7 +332,7 @@ function MediaSlot({
             </div>
 
             {/* Hover action bar */}
-            <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 z-20">
+            <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-wrap content-center items-center justify-center gap-1.5 p-1.5 z-20">
               <button
                 type="button"
                 onClick={(e) => {
@@ -316,6 +343,14 @@ function MediaSlot({
                 title="Bekijken"
               >
                 <Eye className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="p-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white transition-colors cursor-pointer"
+                title="Downloaden"
+              >
+                <Download className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
@@ -1549,17 +1584,28 @@ export function SlideshowStudio() {
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setPreviewModal(null);
-                  setPreviewDuration(null);
-                  setPreviewCurrentTime(0);
-                }}
-                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void downloadSlideMedia(previewModal.media)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  title="Download bestand"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Downloaden</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewModal(null);
+                    setPreviewDuration(null);
+                    setPreviewCurrentTime(0);
+                  }}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div className="bg-black flex items-center justify-center max-h-[70vh] overflow-hidden p-3">
