@@ -3626,7 +3626,7 @@ export function Music() {
 
         navigator.mediaSession.metadata = new MediaMetadata({
           title: trackTitle,
-          artist: bookTitle,
+          artist: 'LionBooks',
           album: bookTitle,
           artwork: absoluteArtworkUrl
             ? [{ src: absoluteArtworkUrl, type: artworkMimeType }]
@@ -3653,7 +3653,7 @@ export function Music() {
 
     // Fallback voor oudere Bluetooth autoradio's die ook document.title uitlezen
     const prevDocTitle = document.title;
-    document.title = `${trackTitle} — ${bookTitle}`;
+    document.title = `${trackTitle} — LionBooks - ${bookTitle}`;
 
     applyMediaSessionMetadata();
 
