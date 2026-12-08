@@ -298,9 +298,12 @@ export function HomeVideosManager() {
 
   const handleUploadFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const validFiles = Array.from(files).filter((f) => f.name.toLowerCase().endsWith('.mov'));
+    const validFiles = Array.from(files).filter((f) => {
+      const lower = f.name.toLowerCase();
+      return lower.endsWith('.mov') || lower.endsWith('.mp4');
+    });
     if (validFiles.length === 0) {
-      setError('Selecteer één of meer .mov bestanden.');
+      setError('Selecteer één of meer .mov of .mp4 bestanden.');
       return;
     }
 
@@ -333,7 +336,7 @@ export function HomeVideosManager() {
 
       if (uploadedCount > 0) {
         setStatusMessage(
-          `${uploadedCount} .mov bestand${uploadedCount === 1 ? '' : 'en'} geüpload naar ${
+          `${uploadedCount} videobestand${uploadedCount === 1 ? '' : 'en'} geüpload naar ${
             orientation === 'portrait' ? 'Portrait' : 'Landscape'
           } (direct ingeschakeld).`
         );
@@ -402,7 +405,7 @@ export function HomeVideosManager() {
             <div>
               <h2 className="text-xl font-serif text-white">Homepage Achtergrondvideo&apos;s</h2>
               <p className="text-xs text-stone-400 mt-0.5">
-                Beheer welke <code className="text-earth-gold">.mov</code> bestanden in willekeurige volgorde met fade-overgangen op de homepage worden afgespeeld.
+                Beheer welke <code className="text-earth-gold">.mov</code> en <code className="text-earth-gold">.mp4</code> bestanden in willekeurige volgorde met fade-overgangen op de homepage worden afgespeeld.
               </p>
             </div>
           </div>
@@ -411,7 +414,7 @@ export function HomeVideosManager() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".mov,video/quicktime"
+              accept=".mov,.mp4,video/quicktime,video/mp4"
               multiple
               onChange={(e) => handleUploadFiles(e.target.files)}
               className="hidden"
@@ -430,7 +433,7 @@ export function HomeVideosManager() {
               <span>
                 {uploading
                   ? 'Uploaden...'
-                  : `.mov uploaden (${orientation === 'portrait' ? 'Portrait' : 'Landscape'})`}
+                  : `Video uploaden (${orientation === 'portrait' ? 'Portrait' : 'Landscape'})`}
               </span>
             </button>
 

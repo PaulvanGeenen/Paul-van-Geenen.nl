@@ -142,7 +142,7 @@ function listVideosForOrientation(PDO $pdo, string $baseDir, string $orientation
         if (!is_file($fullPath)) continue;
 
         $ext = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
-        if ($ext !== 'mov') continue;
+        if (!in_array($ext, ['mov', 'mp4'], true)) continue;
 
         if (!isset($dbMap[$entry])) {
             // Nieuw ontdekt bestand: registreer standaard als AAN (enabled = 1) in MySQL
@@ -326,8 +326,8 @@ if ($action === 'upload') {
 
         $safeName = sanitizeVideoFilename((string)$file['name']);
         $ext = strtolower(pathinfo($safeName, PATHINFO_EXTENSION));
-        if ($ext !== 'mov') {
-            $errors[] = "{$safeName}: alleen .mov bestanden zijn toegestaan.";
+        if (!in_array($ext, ['mov', 'mp4'], true)) {
+            $errors[] = "{$safeName}: alleen .mov en .mp4 bestanden zijn toegestaan.";
             continue;
         }
 
