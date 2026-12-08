@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images } from 'lucide-react';
+import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap } from 'lucide-react';
 import { convertImageFileToNotebookLmPdf } from '../utils/notebookLmPdf';
 import {
   BOOK_DEFAULT_QR_STYLE,
@@ -43,6 +43,7 @@ import { InkijkStatsManager } from '../components/InkijkStatsManager';
 import { AudioVideoStudio } from '../components/AudioVideoStudio';
 import { HomeVideosManager } from '../components/HomeVideosManager';
 import { SlideshowStudio } from '../components/SlideshowStudio';
+import { VideoCompressorStudio } from '../components/VideoCompressorStudio';
 import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
 import { useChristmasTheme, setChristmasAdminPreview } from '../lib/christmasTheme';
@@ -267,7 +268,7 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1565,6 +1566,21 @@ export function Admin() {
               >
                 <Images className={cn("w-3.5 h-3.5", activeTab === 'slideshow_studio' ? "text-black" : "text-earth-gold")} />
                 <span>Slideshow Studio</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('video_compressor')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'video_compressor'
+                    ? "bg-emerald-500 text-black border-emerald-300 font-bold shadow-lg shadow-emerald-900/30"
+                    : "bg-white/5 border-emerald-400/30 text-white/90 hover:border-emerald-400 hover:bg-emerald-500/10"
+                )}
+                title="Comprimeer grote MP4/MOV video's met behoud van hoge Full HD kwaliteit"
+              >
+                <Zap className={cn("w-3.5 h-3.5", activeTab === 'video_compressor' ? "text-black" : "text-emerald-400")} />
+                <span>Video Compressor</span>
               </button>
 
               {/* KERSTSFEER ADMIN-TEST SCHAKELAAR (ALLEEN ZICHTBAAR VOOR DEZE ADMIN-BROWSER; AUTOMATISCH 6 DEC T/M 6 JAN) */}
@@ -4133,6 +4149,11 @@ export function Admin() {
         {/* TAB 15: SLIDESHOW STUDIO */}
         {activeTab === 'slideshow_studio' && !loading && (
           <SlideshowStudio />
+        )}
+
+        {/* TAB 16: HIGH-QUALITY VIDEO COMPRESSOR */}
+        {activeTab === 'video_compressor' && !loading && (
+          <VideoCompressorStudio />
         )}
 
         <p className="mt-8 text-center text-earth-light/20 text-xs">
