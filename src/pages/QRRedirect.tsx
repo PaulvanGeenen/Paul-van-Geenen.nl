@@ -325,8 +325,8 @@ export function QRRedirect() {
           }
           if (data.song) {
             unlockTrackByRawIdentifier(data.song);
-          }
-          if (data.hoofdstuk) {
+          } else if (!matchedTrack && data.hoofdstuk) {
+            // Only fall back to hoofdstuk when no specific track or song identifier is available
             unlockTrackByRawIdentifier(data.hoofdstuk);
           }
 
