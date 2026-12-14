@@ -5681,9 +5681,17 @@ export function Music() {
 
                 const isChristmasTrack = (tr?: Track | null) => {
                   if (!tr) return false;
+                  const hay = `${tr.album || ''} ${tr.id || ''} ${tr.mp3Url || ''} ${tr.title || ''}`.toLowerCase();
                   return (
-                    (tr.album && tr.album.toLowerCase().includes('echoes of christmas')) ||
-                    /^(136|137|138|139|140|141|142)\b/.test(String(tr.id || ''))
+                    hay.includes('echoes of christmas') ||
+                    /(?:^|\/|\b)(136|137|138|139|140|141|142)\b/.test(hay) ||
+                    hay.includes('merry christmas and healthy 2027') ||
+                    hay.includes('a lonely christmas') ||
+                    hay.includes('do we know what christmas is') ||
+                    hay.includes('solitude on christmas day') ||
+                    hay.includes('i saw it happen') ||
+                    hay.includes('the pew you never left') ||
+                    hay.includes('together we bring home to stay')
                   );
                 };
 
