@@ -685,10 +685,7 @@ export function Home() {
           </div>
         </section>
 
-      {/* Logboek Sectie — net voor Het keerpunt */}
-      <LogboekPreviewSection />
-
-      {/* Intro Section */}
+      {/* Intro Section — Het keerpunt */}
       <section className="section-padding bg-white relative overflow-hidden">
         <div className="max-w-4xl mx-auto text-center relative z-10">
           <div className="flex flex-col items-center justify-center mb-6">
@@ -705,6 +702,9 @@ export function Home() {
           </div>
         </div>
       </section>
+
+      {/* Logboek Sectie — na Het keerpunt */}
+      <LogboekPreviewSection />
     </div>
   );
 }
