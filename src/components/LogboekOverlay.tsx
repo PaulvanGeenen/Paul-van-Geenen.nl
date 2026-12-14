@@ -30,6 +30,8 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
   const [copiedLink, setCopiedLink] = useState(false);
   const [isPhotoZoomed, setIsPhotoZoomed] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const inlineVideoRef = useRef<HTMLVideoElement | null>(null);
+  const zoomedVideoStartTimeRef = useRef<number>(0);
   const returnUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -410,7 +412,15 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
                           />
                           <button
                             type="button"
-                            onClick={() => setIsPhotoZoomed(true)}
+                            onClick={() => {
+                              if (inlineVideoRef.current) {
+                                zoomedVideoStartTimeRef.current = inlineVideoRef.current.currentTime || 0;
+                                inlineVideoRef.current.pause();
+                              } else {
+                                zoomedVideoStartTimeRef.current = 0;
+                              }
+                              setIsPhotoZoomed(true);
+                            }}
                             title="Vergroot filmpje"
                             className="absolute top-1.5 right-1.5 z-10 w-7 h-7 rounded-full bg-black/65 hover:bg-black/85 text-white flex items-center justify-center shadow transition-colors cursor-pointer"
                           >
@@ -418,6 +428,7 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
                           </button>
                           <div className="aspect-[4/3] w-full overflow-hidden bg-black">
                             <video
+                              ref={inlineVideoRef}
                               src={entry.foto}
                               controls
                               playsInline
@@ -632,7 +643,16 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
                 controls
                 autoPlay
                 playsInline
+                onLoadedMetadata={(e) => {
+                  const t = zoomedVideoStartTimeRef.current;
+                  if (t > 0 && isFinite(e.currentTarget.duration) && t < e.currentTarget.duration) {
+                    e.currentTarget.currentTime = t;
+                  }
+                }}
                 onPlay={() => {
+                  if (inlineVideoRef.current && !inlineVideoRef.current.paused) {
+                    inlineVideoRef.current.pause();
+                  }
                   if (audioRef.current && !audioRef.current.paused) {
                     audioRef.current.pause();
                     setIsPlayingAudio(false);
