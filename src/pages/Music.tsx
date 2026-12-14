@@ -41,20 +41,12 @@ import {
   isCountryNlOrBe
 } from '../lib/musicTranslations';
 
-const isChristmasAlbumTrack = (tr?: { album?: string; albumId?: number | string; id?: string; folderName?: string; mp3?: string; title?: string } | null): boolean => {
+// Herkent nummers van het kerstalbum uitsluitend op albumtitel of mapnaam (136..142 als voorvoegsel van de map).
+// LET OP: niet op track-id matchen; database-id's 136..142 horen bij andere boeken/albums.
+const isChristmasAlbumTrack = (tr?: { album?: string; folderName?: string } | null): boolean => {
   if (!tr) return false;
-  const hay = `${tr.album || ''} ${tr.id || ''} ${tr.folderName || ''} ${tr.mp3 || ''} ${tr.title || ''}`.toLowerCase();
-  return (
-    hay.includes('echoes of christmas') ||
-    /(?:^|\/|\b)(136|137|138|139|140|141|142)\b/.test(hay) ||
-    hay.includes('merry christmas') ||
-    hay.includes('a lonely christmas') ||
-    hay.includes('do we know what christmas is') ||
-    hay.includes('solitude on christmas day') ||
-    hay.includes('i saw it happen') ||
-    hay.includes('the pew you never left') ||
-    hay.includes('together we bring home to stay')
-  );
+  if ((tr.album || '').toLowerCase().includes('echoes of christmas')) return true;
+  return /^(136|137|138|139|140|141|142)\s/.test((tr.folderName || '').trim());
 };
 import logoHeader from '../assets/logo.jpg';
 
@@ -637,6 +629,10 @@ export function Music() {
   const [volume, setVolume] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
   const [isAutoplayMuted, setIsAutoplayMuted] = useState(false);
+  // 'Tik om te luisteren'-scherm voor gedeelde links (/music?v=...): garandeert een gebruikersgebaar
+  // zodat iPhone/iPad (Safari) het nummer met geluid mag starten.
+  const [shareTapGateTrackIdx, setShareTapGateTrackIdx] = useState<number | null>(null);
+  const shareTapGateActionRef = useRef<(() => void) | null>(null);
 
   // Car Mode state (fullscreen large touch buttons for safe driving)
   const [isCarMode, setIsCarMode] = useState<boolean>(false);
@@ -1506,6 +1502,10 @@ export function Music() {
         } else {
           shouldRunUnlockCeremony = false;
         }
+        // Kerstnummers die worden doorgestuurd: geen slot-ceremonie, direct luisteren na de tik
+        if (isChristmasAlbumTrack(matchedTrack)) {
+          shouldRunUnlockCeremony = false;
+        }
 
         if (window.history && window.history.replaceState) {
           const cleanPath = getCleanSharePath(matchedTrack, matchedFormat);
@@ -1517,6 +1517,7 @@ export function Music() {
       setPhase('player');
       setShowNavBar(false);
 
+      const launchSharedPlayback = () => {
       if (shouldRunUnlockCeremony) {
         // Filmische Unlock-ervaring:
         // 1. Slot verschijnt op zwart scherm (indien nog niet unlocked)
@@ -1568,6 +1569,15 @@ export function Music() {
       setOrientation(getDeviceOrientation());
       if (isQrEntry) {
         enterBrowserFullscreenSafely();
+      }
+      };
+
+      if (encryptedVParam) {
+        // Gedeelde link: eerst een tik vragen (nodig voor geluid op iPhone/iPad), daarna starten binnen dat gebaar
+        shareTapGateActionRef.current = launchSharedPlayback;
+        setShareTapGateTrackIdx(matchedIdx);
+      } else {
+        launchSharedPlayback();
       }
     } else {
       // Check if direct album URL parameter was specified (?album=...) or GUID parameter (?guid=...)
@@ -5709,6 +5719,77 @@ export function Music() {
               )}
             </AnimatePresence>
 
+            {/* 'Tik om te luisteren'-scherm voor gedeelde links (garandeert geluid op iPhone/iPad) */}
+            <AnimatePresence>
+              {shareTapGateTrackIdx !== null && tracks[shareTapGateTrackIdx] && (() => {
+                const gateTrack = tracks[shareTapGateTrackIdx];
+                const isXmasGate = isChristmasAlbumTrack(gateTrack);
+                const gateNl = (isXmasGate ? christmasGeoLang : musicLang) === 'nl';
+                const gateCovers = getTrackCoverCandidates(gateTrack, 'portrait');
+                const handleGateTap = (e: React.MouseEvent | React.TouchEvent) => {
+                  e.stopPropagation();
+                  const action = shareTapGateActionRef.current;
+                  shareTapGateActionRef.current = null;
+                  setShareTapGateTrackIdx(null);
+                  // Synchroon binnen het tik-gebaar starten zodat Safari het geluid toestaat
+                  if (action) action();
+                  enterBrowserFullscreenSafely(true);
+                };
+                return (
+                  <motion.div
+                    key="share-tap-gate"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.5 } }}
+                    onClick={handleGateTap}
+                    className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black cursor-pointer select-none overflow-hidden px-6"
+                  >
+                    {gateCovers[0] && (
+                      <img
+                        src={gateCovers[0]}
+                        alt=""
+                        aria-hidden="true"
+                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-40 brightness-75 pointer-events-none"
+                        referrerPolicy="no-referrer"
+                      />
+                    )}
+                    <div className="relative z-10 flex flex-col items-center text-center gap-5 max-w-sm">
+                      {gateCovers[0] && (
+                        <img
+                          src={gateCovers[0]}
+                          alt={gateTrack.title}
+                          className="w-60 h-60 sm:w-72 sm:h-72 aspect-square object-cover rounded-2xl border border-amber-300/40 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.35)]"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            const idx = Number(img.dataset.fallbackIdx || '0') + 1;
+                            if (idx < gateCovers.length) {
+                              img.dataset.fallbackIdx = String(idx);
+                              img.src = gateCovers[idx];
+                            }
+                          }}
+                        />
+                      )}
+                      <div>
+                        <div className="text-lg sm:text-xl font-serif font-bold text-white drop-shadow">{gateTrack.title}</div>
+                        {gateTrack.album && (
+                          <div className="text-xs sm:text-sm text-amber-200/80 mt-1">{gateTrack.album}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-earth-gold text-black text-sm sm:text-base font-bold border border-white/30 shadow-[0_10px_40px_rgba(212,175,55,0.6)] animate-pulse">
+                        <Play className="w-5 h-5 fill-current" />
+                        <span>
+                          {isXmasGate
+                            ? (gateNl ? 'Tik om je kerstwens te openen' : 'Tap to open your Christmas greeting')
+                            : (gateNl ? 'Tik om te luisteren' : 'Tap to listen')}
+                        </span>
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })()}
+            </AnimatePresence>
+
             {/* Follow-up Action Button after fade-out (e.g. "Klik hier voor het inkijkexemplaar" configured on QR code) */}
             <AnimatePresence>
               {showEndedSoundtrackCover && (() => {
@@ -5716,13 +5797,21 @@ export function Music() {
                 const nextUrl = (urlParams.get('nextUrl') || '').trim();
 
                 if (!nextUrl && isChristmasAlbumTrack(currentTrack)) {
+                  // Volgende nummer binnen HETZELFDE album als het huidige nummer; na het laatste terug naar het eerste.
+                  const curAlbumKey = (currentTrack?.album || '').toLowerCase().trim();
+                  const curAlbumId = currentTrack?.albumId !== undefined ? String(currentTrack.albumId) : '';
                   const christmasTracks = tracks
-                    .filter(tr => isChristmasAlbumTrack(tr) && (!(tr as any).isHidden || tr.id === currentTrack?.id))
+                    .filter(tr => {
+                      if (tr.id === currentTrack?.id) return true;
+                      if ((tr as any).isHidden === true || (tr as any).is_hidden === 1) return false;
+                      if (curAlbumId && tr.albumId !== undefined) return String(tr.albumId) === curAlbumId;
+                      return (tr.album || '').toLowerCase().trim() === curAlbumKey;
+                    })
                     .sort((a, b) => {
                       const orderA = parseInt(String(a.albumOrder ?? a.order ?? '999'), 10);
                       const orderB = parseInt(String(b.albumOrder ?? b.order ?? '999'), 10);
                       if (!isNaN(orderA) && !isNaN(orderB) && orderA !== orderB) return orderA - orderB;
-                      return String(a.id).localeCompare(String(b.id));
+                      return 0;
                     });
                   const currentXmasIdx = christmasTracks.findIndex(tr => tr.id === currentTrack?.id);
                   const nextXmasTrack = christmasTracks.length > 0

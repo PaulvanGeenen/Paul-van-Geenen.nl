@@ -38,6 +38,10 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
       const forceParam = urlParams.has('intro') || urlParams.has('splash');
       if (forceShow || forceParam) return true;
 
+      // Gedeelde nummer-links (/music?v=...) krijgen hun eigen 'tik om te luisteren'-scherm in de muziekspeler
+      const lowerPath = window.location.pathname.toLowerCase();
+      if ((lowerPath.startsWith('/music') || lowerPath.startsWith('/@music')) && urlParams.has('v')) return false;
+
       const hasSeen = sessionStorage.getItem('lion_books_intro_seen_v6');
       const isLion = isLionBooksDomain();
       return (!hasSeen && isLion) || (!hasSeen && window.location.pathname === '/');

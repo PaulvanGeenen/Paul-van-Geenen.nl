@@ -1450,7 +1450,7 @@ async function startServer() {
 
             const isChristmasAlbumTrack =
               (matchedTrack.album && String(matchedTrack.album).toLowerCase().includes('echoes of christmas')) ||
-              (matchedTrack.id && /^(136|137|138|139|140|141|142|152|153|154|155|156|157|158)\b/.test(String(matchedTrack.id))) ||
+              (matchedTrack.id && /^(152|153|154|155|156|157|158)$/.test(String(matchedTrack.id))) ||
               (matchedTrack.folder && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.folder)));
 
             const geoCountry = String(req.headers['cf-ipcountry'] || req.headers['x-country-code'] || '').toUpperCase().trim();
