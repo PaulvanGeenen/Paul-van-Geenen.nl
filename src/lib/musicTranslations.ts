@@ -1,9 +1,25 @@
 export type MusicLanguage = 'nl' | 'en';
 
+export const isCountryNlOrBe = (country?: string): boolean => {
+  if (!country) return false;
+  const c = country.trim().toLowerCase();
+  return (
+    c === 'nederland' ||
+    c === 'the netherlands' ||
+    c === 'netherlands' ||
+    c === 'nl' ||
+    c === 'belgië' ||
+    c === 'belgie' ||
+    c === 'belgium' ||
+    c === 'belgique' ||
+    c === 'belgien' ||
+    c === 'be'
+  );
+};
+
 export const isCountryNetherlands = (country?: string): boolean => {
   if (!country) return true; // default safely
-  const c = country.trim().toLowerCase();
-  return c === 'nederland' || c === 'the netherlands' || c === 'netherlands' || c === 'nl';
+  return isCountryNlOrBe(country);
 };
 
 export const getInitialMusicLanguage = (): MusicLanguage => {
@@ -18,7 +34,7 @@ export const getInitialMusicLanguage = (): MusicLanguage => {
   // 2. Check cached geolocation from sessionStorage (set during analytics)
   const cachedCountry = sessionStorage.getItem('pv_user_country');
   if (cachedCountry) {
-    return isCountryNetherlands(cachedCountry) ? 'nl' : 'en';
+    return isCountryNlOrBe(cachedCountry) ? 'nl' : 'en';
   }
 
   // 3. Fallback to browser language
@@ -27,7 +43,7 @@ export const getInitialMusicLanguage = (): MusicLanguage => {
     return 'nl';
   }
 
-  // Outside NL or foreign browser language -> default to English
+  // Outside NL/BE or foreign browser language -> default to English
   return 'en';
 };
 

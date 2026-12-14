@@ -37,8 +37,25 @@ import {
   getInitialMusicLanguage,
   setStoredMusicLanguage,
   musicTranslations,
-  isCountryNetherlands
+  isCountryNetherlands,
+  isCountryNlOrBe
 } from '../lib/musicTranslations';
+
+const isChristmasAlbumTrack = (tr?: { album?: string; albumId?: number | string; id?: string; folderName?: string; mp3?: string; title?: string } | null): boolean => {
+  if (!tr) return false;
+  const hay = `${tr.album || ''} ${tr.id || ''} ${tr.folderName || ''} ${tr.mp3 || ''} ${tr.title || ''}`.toLowerCase();
+  return (
+    hay.includes('echoes of christmas') ||
+    /(?:^|\/|\b)(136|137|138|139|140|141|142)\b/.test(hay) ||
+    hay.includes('merry christmas') ||
+    hay.includes('a lonely christmas') ||
+    hay.includes('do we know what christmas is') ||
+    hay.includes('solitude on christmas day') ||
+    hay.includes('i saw it happen') ||
+    hay.includes('the pew you never left') ||
+    hay.includes('together we bring home to stay')
+  );
+};
 import logoHeader from '../assets/logo.jpg';
 
 interface Track {
@@ -678,9 +695,20 @@ export function Music() {
   };
 
   // Music Section Localization (Dutch vs English)
-  // Automatically detects user country: inside NL -> Dutch, outside NL -> English.
+  // Automatically detects user country: inside NL/BE -> Dutch, outside NL/BE -> English.
   // Manual override toggle is stored in localStorage ('pv_music_lang').
   const [musicLang, setMusicLangState] = useState<MusicLanguage>(getInitialMusicLanguage);
+  const [christmasGeoLang, setChristmasGeoLang] = useState<MusicLanguage>(() => {
+    if (typeof window === 'undefined') return 'nl';
+    const cachedCountry = sessionStorage.getItem('pv_user_country');
+    if (cachedCountry) return isCountryNlOrBe(cachedCountry) ? 'nl' : 'en';
+    const tz = (() => {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
+    })();
+    if (tz === 'Europe/Amsterdam' || tz === 'Europe/Brussels') return 'nl';
+    const navLang = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
+    return navLang.startsWith('nl') ? 'nl' : 'en';
+  });
   const t = musicTranslations[musicLang];
 
   const setMusicLang = (lang: MusicLanguage) => {
@@ -688,18 +716,19 @@ export function Music() {
     setStoredMusicLanguage(lang);
   };
 
-  // Detect country via geolocation to set English if outside Netherlands (only if no manual preference set)
+  // Detect country via geolocation to set English if outside Netherlands/Belgium
   useEffect(() => {
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('pv_music_lang') : null;
-    if (!saved) {
-      getUserGeoLocation().then(geo => {
-        if (geo && geo.country) {
-          const inNetherlands = isCountryNetherlands(geo.country);
-          const detectedLang: MusicLanguage = inNetherlands ? 'nl' : 'en';
+    getUserGeoLocation().then(geo => {
+      if (geo && geo.country) {
+        const inNlOrBe = isCountryNlOrBe(geo.country);
+        const detectedLang: MusicLanguage = inNlOrBe ? 'nl' : 'en';
+        setChristmasGeoLang(detectedLang);
+        const saved = typeof window !== 'undefined' ? localStorage.getItem('pv_music_lang') : null;
+        if (!saved) {
           setMusicLangState(detectedLang);
         }
-      }).catch(() => {});
-    }
+      }
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -1212,6 +1241,8 @@ export function Music() {
           ? normalizedAll
           : normalizedAll.filter((t: any) => {
               if (isRowHidden(t)) return false;
+              // Allow non-hidden Christmas album tracks when accessed via direct/share link even if the album is hidden from public catalog
+              if (isChristmasAlbumTrack(t)) return true;
               if (t.albumId !== undefined && hiddenAlbumIds.has(String(t.albumId))) return false;
               if (t.album && hiddenAlbumTitles.has(String(t.album).toLowerCase().trim())) return false;
               return true;
@@ -1336,21 +1367,20 @@ export function Music() {
   };
 
   // Construct encrypted YouTube-style share URL (e.g. /music?v=x7K9p2M)
-  const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
-    const origin = window.location.origin;
+  const getCleanSharePath = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     const rawPath = window.location.pathname;
-
-    // Preserve base path (/music or /@music)
     let basePath = '/music';
     if (rawPath.toLowerCase().startsWith('/@music')) {
       basePath = '/@music';
     }
-
-    // Always use unique track identifier (id or folderName) to prevent collision between similar tracks
     const uniqueTrackId = track.id || track.folderName || track.title;
     const encryptedCode = encodeShareCode(uniqueTrackId, format);
+    return `${basePath}?v=${encryptedCode}`;
+  };
 
-    return `${origin}${basePath}?v=${encryptedCode}`;
+  const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+    const origin = isChristmasAlbumTrack(track) ? 'https://lionbooks.nl' : window.location.origin;
+    return `${origin}${getCleanSharePath(track, format)}`;
   };
 
   // Handle incoming share URLs (encrypted ?v=... codes, legacy ?track=...&format=..., and path parameters)
@@ -1427,6 +1457,10 @@ export function Music() {
     }
 
     if (matchedIdx !== -1) {
+      const matchedTrackForFmt = tracks[matchedIdx];
+      if (isChristmasAlbumTrack(matchedTrackForFmt) && (matchedTrackForFmt.videoMov || matchedTrackForFmt.videoPortrait || matchedTrackForFmt.videoLandscape)) {
+        matchedFormat = 'video';
+      }
       initialSharedHandledRef.current = true;
       setAwaitingDirectTrackMatch(false);
       setCurrentTrackIndex(matchedIdx);
@@ -1474,8 +1508,8 @@ export function Music() {
         }
 
         if (window.history && window.history.replaceState) {
-          const cleanUrl = getCleanShareUrl(matchedTrack, matchedFormat);
-          window.history.replaceState({}, '', cleanUrl);
+          const cleanPath = getCleanSharePath(matchedTrack, matchedFormat);
+          window.history.replaceState({}, '', cleanPath);
         }
       }
 
@@ -2792,8 +2826,8 @@ export function Music() {
 
     if (targetTrack && window.history && window.history.replaceState) {
       try {
-        const cleanUrl = getCleanShareUrl(targetTrack, newSelectedFormat);
-        window.history.replaceState({}, '', cleanUrl);
+        const cleanPath = getCleanSharePath(targetTrack, newSelectedFormat);
+        window.history.replaceState({}, '', cleanPath);
       } catch (e) {}
     }
   };
@@ -3616,7 +3650,9 @@ export function Music() {
       : 'image/jpeg';
 
     const trackTitle = currentTrack.title || 'SoundTrack';
-    const bookTitle = currentTrack.album || 'Paul van Geenen';
+    const isXmasMeta = isChristmasAlbumTrack(currentTrack);
+    const bookTitle = currentTrack.album || (isXmasMeta ? 'Echoes of Christmas' : 'Paul van Geenen');
+    const artistMeta = isXmasMeta ? 'Echoes of Christmas' : 'LionBooks';
 
     const applyMediaSessionMetadata = () => {
       try {
@@ -3626,7 +3662,7 @@ export function Music() {
 
         navigator.mediaSession.metadata = new MediaMetadata({
           title: trackTitle,
-          artist: 'LionBooks',
+          artist: artistMeta,
           album: bookTitle,
           artwork: absoluteArtworkUrl
             ? [{ src: absoluteArtworkUrl, type: artworkMimeType }]
@@ -3653,7 +3689,7 @@ export function Music() {
 
     // Fallback voor oudere Bluetooth autoradio's die ook document.title uitlezen
     const prevDocTitle = document.title;
-    document.title = `${trackTitle} — LionBooks - ${bookTitle}`;
+    document.title = isXmasMeta ? `${trackTitle} — ${bookTitle}` : `${trackTitle} — LionBooks - ${bookTitle}`;
 
     applyMediaSessionMetadata();
 
@@ -5679,39 +5715,38 @@ export function Music() {
                 const urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
                 const nextUrl = (urlParams.get('nextUrl') || '').trim();
 
-                const isChristmasTrack = (tr?: Track | null) => {
-                  if (!tr) return false;
-                  const hay = `${tr.album || ''} ${tr.id || ''} ${tr.mp3Url || ''} ${tr.title || ''}`.toLowerCase();
-                  return (
-                    hay.includes('echoes of christmas') ||
-                    /(?:^|\/|\b)(136|137|138|139|140|141|142)\b/.test(hay) ||
-                    hay.includes('merry christmas and healthy 2027') ||
-                    hay.includes('a lonely christmas') ||
-                    hay.includes('do we know what christmas is') ||
-                    hay.includes('solitude on christmas day') ||
-                    hay.includes('i saw it happen') ||
-                    hay.includes('the pew you never left') ||
-                    hay.includes('together we bring home to stay')
-                  );
-                };
-
-                if (!nextUrl && isChristmasTrack(currentTrack)) {
-                  const christmasTracks = tracks.filter(isChristmasTrack);
+                if (!nextUrl && isChristmasAlbumTrack(currentTrack)) {
+                  const christmasTracks = tracks
+                    .filter(tr => isChristmasAlbumTrack(tr) && (!(tr as any).isHidden || tr.id === currentTrack?.id))
+                    .sort((a, b) => {
+                      const orderA = parseInt(String(a.albumOrder ?? a.order ?? '999'), 10);
+                      const orderB = parseInt(String(b.albumOrder ?? b.order ?? '999'), 10);
+                      if (!isNaN(orderA) && !isNaN(orderB) && orderA !== orderB) return orderA - orderB;
+                      return String(a.id).localeCompare(String(b.id));
+                    });
                   const currentXmasIdx = christmasTracks.findIndex(tr => tr.id === currentTrack?.id);
                   const nextXmasTrack = christmasTracks.length > 0
-                    ? christmasTracks[(currentXmasIdx + 1) % christmasTracks.length]
+                    ? christmasTracks[currentXmasIdx !== -1 ? (currentXmasIdx + 1) % christmasTracks.length : 0]
                     : null;
                   const nextXmasGlobalIdx = nextXmasTrack
                     ? tracks.findIndex(tr => tr.id === nextXmasTrack.id)
                     : -1;
-                  const nextCover = nextXmasTrack
-                    ? (nextXmasTrack.portraitJpg || nextXmasTrack.thumbnailJpg || nextXmasTrack.landscapeJpg)
-                    : '';
-                  const isNl = musicLang === 'nl';
+                  const nextCoverCandidates = nextXmasTrack
+                    ? getTrackCoverCandidates(nextXmasTrack, 'portrait')
+                    : [];
+                  const nextCover =
+                    nextCoverCandidates[0] ||
+                    nextXmasTrack?.coverJpg ||
+                    nextXmasTrack?.portraitJpg ||
+                    nextXmasTrack?.thumbnailJpg ||
+                    nextXmasTrack?.landscapeJpg ||
+                    '';
+                  const isNl = christmasGeoLang === 'nl';
 
                   const handlePlayNextChristmas = (e: React.MouseEvent) => {
                     e.stopPropagation();
                     if (!nextXmasTrack || nextXmasGlobalIdx < 0) return;
+                    unlockTrack(nextXmasTrack);
                     setShowEndedSoundtrackCover(false);
                     const targetFormat = getEffectiveFormat(nextXmasTrack, 'video');
                     startDeckPlayback(nextXmasTrack, targetFormat);
@@ -5738,7 +5773,16 @@ export function Music() {
                               <img
                                 src={nextCover}
                                 alt={nextXmasTrack.title}
-                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover shrink-0 border border-white/20 shadow-md"
+                                className="w-16 h-16 sm:w-20 sm:h-20 aspect-square rounded-lg object-cover shrink-0 border border-white/20 shadow-md"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  const idx = Number(img.dataset.fallbackIdx || '0') + 1;
+                                  if (idx < nextCoverCandidates.length) {
+                                    img.dataset.fallbackIdx = String(idx);
+                                    img.src = nextCoverCandidates[idx];
+                                  }
+                                }}
                               />
                             )}
                             <div className="flex-1 min-w-0">
@@ -6788,7 +6832,9 @@ export function Music() {
         )}
 
         {/* Share Track Modal Overlay */}
-        {showShareModal && currentTrack && (
+        {showShareModal && currentTrack && (() => {
+          const shareT = isChristmasAlbumTrack(currentTrack) ? musicTranslations[christmasGeoLang] : t;
+          return (
           <div
             className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
             onClick={() => setShowShareModal(false)}
@@ -6808,8 +6854,8 @@ export function Music() {
                     <Share2 className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-base font-serif font-bold text-white leading-tight">{t.shareModal.title}</h3>
-                    <p className="text-[11px] text-white/60">{t.shareModal.subtitle}</p>
+                    <h3 className="text-base font-serif font-bold text-white leading-tight">{shareT.shareModal.title}</h3>
+                    <p className="text-[11px] text-white/60">{shareT.shareModal.subtitle}</p>
                   </div>
                 </div>
                 <button
@@ -6838,8 +6884,8 @@ export function Music() {
                     {currentTrack.title}
                   </div>
                   <div className="text-[11px] text-white/60 capitalize flex items-center gap-1 mt-0.5">
-                    <span>{t.shareModal.version}:</span>
-                    <span className="text-amber-300 font-medium">{selectedFormat === 'mp3' ? t.shareModal.musicMp3 : selectedFormat}</span>
+                    <span>{shareT.shareModal.version}:</span>
+                    <span className="text-amber-300 font-medium">{selectedFormat === 'mp3' ? shareT.shareModal.musicMp3 : selectedFormat}</span>
                   </div>
                 </div>
               </div>
@@ -6847,7 +6893,7 @@ export function Music() {
               {/* Clean URL Box */}
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-white/70 uppercase tracking-wider block">
-                  {t.shareModal.linkLabel}:
+                  {shareT.shareModal.linkLabel}:
                 </label>
                 <div className="p-3 rounded-xl bg-black/70 border border-earth-gold/30 text-xs font-mono text-earth-gold break-all flex items-center justify-between gap-2">
                   <span className="truncate select-all">{getCleanShareUrl(currentTrack, selectedFormat)}</span>
@@ -6870,27 +6916,26 @@ export function Music() {
                   {copiedLinkState ? (
                     <>
                       <Check className="w-4 h-4 text-black" />
-                      <span>{t.shareModal.copied}</span>
+                      <span>{shareT.shareModal.copied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-4 h-4 text-black" />
-                      <span>{t.shareModal.copyLink}</span>
+                      <span>{shareT.shareModal.copyLink}</span>
                     </>
                   )}
                 </button>
 
                 {/* Direct WhatsApp Share Button */}
                 {(() => {
-                  const isXmas =
-                    (currentTrack.album && currentTrack.album.toLowerCase().includes('echoes of christmas')) ||
-                    /^(136|137|138|139|140|141|142)\b/.test(String(currentTrack.id || ''));
+                  const isXmas = isChristmasAlbumTrack(currentTrack);
                   const shareUrl = getCleanShareUrl(currentTrack, selectedFormat);
+                  const isNlShare = isXmas ? christmasGeoLang === 'nl' : musicLang === 'nl';
                   const waText = isXmas
-                    ? (musicLang === 'nl'
+                    ? (isNlShare
                         ? `Luister naar "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`
                         : `Listen to "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`)
-                    : (musicLang === 'nl'
+                    : (isNlShare
                         ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muzikale Krabbels'}) van Paul van Geenen:\n${shareUrl}`
                         : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Musical Doodles'}) by Paul van Geenen:\n${shareUrl}`);
                   return (
@@ -6901,7 +6946,7 @@ export function Music() {
                       className="w-full py-2.5 px-4 bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/40 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95"
                     >
                       <MessageCircle className="w-4 h-4 fill-current" />
-                      <span>{t.shareModal.whatsappShare}</span>
+                      <span>{shareT.shareModal.whatsappShare}</span>
                     </a>
                   );
                 })()}
@@ -6912,16 +6957,15 @@ export function Music() {
                     type="button"
                     onClick={() => {
                       const cleanUrl = getCleanShareUrl(currentTrack, selectedFormat);
-                      const isXmas =
-                        (currentTrack.album && currentTrack.album.toLowerCase().includes('echoes of christmas')) ||
-                        /^(136|137|138|139|140|141|142)\b/.test(String(currentTrack.id || ''));
+                      const isXmas = isChristmasAlbumTrack(currentTrack);
+                      const isNlShare = isXmas ? christmasGeoLang === 'nl' : musicLang === 'nl';
                       const shareData = {
                         title: isXmas ? `${currentTrack.title} — Echoes of Christmas` : `${currentTrack.album || 'Muziek'} - ${currentTrack.title}`,
                         text: isXmas
-                          ? (musicLang === 'nl'
+                          ? (isNlShare
                               ? `Luister naar "${currentTrack.title}" (Echoes of Christmas)`
                               : `Listen to "${currentTrack.title}" (Echoes of Christmas)`)
-                          : (musicLang === 'nl'
+                          : (isNlShare
                               ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muziek'}) van Paul van Geenen`
                               : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Music'}) by Paul van Geenen`),
                         url: cleanUrl,
@@ -6939,13 +6983,14 @@ export function Music() {
                     className="w-full py-2.5 px-4 bg-white/10 hover:bg-white/20 text-white font-medium text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer border border-white/15"
                   >
                     <Share2 className="w-4 h-4 text-earth-gold" />
-                    <span>{t.shareModal.nativeShare}</span>
+                    <span>{shareT.shareModal.nativeShare}</span>
                   </button>
                 )}
               </div>
             </motion.div>
           </div>
-        )}
+          );
+        })()}
       </AnimatePresence>
 
       {/* Equalizer & Klankprofiel Modal (Met cookies & realtime Web Audio API spectrum) */}

@@ -1407,7 +1407,7 @@ async function startServer() {
         host = 'paulvangeenen.nl';
       }
       const baseUrl = `${protocol === 'http' && host === 'paulvangeenen.nl' ? 'https' : protocol}://${host}`;
-      const fullUrl = `${baseUrl}${req.originalUrl}`;
+      let fullUrl = `${baseUrl}${req.originalUrl}`;
 
       let title = 'Paul van Geenen - Auteur & Muzikale Krabbels';
       let description = 'Ervaar de verhalen, muziek, audioboeken en verdiepende reflecties van Paul van Geenen.';
@@ -1450,11 +1450,14 @@ async function startServer() {
 
             const isChristmasAlbumTrack =
               (matchedTrack.album && String(matchedTrack.album).toLowerCase().includes('echoes of christmas')) ||
-              (matchedTrack.id && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.id))) ||
+              (matchedTrack.id && /^(136|137|138|139|140|141|142|152|153|154|155|156|157|158)\b/.test(String(matchedTrack.id))) ||
               (matchedTrack.folder && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.folder)));
 
+            const geoCountry = String(req.headers['cf-ipcountry'] || req.headers['x-country-code'] || '').toUpperCase().trim();
             const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
-            const isDutchOrBelgian = !acceptLang || acceptLang.includes('nl');
+            const isDutchOrBelgian = ['NL', 'BE'].includes(geoCountry) || (geoCountry === '' && (!acceptLang || acceptLang.includes('nl')));
+
+            const effectiveBaseUrl = isChristmasAlbumTrack ? 'https://lionbooks.nl' : baseUrl;
 
             if (isChristmasAlbumTrack) {
               siteName = 'Echoes of Christmas';
@@ -1462,6 +1465,7 @@ async function startServer() {
               description = isDutchOrBelgian
                 ? `Luister naar "${matchedTrack.title}" uit Echoes of Christmas`
                 : `Listen to "${matchedTrack.title}" from Echoes of Christmas`;
+              fullUrl = `${effectiveBaseUrl}${req.originalUrl}`;
             } else {
               title = `${matchedTrack.title}${formatSuffix} - Muzikale Krabbels | Paul van Geenen`;
               description = `Beluister "${matchedTrack.title}" op Muzikale Krabbels van Paul van Geenen.`;
@@ -1476,7 +1480,7 @@ async function startServer() {
                   if (decoded === '@music' || decoded === 'music') return decoded;
                   return encodeURIComponent(decoded);
                 }).join('/');
-                imageUrl = `${baseUrl}${cleanImgPath}`;
+                imageUrl = `${effectiveBaseUrl}${cleanImgPath}`;
               } else {
                 imageUrl = rawImg;
               }

@@ -161,8 +161,15 @@ function findTrackCoverUrl(string $foldername, string $title, ?string $albumCove
     return null;
 }
 
-function applyOgMeta(string $html, ?string $title, ?string $description, ?string $imageUrl, string $pageUrl): string {
+function applyOgMeta(string $html, ?string $title, ?string $description, ?string $imageUrl, string $pageUrl, ?string $siteName = null): string {
     $esc = fn(string $v) => htmlspecialchars($v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+    if ($siteName !== null && $siteName !== '') {
+        $sn = $esc($siteName);
+        $html = preg_replace('/<meta\s+property="og:site_name"\s+content="[^"]*"\s*\/?>/i', "<meta property=\"og:site_name\" content=\"{$sn}\" />", $html);
+        $html = preg_replace('/<meta\s+name="application-name"\s+content="[^"]*"\s*\/?>/i', "<meta name=\"application-name\" content=\"{$sn}\" />", $html);
+        $html = preg_replace('/<meta\s+name="apple-mobile-web-app-title"\s+content="[^"]*"\s*\/?>/i', "<meta name=\"apple-mobile-web-app-title\" content=\"{$sn}\" />", $html);
+    }
 
     if ($title !== null && $title !== '') {
         $t = $esc($title);
@@ -299,15 +306,40 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
             if ($trk) {
                 $trackTitle = trim((string)$trk['title']);
                 $albumTitle = trim((string)($trk['album_title'] ?? 'SoundTrack'));
-                $ogTitle = "{$trackTitle} — {$albumTitle} | Paul van Geenen";
-                $ogDesc = "Luister naar \"{$trackTitle}\" uit {$albumTitle}";
-                $ogImage = findTrackCoverUrl(
-                    (string)$trk['foldername'],
-                    $trackTitle,
-                    $trk['album_cover'] ?? null,
-                    $origin
-                );
-                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $pageUrl);
+                $folderName = (string)($trk['foldername'] ?? '');
+                $isChristmas = str_contains(strtolower($albumTitle), 'echoes of christmas')
+                    || (bool)preg_match('/^(136|137|138|139|140|141|142)\b/', $folderName)
+                    || in_array((int)$trk['id'], [152, 153, 154, 155, 156, 157, 158], true);
+
+                if ($isChristmas) {
+                    $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
+                    $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+                    $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
+                        || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
+
+                    $xmasOrigin = 'https://lionbooks.nl';
+                    $ogTitle = "{$trackTitle} — {$albumTitle}";
+                    $ogDesc = $isNlOrBe
+                        ? "Luister naar \"{$trackTitle}\" uit {$albumTitle}"
+                        : "Listen to \"{$trackTitle}\" from {$albumTitle}";
+                    $ogImage = findTrackCoverUrl(
+                        $folderName,
+                        $trackTitle,
+                        $trk['album_cover'] ?? null,
+                        $xmasOrigin
+                    );
+                    $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $xmasOrigin . $reqUri, $albumTitle);
+                } else {
+                    $ogTitle = "{$trackTitle} — {$albumTitle} | Paul van Geenen";
+                    $ogDesc = "Luister naar \"{$trackTitle}\" uit {$albumTitle}";
+                    $ogImage = findTrackCoverUrl(
+                        $folderName,
+                        $trackTitle,
+                        $trk['album_cover'] ?? null,
+                        $origin
+                    );
+                    $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $pageUrl);
+                }
             }
         } catch (Throwable $e) {}
     } elseif (!empty($_GET['album'])) {
