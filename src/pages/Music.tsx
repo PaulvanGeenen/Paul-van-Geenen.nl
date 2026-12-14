@@ -5842,6 +5842,9 @@ export function Music() {
                     finalizeTrackSwitch(nextXmasGlobalIdx, targetFormat);
                   };
 
+                  // Heeft het volgende nummer een videoclip? Dan prikkelen we de nieuwsgierigheid extra.
+                  const nextIsVideo = Boolean(nextXmasTrack) && getEffectiveFormat(nextXmasTrack!, 'video') === 'video';
+
                   return (
                     <motion.div
                       initial={{ opacity: 0, y: 20, scale: 0.96 }}
@@ -5859,6 +5862,7 @@ export function Music() {
                             className="w-full flex items-center gap-3.5 p-2.5 rounded-xl bg-gradient-to-r from-amber-500/25 via-earth-gold/20 to-amber-500/10 hover:from-amber-500/35 hover:to-amber-500/20 border border-amber-400/60 text-left transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-[0_0_25px_rgba(212,175,55,0.3)] group"
                           >
                             {nextCover && (
+                              <div className="relative shrink-0">
                               <img
                                 src={nextCover}
                                 alt={nextXmasTrack.title}
@@ -5873,16 +5877,28 @@ export function Music() {
                                   }
                                 }}
                               />
+                              {nextIsVideo && (
+                                <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/35 pointer-events-none">
+                                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-earth-gold/95 flex items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.8)] animate-pulse">
+                                    <Play className="w-4 h-4 text-black fill-current ml-0.5" />
+                                  </div>
+                                </div>
+                              )}
+                              </div>
                             )}
                             <div className="flex-1 min-w-0">
                               <div className="text-[11px] uppercase tracking-wider font-bold text-amber-300">
-                                {isNl ? '✨ Dit mag je niet missen…' : '✨ You don’t want to miss this…'}
+                                {nextIsVideo
+                                  ? (isNl ? '🎬 Exclusieve videoclip…' : '🎬 Exclusive music video…')
+                                  : (isNl ? '✨ Dit mag je niet missen…' : '✨ You don’t want to miss this…')}
                               </div>
                               <div className="text-sm sm:text-base font-serif font-bold text-white truncate mt-0.5">
                                 {nextXmasTrack.title}
                               </div>
                               <div className="text-xs text-white/80 mt-0.5">
-                                {isNl ? 'Klik en laat je verrassen door het volgende nummer →' : 'Tap to experience the next Christmas song →'}
+                                {nextIsVideo
+                                  ? (isNl ? 'Wat er in deze clip gebeurt, raad je nooit… Kijk zelf ▶' : 'You’ll never guess what happens in this clip… Watch it ▶')
+                                  : (isNl ? 'Klik en laat je verrassen door het volgende nummer →' : 'Tap to experience the next Christmas song →')}
                               </div>
                             </div>
                           </button>
