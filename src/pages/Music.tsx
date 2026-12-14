@@ -5843,18 +5843,28 @@ export function Music() {
                     '';
                   const isNl = christmasGeoLang === 'nl';
 
-                  const handlePlayNextChristmas = (e: React.MouseEvent) => {
+                  const handlePlayChristmasTrack = (targetTr: Track, e: React.MouseEvent) => {
                     e.stopPropagation();
-                    if (!nextXmasTrack || nextXmasGlobalIdx < 0) return;
-                    unlockTrack(nextXmasTrack);
+                    const globalIdx = tracks.findIndex(tr => tr.id === targetTr.id);
+                    if (globalIdx < 0) return;
+                    unlockTrack(targetTr);
                     setShowEndedSoundtrackCover(false);
-                    const targetFormat = getEffectiveFormat(nextXmasTrack, 'video');
-                    startDeckPlayback(nextXmasTrack, targetFormat);
-                    finalizeTrackSwitch(nextXmasGlobalIdx, targetFormat);
+                    const targetFormat = getEffectiveFormat(targetTr, 'video');
+                    startDeckPlayback(targetTr, targetFormat);
+                    finalizeTrackSwitch(globalIdx, targetFormat);
                   };
 
                   // Heeft het volgende nummer een videoclip? Dan prikkelen we de nieuwsgierigheid extra.
                   const nextIsVideo = Boolean(nextXmasTrack) && getEffectiveFormat(nextXmasTrack!, 'video') === 'video';
+                  const xmasAlbumObj =
+                    albums.find(
+                      a =>
+                        (curAlbumId && String(a.id) === curAlbumId) ||
+                        a.title.toLowerCase().includes('echoes of christmas')
+                    ) || null;
+                  const xmasAlbumIcon = xmasAlbumObj
+                    ? getAlbumCover(xmasAlbumObj, christmasTracks)
+                    : '/images/Echos%20of%20Christmas.jpg';
 
                   return (
                     <motion.div
@@ -5862,56 +5872,135 @@ export function Music() {
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: 16, scale: 0.96 }}
                       transition={{ duration: 0.4 }}
-                      className="fixed inset-x-0 bottom-6 sm:bottom-10 z-50 flex flex-col items-center gap-3 px-4"
+                      className="fixed inset-x-0 bottom-3 sm:bottom-8 z-50 flex flex-col items-center gap-3 px-3 sm:px-4"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="w-full max-w-md rounded-2xl bg-black/85 backdrop-blur-xl border border-amber-400/40 p-4 sm:p-5 shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex flex-col gap-3.5">
+                      <div className="w-full max-w-md rounded-2xl bg-black/88 backdrop-blur-xl border border-amber-400/40 p-3.5 sm:p-5 shadow-[0_20px_60px_rgba(0,0,0,0.9)] flex flex-col gap-3 max-h-[84vh] overflow-y-auto">
+                        {/* Album Header met Echoes of Christmas icoon */}
+                        <div className="flex items-center gap-3 pb-2 border-b border-white/10">
+                          <img
+                            src={xmasAlbumIcon}
+                            alt="Echoes of Christmas"
+                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover shrink-0 border border-amber-400/50 shadow-md"
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs sm:text-sm font-serif font-bold text-amber-300 truncate">
+                              Echoes of Christmas • {christmasTracks.length} {isNl ? 'nummers' : 'songs'}
+                            </div>
+                            <div className="text-[11px] text-white/75 leading-snug">
+                              {isNl
+                                ? 'Kies een nummer van het album (het oplichtende icoon is de volgende)'
+                                : 'Choose any song from the album (the glowing icon is up next)'}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Alle nummers van het album als vierkante iconen */}
+                        <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                          {christmasTracks.map((tr) => {
+                            const isNext = nextXmasTrack?.id === tr.id && tr.id !== currentTrack?.id;
+                            const isCurrent = currentTrack?.id === tr.id;
+                            const trHasVideo = getEffectiveFormat(tr, 'video') === 'video';
+                            const trCovers = getTrackCoverCandidates(tr, 'portrait');
+                            const trCover =
+                              trCovers[0] ||
+                              tr.coverJpg ||
+                              tr.portraitJpg ||
+                              tr.thumbnailJpg ||
+                              tr.landscapeJpg ||
+                              '';
+
+                            return (
+                              <button
+                                key={tr.id}
+                                type="button"
+                                onClick={(e) => handlePlayChristmasTrack(tr, e)}
+                                className={`group relative flex flex-col items-center text-center p-1.5 rounded-xl transition-all cursor-pointer active:scale-95 ${
+                                  isNext
+                                    ? 'bg-amber-400/20 border-2 border-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.55)] hover:scale-[1.03]'
+                                    : isCurrent
+                                      ? 'bg-white/5 border border-white/15 opacity-75 hover:opacity-100'
+                                      : 'bg-white/[0.04] border border-white/15 hover:border-amber-400/60 hover:bg-white/10 hover:scale-[1.02]'
+                                }`}
+                              >
+                                <div className="relative w-full aspect-square rounded-lg overflow-hidden">
+                                  {trCover && (
+                                    <img
+                                      src={trCover}
+                                      alt={tr.title}
+                                      className={`w-full h-full object-cover ${isNext ? 'brightness-110' : ''}`}
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => {
+                                        const img = e.currentTarget;
+                                        const idx = Number(img.dataset.fallbackIdx || '0') + 1;
+                                        if (idx < trCovers.length) {
+                                          img.dataset.fallbackIdx = String(idx);
+                                          img.src = trCovers[idx];
+                                        }
+                                      }}
+                                    />
+                                  )}
+
+                                  {/* Pulserend licht & Play-knop op het volgende nummer */}
+                                  {isNext && (
+                                    <>
+                                      <div className="absolute inset-0 rounded-lg ring-2 ring-amber-300/90 animate-pulse bg-amber-300/15 pointer-events-none" />
+                                      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                        <div className="w-8 h-8 rounded-full bg-earth-gold text-black flex items-center justify-center shadow-[0_0_16px_rgba(251,191,36,0.9)] animate-pulse">
+                                          <Play className="w-4 h-4 fill-current ml-0.5" />
+                                        </div>
+                                      </div>
+                                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-earth-gold text-black text-[9px] font-extrabold uppercase tracking-wide shadow">
+                                        {isNl ? 'Volgende' : 'Next'}
+                                      </span>
+                                    </>
+                                  )}
+
+                                  {/* Subtiel vinkje op net beluisterd nummer */}
+                                  {isCurrent && !isNext && (
+                                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white/90 text-[9px] font-semibold border border-white/20">
+                                      {isNl ? '✓ Gehoord' : '✓ Played'}
+                                    </span>
+                                  )}
+
+                                  {/* Video-badge als het nummer een videoclip heeft */}
+                                  {trHasVideo && (
+                                    <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/75 text-amber-300 text-[9px] font-bold flex items-center gap-0.5 border border-amber-400/30">
+                                      <Film className="w-2.5 h-2.5" />
+                                    </span>
+                                  )}
+                                </div>
+
+                                <span
+                                  className={`mt-1.5 text-[10px] sm:text-[11px] leading-tight line-clamp-2 font-medium ${
+                                    isNext ? 'text-amber-200 font-bold' : 'text-white/85'
+                                  }`}
+                                >
+                                  {tr.title}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Nieuwsgierig makende aanbeveling voor het oplichtende volgende nummer */}
                         {nextXmasTrack && (
                           <button
                             type="button"
-                            onClick={handlePlayNextChristmas}
-                            className="w-full flex items-center gap-3.5 p-2.5 rounded-xl bg-gradient-to-r from-amber-500/25 via-earth-gold/20 to-amber-500/10 hover:from-amber-500/35 hover:to-amber-500/20 border border-amber-400/60 text-left transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-[0_0_25px_rgba(212,175,55,0.3)] group"
+                            onClick={(e) => handlePlayChristmasTrack(nextXmasTrack, e)}
+                            className="w-full px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-left transition-all cursor-pointer flex items-center justify-between gap-2"
                           >
-                            {nextCover && (
-                              <div className="relative shrink-0">
-                              <img
-                                src={nextCover}
-                                alt={nextXmasTrack.title}
-                                className="w-16 h-16 sm:w-20 sm:h-20 aspect-square rounded-lg object-cover shrink-0 border border-white/20 shadow-md"
-                                referrerPolicy="no-referrer"
-                                onError={(e) => {
-                                  const img = e.currentTarget;
-                                  const idx = Number(img.dataset.fallbackIdx || '0') + 1;
-                                  if (idx < nextCoverCandidates.length) {
-                                    img.dataset.fallbackIdx = String(idx);
-                                    img.src = nextCoverCandidates[idx];
-                                  }
-                                }}
-                              />
-                              {nextIsVideo && (
-                                <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/35 pointer-events-none">
-                                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-earth-gold/95 flex items-center justify-center shadow-[0_0_18px_rgba(212,175,55,0.8)] animate-pulse">
-                                    <Play className="w-4 h-4 text-black fill-current ml-0.5" />
-                                  </div>
-                                </div>
-                              )}
-                              </div>
-                            )}
-                            <div className="flex-1 min-w-0">
-                              <div className="text-[11px] uppercase tracking-wider font-bold text-amber-300">
-                                {nextIsVideo
-                                  ? (isNl ? '🎬 Exclusieve videoclip…' : '🎬 Exclusive music video…')
-                                  : (isNl ? '✨ Dit mag je niet missen…' : '✨ You don’t want to miss this…')}
-                              </div>
-                              <div className="text-sm sm:text-base font-serif font-bold text-white truncate mt-0.5">
-                                {nextXmasTrack.title}
-                              </div>
-                              <div className="text-xs text-white/80 mt-0.5">
-                                {nextIsVideo
-                                  ? (isNl ? 'Wat er in deze clip gebeurt, raad je nooit… Kijk zelf ▶' : 'You’ll never guess what happens in this clip… Watch it ▶')
-                                  : (isNl ? 'Klik en laat je verrassen door het volgende nummer →' : 'Tap to experience the next Christmas song →')}
-                              </div>
-                            </div>
+                            <span className="text-[11px] sm:text-xs text-amber-100 leading-snug">
+                              {nextIsVideo
+                                ? (isNl
+                                    ? `🎬 Wat er in "${nextXmasTrack.title}" gebeurt, raad je nooit… Kijk zelf!`
+                                    : `🎬 You’ll never guess what happens in "${nextXmasTrack.title}"… Watch now!`)
+                                : (isNl
+                                    ? `✨ Volgende: "${nextXmasTrack.title}" — laat je verrassen`
+                                    : `✨ Up next: "${nextXmasTrack.title}" — tap to listen`)}
+                            </span>
+                            <ChevronRight className="w-4 h-4 text-amber-300 shrink-0" />
                           </button>
                         )}
 
