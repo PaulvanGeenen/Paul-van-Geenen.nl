@@ -5927,16 +5927,15 @@ export function Music() {
                           <span>{isNl ? 'Stuur dit kerstnummer door' : 'Forward this Christmas song'}</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate('/');
-                          }}
+                        <a
+                          href="/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
                           className="self-center text-xs text-white/50 hover:text-white/80 underline underline-offset-4 py-1 transition-colors cursor-pointer"
                         >
                           {isNl ? 'Bezoek de website' : 'Visit the website'}
-                        </button>
+                        </a>
                       </div>
                     </motion.div>
                   );

@@ -7,8 +7,8 @@
 export const TRANSIP_API_KEY = "visitor-secret-key-paul-2026";
 
 export function getTransipApiUrl(action: string): string {
-  // If running directly on production domain (paulvangeenen.nl):
-  if (typeof window !== 'undefined' && window.location.hostname.includes('paulvangeenen.nl')) {
+  // If running directly on production domain (paulvangeenen.nl or lionbooks.nl):
+  if (typeof window !== 'undefined' && (window.location.hostname.includes('paulvangeenen.nl') || window.location.hostname.includes('lionbooks.nl'))) {
     return `/api/visitor_database.php?key=${TRANSIP_API_KEY}&action=${action}`;
   }
   // If in preview / local / container environment:

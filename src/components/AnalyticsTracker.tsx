@@ -15,7 +15,7 @@ function parseReferrer(refUrl: string): string {
   try {
     const url = new URL(refUrl);
     const host = url.hostname.toLowerCase();
-    if (host.includes('paulvangeenen.nl') || host.includes('localhost') || host.includes('run.app')) {
+    if (host.includes('paulvangeenen.nl') || host.includes('lionbooks.nl') || host.includes('localhost') || host.includes('run.app')) {
       return 'Interne Navigatie';
     }
     if (host.includes('facebook.com') || host.includes('fb.me')) return 'Facebook';
