@@ -1721,6 +1721,9 @@ export function SlideshowStudio() {
                     <p className="text-white/65">
                       Gebruikt alle <strong>{filledPortrait}</strong> Portrait-slots en jouw echte Portrait-cover voor de intro met vloeiende 1,35s overgangen. Klaar voor Reels & Shorts!
                     </p>
+                    <p className="text-[11px] text-amber-300/85">
+                      Let op: laat dit browsertabblad geopend en zichtbaar tot de opname op 100% staat (tabblad minimaliseren of wisselen laat de browser frames overslaan).
+                    </p>
                   </div>
 
                   {/* Live Preview Canvas (9:16) */}

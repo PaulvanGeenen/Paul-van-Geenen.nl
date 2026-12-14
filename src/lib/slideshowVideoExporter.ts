@@ -506,6 +506,8 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
   let rafId = 0;
   let intervalId: number | null = null;
+  let timerWorker: Worker | null = null;
+  let timerWorkerUrl: string | null = null;
   let exportDone = false;
   let activeVideoIndex = -1;
   let prevIndex = -1;
@@ -520,6 +522,14 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     if (intervalId !== null) {
       window.clearInterval(intervalId);
       intervalId = null;
+    }
+    if (timerWorker) {
+      try { timerWorker.terminate(); } catch {}
+      timerWorker = null;
+    }
+    if (timerWorkerUrl) {
+      URL.revokeObjectURL(timerWorkerUrl);
+      timerWorkerUrl = null;
     }
     audio.pause();
     for (const v of videoDecks) {
@@ -705,12 +715,23 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     await audio.play();
     drawTick(true);
     rafId = requestAnimationFrame(renderFrame);
-    // Keep interval only as background-tab fallback when rAF pauses
-    intervalId = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        drawTick(true);
-      }
-    }, 33);
+    // Web Worker 30fps fallback when tab is hidden/backgrounded (avoids Chromium's 1000ms main-thread setInterval throttle)
+    try {
+      const workerCode = 'const id = setInterval(() => postMessage(1), 33); self.onmessage = () => clearInterval(id);';
+      timerWorkerUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
+      timerWorker = new Worker(timerWorkerUrl);
+      timerWorker.onmessage = () => {
+        if (typeof document !== 'undefined' && document.hidden) {
+          drawTick(true);
+        }
+      };
+    } catch {
+      intervalId = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) {
+          drawTick(true);
+        }
+      }, 33);
+    }
 
     await new Promise<void>((resolve, reject) => {
       const onEnded = () => {
