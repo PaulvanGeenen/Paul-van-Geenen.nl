@@ -1420,6 +1420,7 @@ async function startServer() {
 
       let searchTrackId: string | null = null;
       let requestedFormat: string = 'mp3';
+      let siteName = 'Paul van Geenen';
 
       if (vParam) {
         const decoded = decodeShareCodeServer(vParam);
@@ -1447,8 +1448,24 @@ async function startServer() {
               : requestedFormat === 'reflection' ? ' (Reflectie)' 
               : requestedFormat === 'video' ? ' (Video)' : '';
 
-            title = `${matchedTrack.title}${formatSuffix} - Muzikale Krabbels | Paul van Geenen`;
-            description = `Beluister "${matchedTrack.title}" op Muzikale Krabbels van Paul van Geenen.`;
+            const isChristmasAlbumTrack =
+              (matchedTrack.album && String(matchedTrack.album).toLowerCase().includes('echoes of christmas')) ||
+              (matchedTrack.id && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.id))) ||
+              (matchedTrack.folder && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.folder)));
+
+            const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
+            const isDutchOrBelgian = !acceptLang || acceptLang.includes('nl');
+
+            if (isChristmasAlbumTrack) {
+              siteName = 'Echoes of Christmas';
+              title = `${matchedTrack.title}${formatSuffix} — Echoes of Christmas`;
+              description = isDutchOrBelgian
+                ? `Luister naar "${matchedTrack.title}" uit Echoes of Christmas`
+                : `Listen to "${matchedTrack.title}" from Echoes of Christmas`;
+            } else {
+              title = `${matchedTrack.title}${formatSuffix} - Muzikale Krabbels | Paul van Geenen`;
+              description = `Beluister "${matchedTrack.title}" op Muzikale Krabbels van Paul van Geenen.`;
+            }
             ogType = 'music.song';
 
             const rawImg = matchedTrack.landscapeJpg || matchedTrack.portraitJpg || matchedTrack.thumbnailJpg;
@@ -1490,7 +1507,7 @@ async function startServer() {
       const metaTags = `<title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
     <meta property="og:type" content="${ogType}" />
-    <meta property="og:site_name" content="Paul van Geenen" />
+    <meta property="og:site_name" content="${esc(siteName)}" />
     <meta property="og:title" content="${esc(title)}" />
     <meta property="og:description" content="${esc(description)}" />
     <meta property="og:image" content="${esc(imageUrl)}" />

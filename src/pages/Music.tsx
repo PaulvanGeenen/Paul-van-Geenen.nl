@@ -5678,6 +5678,102 @@ export function Music() {
               {showEndedSoundtrackCover && (() => {
                 const urlParams = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
                 const nextUrl = (urlParams.get('nextUrl') || '').trim();
+
+                const isChristmasTrack = (tr?: Track | null) => {
+                  if (!tr) return false;
+                  return (
+                    (tr.album && tr.album.toLowerCase().includes('echoes of christmas')) ||
+                    /^(136|137|138|139|140|141|142)\b/.test(String(tr.id || ''))
+                  );
+                };
+
+                if (!nextUrl && isChristmasTrack(currentTrack)) {
+                  const christmasTracks = tracks.filter(isChristmasTrack);
+                  const currentXmasIdx = christmasTracks.findIndex(tr => tr.id === currentTrack?.id);
+                  const nextXmasTrack = christmasTracks.length > 0
+                    ? christmasTracks[(currentXmasIdx + 1) % christmasTracks.length]
+                    : null;
+                  const nextXmasGlobalIdx = nextXmasTrack
+                    ? tracks.findIndex(tr => tr.id === nextXmasTrack.id)
+                    : -1;
+                  const nextCover = nextXmasTrack
+                    ? (nextXmasTrack.portraitJpg || nextXmasTrack.thumbnailJpg || nextXmasTrack.landscapeJpg)
+                    : '';
+                  const isNl = musicLang === 'nl';
+
+                  const handlePlayNextChristmas = (e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    if (!nextXmasTrack || nextXmasGlobalIdx < 0) return;
+                    setShowEndedSoundtrackCover(false);
+                    const targetFormat = getEffectiveFormat(nextXmasTrack, 'video');
+                    startDeckPlayback(nextXmasTrack, targetFormat);
+                    finalizeTrackSwitch(nextXmasGlobalIdx, targetFormat);
+                  };
+
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, y: 20, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 16, scale: 0.96 }}
+                      transition={{ duration: 0.4 }}
+                      className="fixed inset-x-0 bottom-6 sm:bottom-10 z-50 flex flex-col items-center gap-3 px-4"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="w-full max-w-md rounded-2xl bg-black/85 backdrop-blur-xl border border-amber-400/40 p-4 sm:p-5 shadow-[0_20px_60px_rgba(0,0,0,0.85)] flex flex-col gap-3.5">
+                        {nextXmasTrack && (
+                          <button
+                            type="button"
+                            onClick={handlePlayNextChristmas}
+                            className="w-full flex items-center gap-3.5 p-2.5 rounded-xl bg-gradient-to-r from-amber-500/25 via-earth-gold/20 to-amber-500/10 hover:from-amber-500/35 hover:to-amber-500/20 border border-amber-400/60 text-left transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer shadow-[0_0_25px_rgba(212,175,55,0.3)] group"
+                          >
+                            {nextCover && (
+                              <img
+                                src={nextCover}
+                                alt={nextXmasTrack.title}
+                                className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg object-cover shrink-0 border border-white/20 shadow-md"
+                              />
+                            )}
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[11px] uppercase tracking-wider font-bold text-amber-300">
+                                {isNl ? '✨ Dit mag je niet missen…' : '✨ You don’t want to miss this…'}
+                              </div>
+                              <div className="text-sm sm:text-base font-serif font-bold text-white truncate mt-0.5">
+                                {nextXmasTrack.title}
+                              </div>
+                              <div className="text-xs text-white/80 mt-0.5">
+                                {isNl ? 'Klik en laat je verrassen door het volgende nummer →' : 'Tap to experience the next Christmas song →'}
+                              </div>
+                            </div>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShowShareModal(true);
+                          }}
+                          className="w-full py-3 px-4 rounded-xl bg-earth-gold hover:bg-amber-400 text-black font-bold text-sm flex items-center justify-center gap-2 transition-all hover:scale-[1.01] active:scale-[0.98] cursor-pointer shadow-lg"
+                        >
+                          <Share2 className="w-4 h-4 shrink-0" />
+                          <span>{isNl ? 'Stuur dit kerstnummer door' : 'Forward this Christmas song'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate('/');
+                          }}
+                          className="self-center text-xs text-white/50 hover:text-white/80 underline underline-offset-4 py-1 transition-colors cursor-pointer"
+                        >
+                          {isNl ? 'Bezoek de website' : 'Visit the website'}
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                }
+
                 if (!nextUrl) return null;
                 const customLabel = (urlParams.get('nextLabel') || '').trim();
                 const buttonLabel =
@@ -6777,19 +6873,30 @@ export function Music() {
                 </button>
 
                 {/* Direct WhatsApp Share Button */}
-                <a
-                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                    musicLang === 'nl'
-                      ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muzikale Krabbels'}) van Paul van Geenen:\n${getCleanShareUrl(currentTrack, selectedFormat)}`
-                      : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Musical Doodles'}) by Paul van Geenen:\n${getCleanShareUrl(currentTrack, selectedFormat)}`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/40 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95"
-                >
-                  <MessageCircle className="w-4 h-4 fill-current" />
-                  <span>{t.shareModal.whatsappShare}</span>
-                </a>
+                {(() => {
+                  const isXmas =
+                    (currentTrack.album && currentTrack.album.toLowerCase().includes('echoes of christmas')) ||
+                    /^(136|137|138|139|140|141|142)\b/.test(String(currentTrack.id || ''));
+                  const shareUrl = getCleanShareUrl(currentTrack, selectedFormat);
+                  const waText = isXmas
+                    ? (musicLang === 'nl'
+                        ? `Luister naar "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`
+                        : `Listen to "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`)
+                    : (musicLang === 'nl'
+                        ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muzikale Krabbels'}) van Paul van Geenen:\n${shareUrl}`
+                        : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Musical Doodles'}) by Paul van Geenen:\n${shareUrl}`);
+                  return (
+                    <a
+                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(waText)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 px-4 bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/40 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95"
+                    >
+                      <MessageCircle className="w-4 h-4 fill-current" />
+                      <span>{t.shareModal.whatsappShare}</span>
+                    </a>
+                  );
+                })()}
 
                 {/* Native Share Sheet if available */}
                 {navigator.share && (
@@ -6797,11 +6904,18 @@ export function Music() {
                     type="button"
                     onClick={() => {
                       const cleanUrl = getCleanShareUrl(currentTrack, selectedFormat);
+                      const isXmas =
+                        (currentTrack.album && currentTrack.album.toLowerCase().includes('echoes of christmas')) ||
+                        /^(136|137|138|139|140|141|142)\b/.test(String(currentTrack.id || ''));
                       const shareData = {
-                        title: `${currentTrack.album || 'Muziek'} - ${currentTrack.title}`,
-                        text: musicLang === 'nl'
-                          ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muziek'}) van Paul van Geenen`
-                          : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Music'}) by Paul van Geenen`,
+                        title: isXmas ? `${currentTrack.title} — Echoes of Christmas` : `${currentTrack.album || 'Muziek'} - ${currentTrack.title}`,
+                        text: isXmas
+                          ? (musicLang === 'nl'
+                              ? `Luister naar "${currentTrack.title}" (Echoes of Christmas)`
+                              : `Listen to "${currentTrack.title}" (Echoes of Christmas)`)
+                          : (musicLang === 'nl'
+                              ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muziek'}) van Paul van Geenen`
+                              : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Music'}) by Paul van Geenen`),
                         url: cleanUrl,
                       };
                       if (navigator.canShare && navigator.canShare(shareData)) {
