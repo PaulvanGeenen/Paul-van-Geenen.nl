@@ -1057,6 +1057,7 @@ export function Music() {
   const END_FADE_IN_MS = 1400;
   const [endTransitionPhase, setEndTransitionPhase] = useState<'idle' | 'fadingOut' | 'fadingIn'>('idle');
   const [showEndedSoundtrackCover, setShowEndedSoundtrackCover] = useState(false);
+  const [showXmasAlbumZoom, setShowXmasAlbumZoom] = useState(false);
   const endTransitionTimersRef = useRef<any[]>([]);
   const isEndTransitioningRef = useRef<boolean>(false);
 
@@ -5876,14 +5877,24 @@ export function Music() {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="w-full max-w-md rounded-2xl bg-black/88 backdrop-blur-xl border border-amber-400/40 p-3.5 sm:p-5 shadow-[0_20px_60px_rgba(0,0,0,0.9)] flex flex-col gap-3 max-h-[84vh] overflow-y-auto">
-                        {/* Album Header met Echoes of Christmas icoon */}
+                        {/* Album Header met Echoes of Christmas icoon (hover/tik voor groot albumcover) */}
                         <div className="flex items-center gap-3 pb-2 border-b border-white/10">
-                          <img
-                            src={xmasAlbumIcon}
-                            alt="Echoes of Christmas"
-                            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover shrink-0 border border-amber-400/50 shadow-md"
-                            referrerPolicy="no-referrer"
-                          />
+                          <div
+                            className="relative shrink-0 cursor-zoom-in"
+                            onMouseEnter={() => setShowXmasAlbumZoom(true)}
+                            onMouseLeave={() => setShowXmasAlbumZoom(false)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setShowXmasAlbumZoom((v) => !v);
+                            }}
+                          >
+                            <img
+                              src={xmasAlbumIcon}
+                              alt="Echoes of Christmas"
+                              className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover border border-amber-400/50 shadow-md hover:scale-105 transition-transform"
+                              referrerPolicy="no-referrer"
+                            />
+                          </div>
                           <div className="min-w-0 flex-1">
                             <div className="text-xs sm:text-sm font-serif font-bold text-amber-300 truncate">
                               Echoes of Christmas • {christmasTracks.length} {isNl ? 'nummers' : 'songs'}
@@ -6026,6 +6037,27 @@ export function Music() {
                           {isNl ? 'Bezoek de website' : 'Visit the website'}
                         </a>
                       </div>
+
+                      {/* Grote weergave van de Echoes of Christmas albumcover bij hover (of tik op mobiel) */}
+                      <AnimatePresence>
+                        {showXmasAlbumZoom && (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.92 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.92 }}
+                            transition={{ duration: 0.2 }}
+                            onClick={() => setShowXmasAlbumZoom(false)}
+                            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 backdrop-blur-sm p-6 pointer-events-auto sm:pointer-events-none"
+                          >
+                            <img
+                              src={xmasAlbumIcon}
+                              alt="Echoes of Christmas"
+                              className="w-[min(86vw,520px)] h-[min(86vw,520px)] max-h-[82vh] aspect-square object-cover rounded-2xl border-2 border-amber-400/60 shadow-[0_25px_80px_rgba(0,0,0,0.95),0_0_50px_rgba(212,175,55,0.35)]"
+                              referrerPolicy="no-referrer"
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
                     </motion.div>
                   );
                 }
