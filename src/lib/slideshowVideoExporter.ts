@@ -368,7 +368,8 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     throw new Error('Geen bruikbare afbeeldingen of video’s gevonden om te exporteren.');
   }
 
-  // Create 2 reusable DOM-mounted hidden <video> decks for rock-solid hardware decoding
+  // Create 2 reusable DOM-mounted <video> decks kept inside the viewport (at low opacity behind content)
+  // so Chromium/Edge NEVER throttles or drops decoded video frames as "offscreen".
   const createHiddenDeck = (): HTMLVideoElement => {
     const v = document.createElement('video');
     v.muted = true;
@@ -376,11 +377,12 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     v.loop = true;
     v.preload = 'auto';
     v.style.position = 'fixed';
-    v.style.left = '-9999px';
+    v.style.left = '0';
     v.style.top = '0';
-    v.style.width = '2px';
-    v.style.height = '2px';
-    v.style.opacity = '0.001';
+    v.style.width = '32px';
+    v.style.height = '32px';
+    v.style.opacity = '0.004';
+    v.style.zIndex = '-1';
     v.style.pointerEvents = 'none';
     document.body.appendChild(v);
     return v;
@@ -443,7 +445,39 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     throw new Error('Canvas 2D context niet beschikbaar.');
   }
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = 'medium';
+
+  // Pre-render the cover composite ONCE onto an offscreen canvas so we never run
+  // an expensive ctx.filter = 'blur(24px)' pass on every single video frame!
+  let preRenderedCoverCanvas: HTMLCanvasElement | null = null;
+  if (assets[0]?.isCover && assets[0].el) {
+    const coverImg = assets[0].el;
+    const off = document.createElement('canvas');
+    off.width = width;
+    off.height = height;
+    const offCtx = off.getContext('2d', { alpha: false });
+    if (offCtx) {
+      offCtx.imageSmoothingEnabled = true;
+      offCtx.imageSmoothingQuality = 'high';
+      const imgW = coverImg.naturalWidth || coverImg.width;
+      const imgH = coverImg.naturalHeight || coverImg.height;
+      const imgRatio = imgW / Math.max(1, imgH);
+      const targetRatio = width / height;
+      if (Math.abs(imgRatio - targetRatio) <= 0.25) {
+        drawCoverFrame(offCtx, coverImg, width, height, 0.5, 0.5, 1);
+      } else {
+        offCtx.save();
+        offCtx.filter = 'blur(24px) brightness(0.45)';
+        drawCoverFrame(offCtx, coverImg, width, height, 0.5, 0.5, 1.08);
+        offCtx.restore();
+        const scale = Math.min(width / imgW, height / imgH);
+        const dw = imgW * scale;
+        const dh = imgH * scale;
+        offCtx.drawImage(coverImg, (width - dw) / 2, (height - dh) / 2, dw, dh);
+      }
+      preRenderedCoverCanvas = off;
+    }
+  }
 
   // Route MP3 audio through Web Audio API so MediaRecorder captures clean stereo audio
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -476,6 +510,9 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   let activeVideoIndex = -1;
   let prevIndex = -1;
   let transitionStartSec = -999;
+  let lastDrawPerfMs = 0;
+  let lastPreviewPerfMs = 0;
+  let lastProgressPerfMs = 0;
 
   const cleanup = () => {
     exportDone = true;
@@ -520,8 +557,13 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
   };
   signal?.addEventListener('abort', onAbort, { once: true });
 
-  const drawTick = () => {
+  const drawTick = (force = false) => {
     if (signal?.aborted || exportDone) return;
+
+    const perfNow = performance.now();
+    // Target smooth ~30fps pacing; avoid redundant back-to-back draws from rAF + interval
+    if (!force && perfNow - lastDrawPerfMs < 28) return;
+    lastDrawPerfMs = perfNow;
 
     const nowSec = audio.currentTime || 0;
 
@@ -583,23 +625,10 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (asset.isCover && sourceEl instanceof HTMLImageElement) {
-        const imgW = sourceEl.naturalWidth || sourceEl.width;
-        const imgH = sourceEl.naturalHeight || sourceEl.height;
-        const imgRatio = imgW / Math.max(1, imgH);
-        const targetRatio = width / height;
-        if (Math.abs(imgRatio - targetRatio) <= 0.25) {
-          drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.5, 1);
-        } else {
-          ctx.save();
-          ctx.filter = 'blur(24px) brightness(0.45)';
-          drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.5, 1.08);
-          ctx.restore();
-          const scale = Math.min(width / imgW, height / imgH);
-          const dw = imgW * scale;
-          const dh = imgH * scale;
-          ctx.drawImage(sourceEl, (width - dw) / 2, (height - dh) / 2, dw, dh);
-        }
+      if (asset.isCover && preRenderedCoverCanvas) {
+        ctx.drawImage(preRenderedCoverCanvas, 0, 0);
+      } else if (asset.isCover && sourceEl instanceof HTMLImageElement) {
+        drawCoverFrame(ctx, sourceEl, width, height, 0.5, 0.5, 1);
       } else {
         const elapsedOnSlide = Math.max(0, nowSec - asset.startSeconds);
         const zoom = asset.type === 'image' ? 1 + Math.min(0.06, elapsedOnSlide * 0.005) : 1;
@@ -626,26 +655,31 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
       }
     }
 
-    // Mirror onto live preview canvas if supplied
-    if (previewCanvas) {
+    // Mirror onto live preview canvas at ~15fps so UI preview doesn't compete with recording
+    if (previewCanvas && perfNow - lastPreviewPerfMs >= 66) {
+      lastPreviewPerfMs = perfNow;
       const pCtx = previewCanvas.getContext('2d');
       if (pCtx) {
         pCtx.drawImage(canvas, 0, 0, previewCanvas.width, previewCanvas.height);
       }
     }
 
-    const pct = Math.min(98, 10 + Math.round((nowSec / totalSec) * 88));
-    onProgress?.({
-      phase: isPortrait ? '9:16 Portrait Master opnemen…' : '16:9 Master opnemen…',
-      percent: pct,
-      currentSec: nowSec,
-      totalSec,
-    });
+    // Throttle React progress callbacks to ~4/sec to avoid 90Hz full-studio re-renders
+    if (perfNow - lastProgressPerfMs >= 250) {
+      lastProgressPerfMs = perfNow;
+      const pct = Math.min(98, 10 + Math.round((nowSec / totalSec) * 88));
+      onProgress?.({
+        phase: isPortrait ? '9:16 Portrait Master opnemen…' : '16:9 Master opnemen…',
+        percent: pct,
+        currentSec: nowSec,
+        totalSec,
+      });
+    }
   };
 
   const renderFrame = () => {
     if (signal?.aborted || exportDone) return;
-    drawTick();
+    drawTick(false);
     rafId = requestAnimationFrame(renderFrame);
   };
 
@@ -669,8 +703,14 @@ export async function exportTrackMasterVideo(options: MasterExportOptions): Prom
     }
 
     await audio.play();
+    drawTick(true);
     rafId = requestAnimationFrame(renderFrame);
-    intervalId = window.setInterval(drawTick, 33);
+    // Keep interval only as background-tab fallback when rAF pauses
+    intervalId = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        drawTick(true);
+      }
+    }, 33);
 
     await new Promise<void>((resolve, reject) => {
       const onEnded = () => {
