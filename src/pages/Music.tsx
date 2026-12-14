@@ -723,6 +723,13 @@ export function Music() {
         if (!saved) {
           setMusicLangState(detectedLang);
         }
+        if (!manualSubtitleOverrideRef.current) {
+          setSubtitlesEnabled(inNlOrBe);
+          if (inNlOrBe) {
+            setSubtitleLang('NL');
+            setSubtitleSize('xl');
+          }
+        }
       }
     }).catch(() => {});
   }, []);
@@ -739,15 +746,16 @@ export function Music() {
   const SHOW_TEST_BUTTON = false;
   const [showTestModal, setShowTestModal] = useState<boolean>(false);
 
-  // Subtitle preferences & synchronization states (Cookies & LocalStorage persistent)
+  // Subtitle preferences: automatisch aan in NL/BE in het grootste font ('xl'), uit buiten NL/BE
+  const manualSubtitleOverrideRef = useRef<boolean>(false);
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(() => {
-    return getSubtitlePreferences().enabled;
+    return christmasGeoLang === 'nl';
   });
   const [subtitleLang, setSubtitleLang] = useState<'GB' | 'NL'>(() => {
-    return getSubtitlePreferences().lang;
+    return christmasGeoLang === 'nl' ? 'NL' : getSubtitlePreferences().lang;
   });
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
-    return getSubtitlePreferences().size;
+    return christmasGeoLang === 'nl' ? 'xl' : getSubtitlePreferences().size;
   });
   const [showSubtitleMenu, setShowSubtitleMenu] = useState<boolean>(false);
   const [parsedCues, setParsedCues] = useState<SubtitleCue[]>([]);
@@ -755,17 +763,20 @@ export function Music() {
   const subtitleCacheRef = useRef<Map<string, SubtitleCue[]>>(new Map());
 
   const handleToggleSubtitles = (enabled?: boolean) => {
+    manualSubtitleOverrideRef.current = true;
     const nextVal = enabled !== undefined ? enabled : !subtitlesEnabled;
     setSubtitlesEnabled(nextVal);
     setSubtitlePreferences(nextVal, subtitleLang, subtitleSize);
   };
 
   const handleSelectSubtitleLang = (lang: 'GB' | 'NL') => {
+    manualSubtitleOverrideRef.current = true;
     setSubtitleLang(lang);
     setSubtitlePreferences(subtitlesEnabled, lang, subtitleSize);
   };
 
   const handleSelectSubtitleSize = (size: SubtitleSize) => {
+    manualSubtitleOverrideRef.current = true;
     setSubtitleSize(size);
     setSubtitlePreferences(subtitlesEnabled, subtitleLang, size);
   };
