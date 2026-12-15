@@ -1391,14 +1391,11 @@ export function Music() {
   };
 
   const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
-    const origin = isChristmasAlbumTrack(track) ? 'https://lionbooks.nl' : window.location.origin;
-    return `${origin}${getCleanSharePath(track, format)}`;
+    return `https://lionbooks.nl${getCleanSharePath(track, format)}`;
   };
 
   const getAlbumShareUrl = (album: Album) => {
-    const isXmasAlb = (album.title || '').toLowerCase().includes('echoes of christmas');
-    const origin = isXmasAlb ? 'https://lionbooks.nl' : window.location.origin;
-    return `${origin}/music?album=${encodeURIComponent(album.title)}`;
+    return `https://lionbooks.nl/music?album=${encodeURIComponent(album.title)}`;
   };
 
   // Handle incoming share URLs (encrypted ?v=... codes, legacy ?track=...&format=..., and path parameters)
@@ -7218,13 +7215,9 @@ export function Music() {
                   const isXmas = isChristmasAlbumTrack(currentTrack);
                   const shareUrl = getCleanShareUrl(currentTrack, selectedFormat);
                   const isNlShare = isXmas ? christmasGeoLang === 'nl' : musicLang === 'nl';
-                  const waText = isXmas
-                    ? (isNlShare
-                        ? `Luister naar "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`
-                        : `Listen to "${currentTrack.title}" (Echoes of Christmas):\n${shareUrl}`)
-                    : (isNlShare
-                        ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muzikale Krabbels'}) van Paul van Geenen:\n${shareUrl}`
-                        : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Musical Doodles'}) by Paul van Geenen:\n${shareUrl}`);
+                  const waText = isNlShare
+                    ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'SoundTrack'}):\n${shareUrl}`
+                    : `Listen to "${currentTrack.title}" (${currentTrack.album || 'SoundTrack'}):\n${shareUrl}`;
                   return (
                     <a
                       href={`https://api.whatsapp.com/send?text=${encodeURIComponent(waText)}`}
@@ -7247,14 +7240,10 @@ export function Music() {
                       const isXmas = isChristmasAlbumTrack(currentTrack);
                       const isNlShare = isXmas ? christmasGeoLang === 'nl' : musicLang === 'nl';
                       const shareData = {
-                        title: isXmas ? `${currentTrack.title} — Echoes of Christmas` : `${currentTrack.album || 'Muziek'} - ${currentTrack.title}`,
-                        text: isXmas
-                          ? (isNlShare
-                              ? `Luister naar "${currentTrack.title}" (Echoes of Christmas)`
-                              : `Listen to "${currentTrack.title}" (Echoes of Christmas)`)
-                          : (isNlShare
-                              ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'Muziek'}) van Paul van Geenen`
-                              : `Listen to "${currentTrack.title}" (${currentTrack.album || 'Music'}) by Paul van Geenen`),
+                        title: `${currentTrack.title} — ${currentTrack.album || 'SoundTrack'}`,
+                        text: isNlShare
+                          ? `Luister naar "${currentTrack.title}" (${currentTrack.album || 'SoundTrack'})`
+                          : `Listen to "${currentTrack.title}" (${currentTrack.album || 'SoundTrack'})`,
                         url: cleanUrl,
                       };
                       if (navigator.canShare && navigator.canShare(shareData)) {
@@ -7288,13 +7277,9 @@ export function Music() {
           const albCover = getAlbumCover(sharingAlbum, albTracks);
           const albShareUrl = getAlbumShareUrl(sharingAlbum);
           const isNlAlb = albLang === 'nl';
-          const waAlbText = isXmasAlb
-            ? (isNlAlb
-                ? `Luister naar het kerstalbum "${sharingAlbum.title}":\n${albShareUrl}`
-                : `Listen to the Christmas album "${sharingAlbum.title}":\n${albShareUrl}`)
-            : (isNlAlb
-                ? `Luister naar het album "${sharingAlbum.title}" van ${sharingAlbum.artist || 'Paul van Geenen'}:\n${albShareUrl}`
-                : `Listen to the album "${sharingAlbum.title}" by ${sharingAlbum.artist || 'Paul van Geenen'}:\n${albShareUrl}`);
+          const waAlbText = isNlAlb
+            ? `Luister naar het album "${sharingAlbum.title}":\n${albShareUrl}`
+            : `Listen to the album "${sharingAlbum.title}":\n${albShareUrl}`;
 
           return (
           <div
@@ -7402,9 +7387,7 @@ export function Music() {
                     onClick={() => {
                       const shareData = {
                         title: sharingAlbum.title,
-                        text: isXmasAlb
-                          ? (isNlAlb ? `Luister naar "${sharingAlbum.title}"` : `Listen to "${sharingAlbum.title}"`)
-                          : (isNlAlb ? `Luister naar "${sharingAlbum.title}" van ${sharingAlbum.artist || 'Paul van Geenen'}` : `Listen to "${sharingAlbum.title}" by ${sharingAlbum.artist || 'Paul van Geenen'}`),
+                        text: isNlAlb ? `Luister naar "${sharingAlbum.title}"` : `Listen to "${sharingAlbum.title}"`,
                         url: albShareUrl,
                       };
                       if (navigator.canShare && navigator.canShare(shareData)) {

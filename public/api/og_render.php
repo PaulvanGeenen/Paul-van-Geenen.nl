@@ -307,39 +307,23 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                 $trackTitle = trim((string)$trk['title']);
                 $albumTitle = trim((string)($trk['album_title'] ?? 'SoundTrack'));
                 $folderName = (string)($trk['foldername'] ?? '');
-                $isChristmas = str_contains(strtolower($albumTitle), 'echoes of christmas')
-                    || (bool)preg_match('/^(136|137|138|139|140|141|142)\b/', $folderName)
-                    || in_array((int)$trk['id'], [152, 153, 154, 155, 156, 157, 158], true);
+                $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
+                $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+                $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
+                    || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
 
-                if ($isChristmas) {
-                    $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
-                    $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
-                    $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
-                        || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
-
-                    $xmasOrigin = 'https://lionbooks.nl';
-                    $ogTitle = "{$trackTitle} — {$albumTitle}";
-                    $ogDesc = $isNlOrBe
-                        ? "Luister naar \"{$trackTitle}\" uit {$albumTitle}"
-                        : "Listen to \"{$trackTitle}\" from {$albumTitle}";
-                    $ogImage = findTrackCoverUrl(
-                        $folderName,
-                        $trackTitle,
-                        $trk['album_cover'] ?? null,
-                        $xmasOrigin
-                    );
-                    $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $xmasOrigin . $reqUri, $albumTitle);
-                } else {
-                    $ogTitle = "{$trackTitle} — {$albumTitle} | Paul van Geenen";
-                    $ogDesc = "Luister naar \"{$trackTitle}\" uit {$albumTitle}";
-                    $ogImage = findTrackCoverUrl(
-                        $folderName,
-                        $trackTitle,
-                        $trk['album_cover'] ?? null,
-                        $origin
-                    );
-                    $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $pageUrl);
-                }
+                $shareOrigin = 'https://lionbooks.nl';
+                $ogTitle = "{$trackTitle} — {$albumTitle}";
+                $ogDesc = $isNlOrBe
+                    ? "Luister naar \"{$trackTitle}\" uit {$albumTitle}"
+                    : "Listen to \"{$trackTitle}\" from {$albumTitle}";
+                $ogImage = findTrackCoverUrl(
+                    $folderName,
+                    $trackTitle,
+                    $trk['album_cover'] ?? null,
+                    $shareOrigin
+                );
+                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $shareOrigin . $reqUri, $albumTitle);
             }
         } catch (Throwable $e) {}
     } elseif (!empty($_GET['album'])) {
@@ -355,25 +339,19 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
             $alb = $stmtAlb->fetch();
             if ($alb) {
                 $albumTitle = trim((string)$alb['title']);
-                $isChristmasAlb = str_contains(strtolower($albumTitle), 'echoes of christmas') || ((int)$alb['id'] === 5);
-                $albOrigin = $isChristmasAlb ? 'https://lionbooks.nl' : $origin;
-                if ($isChristmasAlb) {
-                    $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
-                    $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
-                    $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
-                        || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
-                    $ogTitle = "{$albumTitle} — Soundtrack Album";
-                    $rawDesc = trim((string)($alb['description'] ?? ''));
-                    $ogDesc = $rawDesc !== ''
-                        ? mb_substr($rawDesc, 0, 180)
-                        : ($isNlOrBe
-                            ? "Luister naar het kerstalbum \"{$albumTitle}\""
-                            : "Listen to the Christmas album \"{$albumTitle}\"");
-                } else {
-                    $ogTitle = "{$albumTitle} — Soundtrack Album | Paul van Geenen";
-                    $rawDesc = trim((string)($alb['description'] ?? ''));
-                    $ogDesc = $rawDesc !== '' ? mb_substr($rawDesc, 0, 180) : "Luister naar het soundtrack-album \"{$albumTitle}\" van Paul van Geenen.";
-                }
+                $albOrigin = 'https://lionbooks.nl';
+                $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
+                $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+                $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
+                    || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
+
+                $ogTitle = "{$albumTitle} — Soundtrack Album";
+                $rawDesc = trim((string)($alb['description'] ?? ''));
+                $ogDesc = $rawDesc !== ''
+                    ? mb_substr($rawDesc, 0, 180)
+                    : ($isNlOrBe
+                        ? "Luister naar het soundtrack-album \"{$albumTitle}\""
+                        : "Listen to the soundtrack album \"{$albumTitle}\"");
 
                 $ogImage = null;
                 if (!empty($alb['cover'])) {
@@ -403,7 +381,7 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                     }
                 }
 
-                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $isChristmasAlb ? ($albOrigin . $reqUri) : $pageUrl, $isChristmasAlb ? $albumTitle : null);
+                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $albOrigin . $reqUri, $albumTitle);
             }
         } catch (Throwable $e) {}
     }

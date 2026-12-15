@@ -1448,28 +1448,18 @@ async function startServer() {
               : requestedFormat === 'reflection' ? ' (Reflectie)' 
               : requestedFormat === 'video' ? ' (Video)' : '';
 
-            const isChristmasAlbumTrack =
-              (matchedTrack.album && String(matchedTrack.album).toLowerCase().includes('echoes of christmas')) ||
-              (matchedTrack.id && /^(152|153|154|155|156|157|158)$/.test(String(matchedTrack.id))) ||
-              (matchedTrack.folder && /^(136|137|138|139|140|141|142)\b/.test(String(matchedTrack.folder)));
-
             const geoCountry = String(req.headers['cf-ipcountry'] || req.headers['x-country-code'] || '').toUpperCase().trim();
             const acceptLang = String(req.headers['accept-language'] || '').toLowerCase();
             const isDutchOrBelgian = ['NL', 'BE'].includes(geoCountry) || (geoCountry === '' && (!acceptLang || acceptLang.includes('nl')));
 
-            const effectiveBaseUrl = isChristmasAlbumTrack ? 'https://lionbooks.nl' : baseUrl;
-
-            if (isChristmasAlbumTrack) {
-              siteName = 'Echoes of Christmas';
-              title = `${matchedTrack.title}${formatSuffix} — Echoes of Christmas`;
-              description = isDutchOrBelgian
-                ? `Luister naar "${matchedTrack.title}" uit Echoes of Christmas`
-                : `Listen to "${matchedTrack.title}" from Echoes of Christmas`;
-              fullUrl = `${effectiveBaseUrl}${req.originalUrl}`;
-            } else {
-              title = `${matchedTrack.title}${formatSuffix} - Muzikale Krabbels | Paul van Geenen`;
-              description = `Beluister "${matchedTrack.title}" op Muzikale Krabbels van Paul van Geenen.`;
-            }
+            const effectiveBaseUrl = 'https://lionbooks.nl';
+            const albumLabel = matchedTrack.album || 'SoundTrack';
+            siteName = albumLabel;
+            title = `${matchedTrack.title}${formatSuffix} — ${albumLabel}`;
+            description = isDutchOrBelgian
+              ? `Luister naar "${matchedTrack.title}" uit ${albumLabel}`
+              : `Listen to "${matchedTrack.title}" from ${albumLabel}`;
+            fullUrl = `${effectiveBaseUrl}${req.originalUrl}`;
             ogType = 'music.song';
 
             const rawImg = matchedTrack.landscapeJpg || matchedTrack.portraitJpg || matchedTrack.thumbnailJpg;
