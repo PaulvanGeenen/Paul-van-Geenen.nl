@@ -1006,6 +1006,7 @@ export function Music() {
   // Share link state
   const [shareToast, setShareToast] = useState<string | null>(null);
   const [showShareModal, setShowShareModal] = useState<boolean>(false);
+  const [sharingAlbum, setSharingAlbum] = useState<Album | null>(null);
   const [copiedLinkState, setCopiedLinkState] = useState<boolean>(false);
   const initialSharedHandledRef = useRef(false);
   const [awaitingDirectTrackMatch, setAwaitingDirectTrackMatch] = useState<boolean>(() => checkHasDirectTrackRequest());
@@ -1392,6 +1393,12 @@ export function Music() {
   const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     const origin = isChristmasAlbumTrack(track) ? 'https://lionbooks.nl' : window.location.origin;
     return `${origin}${getCleanSharePath(track, format)}`;
+  };
+
+  const getAlbumShareUrl = (album: Album) => {
+    const isXmasAlb = (album.title || '').toLowerCase().includes('echoes of christmas');
+    const origin = isXmasAlb ? 'https://lionbooks.nl' : window.location.origin;
+    return `${origin}/music?album=${encodeURIComponent(album.title)}`;
   };
 
   // Handle incoming share URLs (encrypted ?v=... codes, legacy ?track=...&format=..., and path parameters)
@@ -3974,8 +3981,20 @@ export function Music() {
                           )}
                         </div>
 
-                        {/* Chevron indicator */}
-                        <div className="shrink-0">
+                        {/* Share & Chevron indicators */}
+                        <div className="shrink-0 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCopiedLinkState(false);
+                              setSharingAlbum(album);
+                            }}
+                            title={musicLang === 'nl' ? 'Deel dit album' : 'Share this album'}
+                            className="w-8 h-8 rounded-full bg-white/10 hover:bg-earth-gold text-earth-gold hover:text-black border border-earth-gold/30 flex items-center justify-center transition-all shadow-md cursor-pointer"
+                          >
+                            <Share2 className="w-3.5 h-3.5" />
+                          </button>
                           <div className="w-8 h-8 rounded-full bg-earth-gold/20 group-hover:bg-earth-gold text-earth-gold group-hover:text-black flex items-center justify-center transition-all shadow-md">
                             <ChevronRight className="w-4 h-4 ml-0.5 group-hover:translate-x-0.5 transition-transform" />
                           </div>
@@ -4106,6 +4125,18 @@ export function Music() {
 
                         {/* Main Album Artwork Cover */}
                         <div className="relative z-10 h-full w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-black/90 border-2 border-earth-gold/60 shadow-[0_10px_40px_rgba(0,0,0,0.8)] group-hover:border-earth-gold transition-all duration-300">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCopiedLinkState(false);
+                              setSharingAlbum(currentAlb);
+                            }}
+                            title={musicLang === 'nl' ? 'Deel dit album' : 'Share this album'}
+                            className="absolute top-3 right-3 z-30 w-9 h-9 rounded-full bg-black/75 hover:bg-earth-gold text-earth-gold hover:text-black border border-earth-gold/40 flex items-center justify-center transition-all shadow-lg cursor-pointer backdrop-blur-sm"
+                          >
+                            <Share2 className="w-4 h-4" />
+                          </button>
                           <img
                             src={albumCover}
                             alt={currentAlb.title}
@@ -4171,6 +4202,23 @@ export function Music() {
               </div>
 
               <div className="flex items-center gap-1.5">
+                {(() => {
+                  const matchingAlb = albums.find(a => a.title.toLowerCase() === (selectedAlbum || '').toLowerCase());
+                  if (!matchingAlb) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCopiedLinkState(false);
+                        setSharingAlbum(matchingAlb);
+                      }}
+                      className="p-2 rounded-full border border-earth-gold/30 bg-earth-gold/10 hover:bg-earth-gold/20 text-earth-gold transition-all cursor-pointer shadow-md"
+                      title={musicLang === 'nl' ? 'Deel dit album' : 'Share this album'}
+                    >
+                      <Share2 className="w-4 h-4" />
+                    </button>
+                  );
+                })()}
                 {(() => {
                   const matchingAlb = albums.find(a => a.title.toLowerCase() === (selectedAlbum || '').toLowerCase());
                   const has24h = isBook24hGuidActive(matchingAlb);
@@ -7223,6 +7271,154 @@ export function Music() {
                   >
                     <Share2 className="w-4 h-4 text-earth-gold" />
                     <span>{shareT.shareModal.nativeShare}</span>
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </div>
+          );
+        })()}
+
+        {/* Share Album Modal Overlay */}
+        {sharingAlbum && (() => {
+          const isXmasAlb = (sharingAlbum.title || '').toLowerCase().includes('echoes of christmas');
+          const albLang = isXmasAlb ? christmasGeoLang : musicLang;
+          const albT = musicTranslations[albLang];
+          const albTracks = tracks.filter(tr => (tr.album || 'Muzikale Krabbels').toLowerCase() === sharingAlbum.title.toLowerCase());
+          const albCover = getAlbumCover(sharingAlbum, albTracks);
+          const albShareUrl = getAlbumShareUrl(sharingAlbum);
+          const isNlAlb = albLang === 'nl';
+          const waAlbText = isXmasAlb
+            ? (isNlAlb
+                ? `Luister naar het kerstalbum "${sharingAlbum.title}":\n${albShareUrl}`
+                : `Listen to the Christmas album "${sharingAlbum.title}":\n${albShareUrl}`)
+            : (isNlAlb
+                ? `Luister naar het album "${sharingAlbum.title}" van ${sharingAlbum.artist || 'Paul van Geenen'}:\n${albShareUrl}`
+                : `Listen to the album "${sharingAlbum.title}" by ${sharingAlbum.artist || 'Paul van Geenen'}:\n${albShareUrl}`);
+
+          return (
+          <div
+            className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setSharingAlbum(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              transition={{ type: "spring", damping: 25, stiffness: 300 }}
+              className="bg-[#1a1714] border border-earth-gold/40 rounded-3xl p-5 sm:p-6 max-w-sm w-full text-white shadow-[0_0_50px_rgba(0,0,0,0.9)] relative space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-white/10">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-full bg-earth-gold/20 text-earth-gold">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-serif font-bold text-white leading-tight">
+                      {isNlAlb ? 'Deel Album' : 'Share Album'}
+                    </h3>
+                    <p className="text-[11px] text-white/60">{albT.shareModal.subtitle}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSharingAlbum(null)}
+                  className="p-1.5 rounded-full hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
+                <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-black/50 border border-white/10">
+                  <img
+                    src={albCover}
+                    alt={sharingAlbum.title}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] font-bold text-earth-gold uppercase tracking-wider truncate">
+                    {albTracks.length} {isNlAlb ? 'nummers' : 'tracks'}
+                  </div>
+                  <div className="text-sm font-semibold text-white truncate">
+                    {sharingAlbum.title}
+                  </div>
+                  {!isXmasAlb && (
+                    <div className="text-[11px] text-white/60 truncate mt-0.5">
+                      {sharingAlbum.artist || 'Paul van Geenen'}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-white/70 uppercase tracking-wider block">
+                  {albT.shareModal.linkLabel}:
+                </label>
+                <div className="p-3 rounded-xl bg-black/70 border border-earth-gold/30 text-xs font-mono text-earth-gold break-all flex items-center justify-between gap-2">
+                  <span className="truncate select-all">{albShareUrl}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    copyToClipboard(albShareUrl);
+                    setCopiedLinkState(true);
+                    setTimeout(() => setCopiedLinkState(false), 2500);
+                  }}
+                  className="w-full py-3 px-4 bg-earth-gold hover:bg-amber-400 text-black font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg active:scale-95 cursor-pointer"
+                >
+                  {copiedLinkState ? (
+                    <>
+                      <Check className="w-4 h-4 text-black" />
+                      <span>{albT.shareModal.copied}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-black" />
+                      <span>{albT.shareModal.copyLink}</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(waAlbText)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 bg-[#25D366]/20 hover:bg-[#25D366]/30 text-[#25D366] border border-[#25D366]/40 font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm active:scale-95"
+                >
+                  <MessageCircle className="w-4 h-4 fill-current" />
+                  <span>{albT.shareModal.whatsappShare}</span>
+                </a>
+
+                {navigator.share && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shareData = {
+                        title: sharingAlbum.title,
+                        text: isXmasAlb
+                          ? (isNlAlb ? `Luister naar "${sharingAlbum.title}"` : `Listen to "${sharingAlbum.title}"`)
+                          : (isNlAlb ? `Luister naar "${sharingAlbum.title}" van ${sharingAlbum.artist || 'Paul van Geenen'}` : `Listen to "${sharingAlbum.title}" by ${sharingAlbum.artist || 'Paul van Geenen'}`),
+                        url: albShareUrl,
+                      };
+                      if (navigator.canShare && navigator.canShare(shareData)) {
+                        navigator.share(shareData).catch((err) => {
+                          if (err.name !== 'AbortError') copyToClipboard(albShareUrl);
+                        });
+                      } else {
+                        copyToClipboard(albShareUrl);
+                      }
+                    }}
+                    className="w-full py-2.5 px-4 bg-white/10 hover:bg-white/20 text-white font-medium text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer border border-white/15"
+                  >
+                    <Share2 className="w-4 h-4 text-earth-gold" />
+                    <span>{albT.shareModal.nativeShare}</span>
                   </button>
                 )}
               </div>

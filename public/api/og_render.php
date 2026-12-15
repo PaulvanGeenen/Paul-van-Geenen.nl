@@ -355,14 +355,30 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
             $alb = $stmtAlb->fetch();
             if ($alb) {
                 $albumTitle = trim((string)$alb['title']);
-                $ogTitle = "{$albumTitle} — Soundtrack Album | Paul van Geenen";
-                $rawDesc = trim((string)($alb['description'] ?? ''));
-                $ogDesc = $rawDesc !== '' ? mb_substr($rawDesc, 0, 180) : "Luister naar het soundtrack-album \"{$albumTitle}\" van Paul van Geenen.";
+                $isChristmasAlb = str_contains(strtolower($albumTitle), 'echoes of christmas') || ((int)$alb['id'] === 5);
+                $albOrigin = $isChristmasAlb ? 'https://lionbooks.nl' : $origin;
+                if ($isChristmasAlb) {
+                    $geoCountry = strtoupper(trim((string)($_SERVER['HTTP_CF_IPCOUNTRY'] ?? $_SERVER['HTTP_X_COUNTRY_CODE'] ?? '')));
+                    $acceptLang = strtolower((string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? ''));
+                    $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
+                        || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
+                    $ogTitle = "{$albumTitle} — Soundtrack Album";
+                    $rawDesc = trim((string)($alb['description'] ?? ''));
+                    $ogDesc = $rawDesc !== ''
+                        ? mb_substr($rawDesc, 0, 180)
+                        : ($isNlOrBe
+                            ? "Luister naar het kerstalbum \"{$albumTitle}\""
+                            : "Listen to the Christmas album \"{$albumTitle}\"");
+                } else {
+                    $ogTitle = "{$albumTitle} — Soundtrack Album | Paul van Geenen";
+                    $rawDesc = trim((string)($alb['description'] ?? ''));
+                    $ogDesc = $rawDesc !== '' ? mb_substr($rawDesc, 0, 180) : "Luister naar het soundtrack-album \"{$albumTitle}\" van Paul van Geenen.";
+                }
 
                 $ogImage = null;
                 if (!empty($alb['cover'])) {
                     $c = trim((string)$alb['cover']);
-                    $ogImage = str_starts_with($c, 'http') ? $c : ($origin . encodeUrlPath($c));
+                    $ogImage = str_starts_with($c, 'http') ? $c : ($albOrigin . encodeUrlPath($c));
                 } else {
                     // Zoek album-cover in /@music/_albums/ of val terug op de eerste track van dit album
                     $albumsDir = dirname(__DIR__) . '/@music/_albums';
@@ -372,7 +388,7 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                             if ($f === '.' || $f === '..') continue;
                             $fClean = preg_replace('/[^\w]/', '', strtolower($f));
                             if ($cleanTitle !== '' && (str_contains($fClean, $cleanTitle) || str_contains($cleanTitle, $fClean))) {
-                                $ogImage = $origin . '/@music/_albums/' . rawurlencode($f);
+                                $ogImage = $albOrigin . '/@music/_albums/' . rawurlencode($f);
                                 break;
                             }
                         }
@@ -382,12 +398,12 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                         $stmtFirst->execute([(int)$alb['id']]);
                         $firstTrk = $stmtFirst->fetch();
                         if ($firstTrk) {
-                            $ogImage = findTrackCoverUrl((string)$firstTrk['foldername'], (string)$firstTrk['title'], null, $origin);
+                            $ogImage = findTrackCoverUrl((string)$firstTrk['foldername'], (string)$firstTrk['title'], null, $albOrigin);
                         }
                     }
                 }
 
-                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $pageUrl);
+                $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $isChristmasAlb ? ($albOrigin . $reqUri) : $pageUrl, $isChristmasAlb ? $albumTitle : null);
             }
         } catch (Throwable $e) {}
     }
