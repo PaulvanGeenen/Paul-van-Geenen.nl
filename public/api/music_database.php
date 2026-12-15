@@ -752,7 +752,7 @@ if ($action === 'browse_images') {
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
             if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
                 $segments = explode('/', $relPath . '/' . $item);
-                $url = '/' . implode('/', array_map('rawurlencode', $segments));
+                $url = '/' . implode('/', array_map(fn($s) => str_replace('%40', '@', rawurlencode($s)), $segments));
                 $images[] = [
                     'name' => $item,
                     'url' => $url,

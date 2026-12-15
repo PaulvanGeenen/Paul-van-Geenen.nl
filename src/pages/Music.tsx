@@ -305,7 +305,7 @@ interface MusicResponse {
 
 export const sanitizeMediaUrl = (url?: string): string | undefined => {
   if (!url || typeof url !== 'string') return undefined;
-  const trimmed = url.trim().replace(/^https?:\/\/(www\.)?(paulvangeenen|lionbooks)\.nl/i, '');
+  const trimmed = url.trim().replace(/^https?:\/\/(www\.)?(paulvangeenen|lionbooks)\.nl/i, '').replace(/%40/gi, '@');
   if (!trimmed) return undefined;
   try {
     return encodeURI(decodeURI(trimmed));
