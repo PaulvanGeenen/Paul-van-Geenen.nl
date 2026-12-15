@@ -92,6 +92,37 @@ export function MusicDbManager() {
     free_track_1: '',
     free_track_2: ''
   });
+  const [showCoverBrowser, setShowCoverBrowser] = useState(false);
+  const [coverBrowserPath, setCoverBrowserPath] = useState('');
+  const [coverBrowserLoading, setCoverBrowserLoading] = useState(false);
+  const [coverBrowserData, setCoverBrowserData] = useState<{
+    parent: string | null;
+    folders: { name: string; path: string }[];
+    images: { name: string; url: string; size: number }[];
+  }>({ parent: null, folders: [], images: [] });
+
+  const loadCoverBrowser = async (targetPath: string) => {
+    setCoverBrowserLoading(true);
+    setCoverBrowserPath(targetPath);
+    try {
+      const sep = apiUrl.includes('?') ? '&' : '?';
+      const res = await fetch(`${apiUrl}${sep}action=browse_images&path=${encodeURIComponent(targetPath)}`, {
+        headers: { 'X-API-Key': apiKey }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCoverBrowserData({
+          parent: data.parent ?? null,
+          folders: data.folders || [],
+          images: data.images || []
+        });
+      }
+    } catch {
+      // ignore
+    } finally {
+      setCoverBrowserLoading(false);
+    }
+  };
 
   const [isAddingTrack, setIsAddingTrack] = useState(false);
   const [editingTrack, setEditingTrack] = useState<DbTrack | null>(null);
@@ -1195,7 +1226,7 @@ export function MusicDbManager() {
                     <span>Cover Afbeelding (URL of relatief pad)</span>
                     <span className="text-[10px] text-earth-gold font-normal">Optioneel</span>
                   </label>
-                  <div className="flex gap-3 items-start">
+                  <div className="flex gap-2 items-start">
                     <input
                       type="text"
                       value={albumForm.cover}
@@ -1203,6 +1234,17 @@ export function MusicDbManager() {
                       className="flex-1 bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white font-mono text-xs focus:border-earth-gold outline-none"
                       placeholder="bijv. /images/banner-boek-1.jpg of @music map"
                     />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCoverBrowser(true);
+                        loadCoverBrowser('');
+                      }}
+                      className="px-3 py-3 rounded-xl bg-earth-gold/15 hover:bg-earth-gold/25 border border-earth-gold/40 text-earth-gold text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                      title="Bladeren door afbeeldingen op TransIP"
+                    >
+                      Bladeren…
+                    </button>
                     <div className="w-12 h-12 rounded-xl bg-black/80 border border-white/20 overflow-hidden shrink-0 flex items-center justify-center">
                       <img
                         src={albumForm.cover || (
@@ -1286,6 +1328,99 @@ export function MusicDbManager() {
           </div>
         )}
       </AnimatePresence>
+
+      {/* TransIP Cover Afbeelding Blader-Modal */}
+      {showCoverBrowser && (
+        <div
+          className="fixed inset-0 z-[130] bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setShowCoverBrowser(false)}
+        >
+          <div
+            className="bg-[#181411] border border-earth-gold/40 rounded-2xl w-full max-w-2xl max-h-[82vh] flex flex-col overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-serif font-bold text-white">Kies Cover op TransIP</h4>
+                <p className="text-[11px] font-mono text-earth-gold/80 truncate">
+                  /{coverBrowserPath || ' (kies een hoofdmap)'}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {coverBrowserData.parent !== null && (
+                  <button
+                    type="button"
+                    onClick={() => loadCoverBrowser(coverBrowserData.parent || '')}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    ← Omhoog
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCoverBrowser(false)}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-white/70 hover:text-white text-xs cursor-pointer"
+                >
+                  Sluiten
+                </button>
+              </div>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-4">
+              {coverBrowserLoading ? (
+                <div className="py-12 text-center text-xs text-white/60">Mappen & afbeeldingen laden…</div>
+              ) : (
+                <>
+                  {coverBrowserData.folders.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {coverBrowserData.folders.map((f) => (
+                        <button
+                          key={f.path}
+                          type="button"
+                          onClick={() => loadCoverBrowser(f.path)}
+                          className="p-2.5 rounded-xl bg-white/5 hover:bg-earth-gold/15 border border-white/10 hover:border-earth-gold/40 text-left flex items-center gap-2 text-xs text-white cursor-pointer transition-colors"
+                        >
+                          <span className="text-earth-gold">📁</span>
+                          <span className="truncate font-mono">{f.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {coverBrowserData.images.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                      {coverBrowserData.images.map((img) => (
+                        <button
+                          key={img.url}
+                          type="button"
+                          onClick={() => {
+                            setAlbumForm({ ...albumForm, cover: img.url });
+                            setShowCoverBrowser(false);
+                          }}
+                          className="group flex flex-col items-center p-1.5 rounded-xl bg-white/5 hover:bg-earth-gold/20 border border-white/10 hover:border-earth-gold text-center cursor-pointer transition-all"
+                        >
+                          <img
+                            src={img.url}
+                            alt={img.name}
+                            className="w-full aspect-square object-cover rounded-lg bg-black/50"
+                          />
+                          <span className="mt-1.5 text-[10px] text-white/80 group-hover:text-earth-gold line-clamp-2 break-all">
+                            {img.name}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {coverBrowserData.folders.length === 0 && coverBrowserData.images.length === 0 && (
+                    <div className="py-10 text-center text-xs text-white/50">Geen mappen of afbeeldingen gevonden in deze map.</div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* --- MODAL: NUMMER TOEVOEGEN / BEWERKEN --- */}
       <AnimatePresence>

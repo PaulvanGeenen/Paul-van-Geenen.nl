@@ -707,6 +707,73 @@ try {
 } catch (Exception $e) {}
 
 // ==============================================================================
+// ACTIE: BROWSE_IMAGES (BLADEREN DOOR AFBEELDINGEN OP TRANSIP)
+// ==============================================================================
+if ($action === 'browse_images') {
+    $wwwRoot = realpath(dirname(__DIR__));
+    $relPath = trim((string)($_GET['path'] ?? ''), "/\\ \t\n\r\0\x0B");
+    $relPath = str_replace('\\', '/', $relPath);
+
+    $allowedRoots = ['images', '@music', 'storage'];
+    if ($relPath === '') {
+        $folders = [];
+        foreach ($allowedRoots as $r) {
+            if ($wwwRoot && is_dir($wwwRoot . '/' . $r)) {
+                $folders[] = ['name' => $r, 'path' => $r];
+            }
+        }
+        echo json_encode(['success' => true, 'path' => '', 'parent' => null, 'folders' => $folders, 'images' => []], JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    $topSegment = explode('/', $relPath)[0];
+    if (!in_array($topSegment, $allowedRoots, true) || !$wwwRoot) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Ongeldig pad.']);
+        exit;
+    }
+
+    $targetDir = realpath($wwwRoot . '/' . $relPath);
+    $rootDir = realpath($wwwRoot . '/' . $topSegment);
+    if (!$targetDir || !$rootDir || !str_starts_with($targetDir, $rootDir) || !is_dir($targetDir)) {
+        http_response_code(404);
+        echo json_encode(['success' => false, 'error' => 'Map niet gevonden.']);
+        exit;
+    }
+
+    $folders = [];
+    $images = [];
+    foreach ((@scandir($targetDir) ?: []) as $item) {
+        if ($item === '.' || $item === '..') continue;
+        $full = $targetDir . '/' . $item;
+        if (is_dir($full)) {
+            $folders[] = ['name' => $item, 'path' => $relPath . '/' . $item];
+        } else {
+            $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
+            if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+                $segments = explode('/', $relPath . '/' . $item);
+                $url = '/' . implode('/', array_map('rawurlencode', $segments));
+                $images[] = [
+                    'name' => $item,
+                    'url' => $url,
+                    'size' => @filesize($full) ?: 0,
+                ];
+            }
+        }
+    }
+
+    $parent = str_contains($relPath, '/') ? substr($relPath, 0, strrpos($relPath, '/')) : '';
+    echo json_encode([
+        'success' => true,
+        'path' => $relPath,
+        'parent' => $parent,
+        'folders' => $folders,
+        'images' => $images,
+    ], JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+// ==============================================================================
 // ACTIE: GET_CATALOG (VOOR DE MUZIEKSPELER)
 // ==============================================================================
 if ($action === 'get_catalog') {
