@@ -2931,7 +2931,12 @@ export function Music() {
   };
 
   // Handle Track Ended => Register completed listen in analytics & handle loop mode
-  const handleTrackEnded = () => {
+  const playingWavFollowUpRef = useRef<boolean>(false);
+  useEffect(() => {
+    playingWavFollowUpRef.current = false;
+  }, [currentTrackIndex]);
+
+  const handleTrackEnded = async () => {
     if (autoNextTimeoutRef.current) {
       clearTimeout(autoNextTimeoutRef.current);
       autoNextTimeoutRef.current = null;
@@ -2956,6 +2961,32 @@ export function Music() {
     }
 
     setIsPlaying(false);
+
+    // Check if there is a .wav file next to the .mp3 file; if so, play it before advancing to the next track
+    if (playingWavFollowUpRef.current) {
+      playingWavFollowUpRef.current = false;
+    } else if (finishedTrack && getEffectiveFormat(finishedTrack, selectedFormat) !== 'video') {
+      const activeAudio = getActiveAudioEl();
+      const currentSrc = activeAudio?.src || '';
+      if (/\.mp3(\?.*)?$/i.test(currentSrc)) {
+        const wavUrl = currentSrc.replace(/\.mp3(\?.*)?$/i, '.wav$1');
+        try {
+          const headRes = await fetch(wavUrl, { method: 'HEAD' });
+          if (headRes.ok && activeAudio) {
+            playingWavFollowUpRef.current = true;
+            activeAudio.src = wavUrl;
+            activeAudio.currentTime = 0;
+            activeAudio.muted = isMuted;
+            activeAudio.volume = isMuted ? 0 : volume;
+            await activeAudio.play();
+            setIsPlaying(true);
+            return;
+          }
+        } catch {
+          // No .wav file or network error; proceed to next track normally
+        }
+      }
+    }
 
     const targetVol = isMuted ? 0 : volume;
     const isLoopContinuingAudio =
