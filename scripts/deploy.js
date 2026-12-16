@@ -80,7 +80,7 @@ async function deploy() {
             const ext = path.extname(file).toLowerCase();
             const isSlideshowPath = filePath.replace(/\\/g, '/').includes('/slideshow/');
             if (
-              ['.srt', '.txt', '.json', '.mp3', '.jpg', '.jpeg', '.png', '.webp'].includes(ext) ||
+              ['.srt', '.txt', '.json', '.mp3', '.wav', '.jpg', '.jpeg', '.png', '.webp'].includes(ext) ||
               (isSlideshowPath && ['.gif', '.mp4', '.mov', '.webm', '.m4v'].includes(ext))
             ) {
               results.push(filePath);
