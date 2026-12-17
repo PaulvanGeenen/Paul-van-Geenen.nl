@@ -4809,6 +4809,20 @@ export function Admin() {
         title="Muziek Luisteraars Kaartoverzicht"
         items={musicListens}
         type="music"
+        initialAlbumFilter={(() => {
+          if (selectedBookFilter === 'all' || selectedBookFilter === 'unassigned') return 'ALL';
+          const candidates = [...allCatalogAlbums, ...DEFAULT_ALBUMS_FALLBACK];
+          const found = candidates.find(a =>
+            String(a.id) === String(selectedBookFilter) ||
+            areAlbumsOrBooksEqual(a.title, selectedBookFilter)
+          );
+          if (found?.title) return found.title;
+          const foundBook = boeken.find(b =>
+            String(b.id) === String(selectedBookFilter) ||
+            areAlbumsOrBooksEqual(b.boektitel, selectedBookFilter)
+          );
+          return foundBook?.boektitel || selectedBookFilter;
+        })()}
       />
 
       {/* --- MODAL: TRANSIP MYSQL DATABASE IMPORT & SYNC --- */}

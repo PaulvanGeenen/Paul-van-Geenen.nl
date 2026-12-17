@@ -19,6 +19,7 @@ export interface MapItem {
   chapter?: string;
   song?: string;
   artist?: string;
+  album?: string;
   trackId?: string;
   trackTitle?: string;
   format?: string;
@@ -36,6 +37,7 @@ interface MapModalProps {
   title: string;
   items: MapItem[];
   type: 'scans' | 'visitors' | 'music';
+  initialAlbumFilter?: string;
 }
 
 const COMMON_CITY_COORDS: Record<string, [number, number]> = {
@@ -123,14 +125,19 @@ const COMMON_CITY_COORDS: Record<string, [number, number]> = {
   'leidschendam': [52.0833, 4.3944]
 };
 
-// Helper to parse timestamps from MySQL (UTC) to Dutch local time accurately
-const formatMapTimestamp = (raw?: string | number) => {
-  if (!raw) return 'Onbekend';
+// Helper to parse timestamps from MySQL (UTC) safely across all browsers (including Safari)
+const parseMapTimestamp = (raw?: string | number): Date | null => {
+  if (!raw) return null;
   const rawStr = String(raw).trim();
   const d = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(rawStr)
     ? new Date(rawStr.replace(' ', 'T') + 'Z')
     : new Date(raw);
-  if (isNaN(d.getTime())) return 'Onbekend';
+  return isNaN(d.getTime()) ? null : d;
+};
+
+const formatMapTimestamp = (raw?: string | number) => {
+  const d = parseMapTimestamp(raw);
+  if (!d) return 'Onbekend';
   return d.toLocaleDateString('nl-NL', {
     day: '2-digit',
     month: '2-digit',
@@ -139,12 +146,20 @@ const formatMapTimestamp = (raw?: string | number) => {
   });
 };
 
+const escapeMapHtml = (value?: string | null) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
 export const MapModal: React.FC<MapModalProps> = ({
   isOpen,
   onClose,
   title,
   items,
   type,
+  initialAlbumFilter,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const [leafletLoaded, setLeafletLoaded] = useState(false);
@@ -153,6 +168,7 @@ export const MapModal: React.FC<MapModalProps> = ({
   const [selectedWeekOffset, setSelectedWeekOffset] = useState<number | null>(null);
   const [ratingFilter, setRatingFilter] = useState<'ALL' | 'UP' | 'DOWN'>('ALL');
   const [formatFilter, setFormatFilter] = useState<'ALL' | 'mp3' | 'audiobook' | 'reflection' | 'video'>('ALL');
+  const [albumFilter, setAlbumFilter] = useState<string>('ALL');
   const [activeRegion, setActiveRegion] = useState<'NL' | 'EU' | 'WORLD'>('NL');
   const mapInstanceRef = useRef<any>(null);
   const markersGroupRef = useRef<any>(null);
@@ -204,11 +220,38 @@ export const MapModal: React.FC<MapModalProps> = ({
       setSelectedWeekOffset(null);
       setRatingFilter('ALL');
       setFormatFilter('ALL');
+      if (type === 'music' && initialAlbumFilter && initialAlbumFilter !== 'ALL') {
+        const wantedLower = initialAlbumFilter.toLowerCase().trim();
+        const matched = items.find(it => (it.album || '').toLowerCase().trim() === wantedLower)?.album;
+        setAlbumFilter(matched ? matched.trim() : initialAlbumFilter.trim());
+      } else {
+        setAlbumFilter('ALL');
+      }
       setActiveRegion('NL');
       hasInitialAutoFitRef.current = false;
       userInteractedRef.current = false;
     }
-  }, [isOpen]);
+  }, [isOpen, initialAlbumFilter, type]);
+
+  // Distinct albums sorted by most recent listen descending (so newest albums appear first)
+  const availableAlbums = React.useMemo(() => {
+    if (type !== 'music') return [];
+    const map = new Map<string, { title: string; count: number; latestMs: number }>();
+    items.forEach((item) => {
+      const rawAlbum = (item.album || '').trim();
+      if (!rawAlbum) return;
+      const key = rawAlbum.toLowerCase();
+      const ts = parseMapTimestamp(item.timestamp)?.getTime() || 0;
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+        if (ts > existing.latestMs) existing.latestMs = ts;
+      } else {
+        map.set(key, { title: rawAlbum, count: 1, latestMs: ts });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.latestMs - a.latestMs);
+  }, [items, type]);
 
   // Helper for Monday - Sunday date bounds
   const getWeekBounds = (offset: number) => {
@@ -230,11 +273,15 @@ export const MapModal: React.FC<MapModalProps> = ({
   const filteredWeekItems = React.useMemo(() => {
     return items.filter((item) => {
       if (type === 'music' && selectedWeekOffset !== null) {
-        if (!item.timestamp) return false;
-        const itemDate = new Date(item.timestamp);
+        const itemDate = parseMapTimestamp(item.timestamp);
+        if (!itemDate) return false;
         const { monday, sunday } = getWeekBounds(selectedWeekOffset);
         const inWeek = itemDate >= monday && itemDate <= sunday;
         if (!inWeek) return false;
+      }
+
+      if (type === 'music' && albumFilter !== 'ALL') {
+        if ((item.album || '').toLowerCase().trim() !== albumFilter.toLowerCase().trim()) return false;
       }
 
       if (ratingFilter === 'UP' && item.rating !== 'up') return false;
@@ -244,7 +291,12 @@ export const MapModal: React.FC<MapModalProps> = ({
 
       return true;
     });
-  }, [items, selectedWeekOffset, ratingFilter, formatFilter, type]);
+  }, [items, selectedWeekOffset, albumFilter, ratingFilter, formatFilter, type]);
+
+  const unknownCityCount = React.useMemo(() => {
+    const source = type === 'music' ? filteredWeekItems : items;
+    return source.filter((item) => !item.city || item.city.toLowerCase() === 'onbekend').length;
+  }, [filteredWeekItems, items, type]);
 
   // Group items by city & country combo
   const groupedLocations = React.useMemo(() => {
@@ -267,8 +319,8 @@ export const MapModal: React.FC<MapModalProps> = ({
     // Sort entries within each location descending by date/time so newest entries are at top
     Object.values(grouped).forEach((group) => {
       group.list.sort((a, b) => {
-        const timeA = a.timestamp ? new Date(a.timestamp).getTime() : (a.startedAt ? new Date(a.startedAt).getTime() : 0);
-        const timeB = b.timestamp ? new Date(b.timestamp).getTime() : (b.startedAt ? new Date(b.startedAt).getTime() : 0);
+        const timeA = parseMapTimestamp(a.timestamp || a.startedAt)?.getTime() || 0;
+        const timeB = parseMapTimestamp(b.timestamp || b.startedAt)?.getTime() || 0;
         return timeB - timeA;
       });
     });
@@ -643,8 +695,9 @@ export const MapModal: React.FC<MapModalProps> = ({
               ${value.list
                 .map((item) => {
                   const dateStr = formatMapTimestamp(item.timestamp);
-                  const songTitle = item.trackTitle || item.song || 'Muzieknummer';
-                  const fmt = (item.format || 'mp3').toUpperCase();
+                  const songTitle = escapeMapHtml(item.trackTitle || item.song || 'Muzieknummer');
+                  const albumName = item.album ? escapeMapHtml(item.album) : '';
+                  const fmt = escapeMapHtml((item.format || 'mp3').toUpperCase());
                   const ratingBadge = item.rating === 'up'
                     ? '<span class="inline-flex items-center gap-1 text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-1.5 py-0.5 rounded text-[11px] font-semibold">👍 Leuk</span>'
                     : item.rating === 'down'
@@ -656,9 +709,10 @@ export const MapModal: React.FC<MapModalProps> = ({
                         <span class="text-sm font-bold text-earth-gold tracking-tight leading-snug">${songTitle}</span>
                         <span class="text-xs text-white/50 font-mono shrink-0">${dateStr}</span>
                       </div>
+                      ${albumName ? `<div class="text-[11px] text-white/65 font-serif mt-0.5">${albumName}</div>` : ''}
                       <div class="text-xs text-white/80 mt-1.5 flex items-center flex-wrap gap-2 font-mono">
                         <span class="bg-white/10 px-2 py-0.5 rounded text-[11px] text-white">Vorm: <strong class="text-earth-gold">${fmt}</strong></span>
-                        <span class="bg-white/10 px-2 py-0.5 rounded text-[11px] text-white">Apparaat: <strong>${item.deviceType || 'Mobiel'}</strong></span>
+                        <span class="bg-white/10 px-2 py-0.5 rounded text-[11px] text-white">Apparaat: <strong>${escapeMapHtml(item.deviceType || 'Mobiel')}</strong></span>
                         ${ratingBadge}
                       </div>
                     </div>
@@ -828,7 +882,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                 <div>
                   <h3 className="text-sm sm:text-base font-serif font-bold text-white leading-normal">{title}</h3>
                   <p className="text-earth-light/45 text-[10px] sm:text-[11px] font-mono">
-                    Overzicht van {Object.keys(groupedLocations).length} steden ({type === 'music' ? filteredWeekItems.length : items.length} registraties)
+                    Overzicht van {Object.keys(groupedLocations).length} steden ({type === 'music' ? filteredWeekItems.length : items.length} registraties{unknownCityCount > 0 ? `, ${unknownCityCount} zonder locatie` : ''})
                   </p>
                 </div>
               </div>
@@ -1029,6 +1083,70 @@ export const MapModal: React.FC<MapModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {/* Album Filter Bar */}
+                  {availableAlbums.length > 0 && (
+                    <div className="bg-[#141414] border-b border-white/10 px-6 py-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-white/40 font-mono text-[11px] uppercase mr-1">Album:</span>
+                      <select
+                        value={albumFilter}
+                        onChange={(e) => {
+                          setAlbumFilter(e.target.value);
+                          hasInitialAutoFitRef.current = false;
+                          userInteractedRef.current = false;
+                        }}
+                        className="bg-[#1a1a1a] border border-earth-gold/40 text-earth-light text-[11px] rounded-lg px-2.5 py-1 font-serif focus:outline-none focus:border-earth-gold cursor-pointer"
+                      >
+                        <option value="ALL">Alle albums ({items.length})</option>
+                        {availableAlbums.map((alb) => (
+                          <option key={`map-opt-${alb.title}`} value={alb.title}>
+                            {alb.title} ({alb.count})
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlbumFilter('ALL');
+                            hasInitialAutoFitRef.current = false;
+                            userInteractedRef.current = false;
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            albumFilter === 'ALL'
+                              ? 'bg-earth-gold text-black shadow'
+                              : 'bg-white/5 text-white/60 hover:text-white border border-white/10'
+                          }`}
+                        >
+                          Alle ({items.length})
+                        </button>
+                        {availableAlbums.map((alb) => {
+                          const isSelected = albumFilter.toLowerCase().trim() === alb.title.toLowerCase().trim();
+                          return (
+                            <button
+                              key={`map-pill-${alb.title}`}
+                              type="button"
+                              onClick={() => {
+                                setAlbumFilter(alb.title);
+                                hasInitialAutoFitRef.current = false;
+                                userInteractedRef.current = false;
+                              }}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                                isSelected
+                                  ? 'bg-earth-gold text-black shadow'
+                                  : 'bg-white/5 text-white/70 hover:text-white border border-white/10'
+                              }`}
+                            >
+                              <span>{alb.title}</span>
+                              <span className={`text-[10px] font-mono px-1 rounded ${isSelected ? 'bg-black/20 text-black' : 'bg-white/10 text-white/60'}`}>
+                                {alb.count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </>
               );
             })()}

@@ -302,10 +302,15 @@ export async function recordMusicPlay(
   const isMobile = /Mobi|Android|iPhone|iPad/i.test(ua);
   const deviceType = isMobile ? 'Mobiel' : 'Bureaublad computer';
 
+  const sessionId =
+    typeof sessionStorage !== 'undefined'
+      ? sessionStorage.getItem('boeken_analytics_session_id')
+      : null;
+
   let city = 'Onbekend';
   let country = 'Nederland';
-  let lat: number | undefined = 52.3676;
-  let lng: number | undefined = 4.9041;
+  let lat: number | undefined = undefined;
+  let lng: number | undefined = undefined;
 
   if (typeof sessionStorage !== 'undefined') {
     const cachedCity = sessionStorage.getItem('pv_user_city');
@@ -320,8 +325,22 @@ export async function recordMusicPlay(
     }
   }
 
+  // Wacht op de geolocatie-lookup als de stad nog onbekend is (bijv. bij directe albumlinks)
+  if (city === 'Onbekend') {
+    try {
+      const geo = await getUserGeoLocation();
+      if (geo && geo.city && geo.city !== 'Onbekend') {
+        city = geo.city;
+        country = geo.country || 'Nederland';
+        if (typeof geo.lat === 'number' && !isNaN(geo.lat)) lat = geo.lat;
+        if (typeof geo.lng === 'number' && !isNaN(geo.lng)) lng = geo.lng;
+      }
+    } catch {}
+  }
+
   const nowIso = new Date().toISOString();
   const payload = {
+    sessionId,
     trackId,
     trackTitle,
     album,
@@ -363,18 +382,6 @@ export async function recordMusicPlay(
       }
     }).catch(() => {});
   } catch {}
-
-  // 2. If city was unknown, update in background
-  if (city === 'Onbekend') {
-    getUserGeoLocation().then(geo => {
-      if (geo && geo.city && geo.city !== 'Onbekend') {
-        sessionStorage.setItem('pv_user_city', geo.city);
-        sessionStorage.setItem('pv_user_country', geo.country);
-        if (geo.lat) sessionStorage.setItem('pv_user_lat', String(geo.lat));
-        if (geo.lng) sessionStorage.setItem('pv_user_lng', String(geo.lng));
-      }
-    }).catch(() => {});
-  }
 
   return recordId;
 }

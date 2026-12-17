@@ -2989,9 +2989,11 @@ export function Music() {
       autoNextTimeoutRef.current = null;
     }
 
-    // Register completed listen event in analytics when the end of a track is reached
+    const justFinishedWav = playingWavFollowUpRef.current;
+
+    // Register completed listen event in analytics when the end of the main track is reached (skip after follow-up .wav)
     const finishedTrack = tracks[currentTrackIndex];
-    if (finishedTrack && !isOwnAnalyticsIgnored()) {
+    if (!justFinishedWav && finishedTrack && !isOwnAnalyticsIgnored()) {
       const finishedEffectiveFormat = getEffectiveFormat(finishedTrack, selectedFormat);
       const savedRating = localStorage.getItem(`krabbels_rating_${finishedTrack.id}_${finishedEffectiveFormat}`) as 'up' | 'down' | null;
       const trackDuration = Math.floor(duration || currentTime || 0);
@@ -3010,7 +3012,6 @@ export function Music() {
     setIsPlaying(false);
 
     // Check if there is a .wav file next to the .mp3 file; if so, play it before advancing to the next track
-    const justFinishedWav = playingWavFollowUpRef.current;
     if (playingWavFollowUpRef.current) {
       playingWavFollowUpRef.current = false;
       setIsPlayingWavFollowUp(false);
@@ -3031,8 +3032,8 @@ export function Music() {
             await activeAudio.play();
             setIsPlaying(true);
 
-            // Preload the next track on the inactive deck so post-wav transition is instant
-            if (loopMode === 'all' || loopMode === 'one') {
+            // Preload the next track on the inactive deck (desktop only; iOS keeps Deck A active)
+            if (!isIOS && (loopMode === 'all' || loopMode === 'one')) {
               const nextIdx = loopMode === 'one' ? currentTrackIndex : getNextTrackIndex();
               const nextTr = tracks[nextIdx] || tracks[0];
               const nextEffFmt = getEffectiveFormat(nextTr, selectedFormat);
@@ -3134,7 +3135,7 @@ export function Music() {
         setShowNavBar(false);
         setEndTransitionPhase('fadingOut');
 
-        if (targetEffectiveFormat !== 'video' && targetMediaUrl) {
+        if (!isIOS && targetEffectiveFormat !== 'video' && targetMediaUrl) {
           const inactiveEl = getInactiveAudioEl();
           if (inactiveEl && inactiveEl.src) {
             const encoded = encodeURI(targetMediaUrl);
@@ -3152,20 +3153,29 @@ export function Music() {
           shouldAutoPlayRef.current = true;
           const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
           if (el && targetMediaUrl) {
-            const encoded = encodeURI(targetMediaUrl);
-            const isDifferent =
-              !el.src ||
-              (el.src !== targetMediaUrl &&
-                !el.src.endsWith(encoded) &&
-                decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
-            try {
-              if (isDifferent) {
-                el.src = targetMediaUrl;
+            if (isIOS && targetEffectiveFormat !== 'video') {
+              // Op iOS speelt het nummer al ongemute op Deck A vanaf onEnded
+              if (el.paused) {
+                startPlaybackWithVolumeRamp(el, 900);
+              } else {
+                setIsPlaying(true);
               }
-              el.currentTime = 0;
-            } catch (e) {}
-            savedTimeRef.current = 0;
-            startPlaybackWithVolumeRamp(el, 900);
+            } else {
+              const encoded = encodeURI(targetMediaUrl);
+              const isDifferent =
+                !el.src ||
+                (el.src !== targetMediaUrl &&
+                  !el.src.endsWith(encoded) &&
+                  decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
+              try {
+                if (isDifferent) {
+                  el.src = targetMediaUrl;
+                }
+                el.currentTime = 0;
+              } catch (e) {}
+              savedTimeRef.current = 0;
+              startPlaybackWithVolumeRamp(el, 900);
+            }
           }
         }, 1000);
 

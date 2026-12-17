@@ -818,6 +818,33 @@ if ($action === 'music_play') {
     $rawIp = get_client_ip_clean();
     $ip = anonymize_ip($rawIp);
 
+    // Fallback: als city nog 'Onbekend' of leeg is, probeer stad uit recente visitor_sessions op te halen
+    if (empty(trim((string)$city)) || strtolower(trim((string)$city)) === 'onbekend') {
+        try {
+            $geoRow = null;
+            if (!empty($sessionId)) {
+                $gStmt = $pdo->prepare("SELECT city, country, latitude, longitude FROM visitor_sessions WHERE session_id = ? AND city IS NOT NULL AND city != '' AND LOWER(city) != 'onbekend' ORDER BY started_at DESC LIMIT 1");
+                $gStmt->execute([$sessionId]);
+                $geoRow = $gStmt->fetch();
+            }
+            if (!$geoRow && !empty($ip)) {
+                $gStmt2 = $pdo->prepare("SELECT city, country, latitude, longitude FROM visitor_sessions WHERE ip_address = ? AND city IS NOT NULL AND city != '' AND LOWER(city) != 'onbekend' AND started_at >= NOW() - INTERVAL 24 HOUR ORDER BY started_at DESC LIMIT 1");
+                $gStmt2->execute([$ip]);
+                $geoRow = $gStmt2->fetch();
+            }
+            if ($geoRow && !empty($geoRow['city'])) {
+                $city = $geoRow['city'];
+                if (!empty($geoRow['country'])) {
+                    $country = $geoRow['country'];
+                }
+                if ($geoRow['latitude'] !== null && $geoRow['longitude'] !== null) {
+                    $lat = (float)$geoRow['latitude'];
+                    $lng = (float)$geoRow['longitude'];
+                }
+            }
+        } catch (Exception $e) {}
+    }
+
     $createdAt = $input['createdAt'] ?? ($input['timestamp'] ?? date('Y-m-d H:i:s'));
 
     try {
