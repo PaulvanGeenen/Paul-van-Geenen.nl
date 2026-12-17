@@ -345,13 +345,13 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                 $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
                     || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
 
-                $ogTitle = "{$albumTitle} — Soundtrack Album";
+                $ogTitle = "{$albumTitle} — Album";
                 $rawDesc = trim((string)($alb['description'] ?? ''));
                 $ogDesc = $rawDesc !== ''
                     ? mb_substr($rawDesc, 0, 180)
                     : ($isNlOrBe
-                        ? "Luister naar het soundtrack-album \"{$albumTitle}\""
-                        : "Listen to the soundtrack album \"{$albumTitle}\"");
+                        ? "Luister naar het album \"{$albumTitle}\""
+                        : "Listen to the album \"{$albumTitle}\"");
 
                 $ogImage = null;
                 if (!empty($alb['cover'])) {
