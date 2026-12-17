@@ -3084,10 +3084,11 @@ export function Music() {
 
       cancelEndTransition();
       if (justFinishedWav) {
-        // Never insert a pause after a .wav file finishes: switch immediately to the preloaded next track
-        isEndTransitioningRef.current = false;
-        setEndTransitionPhase('idle');
-        shouldAutoPlayRef.current = true;
+        // Wav -> Mp3 transition: keep visual fade-out & fade-in, and independently force a 1s audio pause
+        isEndTransitioningRef.current = true;
+        setShowNavBar(false);
+        setEndTransitionPhase('fadingOut');
+
         if (targetEffectiveFormat !== 'video' && targetMediaUrl) {
           const inactiveEl = getInactiveAudioEl();
           if (inactiveEl && inactiveEl.src) {
@@ -3101,24 +3102,43 @@ export function Music() {
             }
           }
         }
-        finalizeTrackSwitch(targetIndex, targetFormat);
-        const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
-        if (el && targetMediaUrl) {
-          const encoded = encodeURI(targetMediaUrl);
-          const isDifferent =
-            !el.src ||
-            (el.src !== targetMediaUrl &&
-              !el.src.endsWith(encoded) &&
-              decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
-          try {
-            if (isDifferent) {
-              el.src = targetMediaUrl;
-            }
-            el.currentTime = 0;
-          } catch (e) {}
-          savedTimeRef.current = 0;
-          startPlaybackWithVolumeRamp(el, 0);
-        }
+
+        const tAudio = setTimeout(() => {
+          shouldAutoPlayRef.current = true;
+          const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
+          if (el && targetMediaUrl) {
+            const encoded = encodeURI(targetMediaUrl);
+            const isDifferent =
+              !el.src ||
+              (el.src !== targetMediaUrl &&
+                !el.src.endsWith(encoded) &&
+                decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
+            try {
+              if (isDifferent) {
+                el.src = targetMediaUrl;
+              }
+              el.currentTime = 0;
+            } catch (e) {}
+            savedTimeRef.current = 0;
+            startPlaybackWithVolumeRamp(el, 900);
+          }
+        }, 1000);
+
+        const tSwitch = setTimeout(() => {
+          finalizeTrackSwitch(targetIndex, targetFormat);
+          setShowNavBar(false);
+          setEndTransitionPhase('fadingIn');
+
+          const tFadeIn = setTimeout(() => {
+            isEndTransitioningRef.current = false;
+            setEndTransitionPhase('idle');
+            endTransitionTimersRef.current = [];
+          }, END_FADE_IN_MS);
+
+          endTransitionTimersRef.current.push(tFadeIn);
+        }, END_FADE_OUT_MS);
+
+        endTransitionTimersRef.current = [tAudio, tSwitch];
         return;
       }
 
