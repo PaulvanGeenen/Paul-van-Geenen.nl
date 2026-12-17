@@ -345,13 +345,22 @@ elseif ($pdo && (str_starts_with($path, '/music') || str_starts_with($path, '/@m
                 $isNlOrBe = in_array($geoCountry, ['NL', 'BE'], true)
                     || ($geoCountry === '' && ($acceptLang === '' || str_contains($acceptLang, 'nl')));
 
-                $ogTitle = "{$albumTitle} — Album";
                 $rawDesc = trim((string)($alb['description'] ?? ''));
+                $lowerTitle = strtolower($albumTitle);
+                $lowerDesc = strtolower($rawDesc);
+                $isBookAlbum = str_contains($lowerTitle, 'echo')
+                    || str_contains($lowerTitle, 'leeuw')
+                    || str_contains($lowerTitle, 'geboorte')
+                    || str_contains($lowerTitle, 'bestemming')
+                    || str_contains($lowerDesc, 'boek')
+                    || str_contains($lowerDesc, 'book');
+
+                $ogTitle = $isBookAlbum ? "{$albumTitle} — Album" : "{$albumTitle} — ROAR";
                 $ogDesc = $rawDesc !== ''
                     ? mb_substr($rawDesc, 0, 180)
-                    : ($isNlOrBe
-                        ? "Luister naar het album \"{$albumTitle}\""
-                        : "Listen to the album \"{$albumTitle}\"");
+                    : ($isBookAlbum
+                        ? ($isNlOrBe ? "Luister naar het album \"{$albumTitle}\"" : "Listen to the album \"{$albumTitle}\"")
+                        : ($isNlOrBe ? "Luister naar het album \"{$albumTitle}\" van ROAR" : "Listen to the album \"{$albumTitle}\" by ROAR"));
 
                 $ogImage = null;
                 if (!empty($alb['cover'])) {

@@ -3809,7 +3809,7 @@ export function Music() {
 
         navigator.mediaSession.metadata = new MediaMetadata({
           title: trackTitle,
-          artist: artistMeta,
+          artist: 'ROAR',
           album: bookTitle,
           artwork: absoluteArtworkUrl
             ? [{ src: absoluteArtworkUrl, type: artworkMimeType }]
@@ -3963,7 +3963,7 @@ export function Music() {
               <div className="flex items-center gap-2">
                 <Disc3 className="w-4 h-4 text-earth-gold animate-spin-slow" />
                 <span className="text-xs font-bold uppercase tracking-widest text-earth-gold">
-                  {effectiveOrientation === 'landscape' 
+                  ROAR • {effectiveOrientation === 'landscape' 
                     ? t.albums.albumOf((((landscapeAlbumIndex % (orderedAlbums.length || 1)) + (orderedAlbums.length || 1)) % (orderedAlbums.length || 1)) + 1, orderedAlbums.length)
                     : t.albums.albumsCount(albums.length)}
                 </span>
@@ -5832,14 +5832,14 @@ export function Music() {
                           {songTitle}
                         </p>
 
-                        {/* Album Name */}
+                        {/* Artist & Album Name */}
                         <p
                           className="text-white font-sans font-medium tracking-normal text-[10px] sm:text-xs md:text-xs leading-snug truncate mt-0.5 opacity-90"
                           style={{
                             textShadow: '0 1px 3px #000, 0 0 6px rgba(0,0,0,0.9), 1px 1px 1px #000'
                           }}
                         >
-                          Album: {albumDisplay}
+                          ROAR • Album: {albumDisplay}
                         </p>
                       </div>
                     </div>

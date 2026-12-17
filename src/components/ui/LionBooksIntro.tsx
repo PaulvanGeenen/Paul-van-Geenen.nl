@@ -204,7 +204,7 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
               transition={{ delay: 1.4, duration: 0.8 }}
               className="text-xs sm:text-sm font-serif italic text-amber-100/70 tracking-widest"
             >
-              Uitgeversfonds &amp; Muzieklabel van Paul van Geenen
+              Uitgeversfonds &amp; Muzieklabel van Paul van Geenen • Muziek door ROAR
             </motion.p>
 
             {/* Subtiele, rustige hint zonder kaders - past zich aan op apparaat */}
