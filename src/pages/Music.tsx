@@ -1628,8 +1628,15 @@ export function Music() {
         );
         const startIdx = firstAlbumTrackIdx !== -1 ? firstAlbumTrackIdx : 0;
         if (tracks[startIdx]) {
-          shouldAutoPlayRef.current = true;
-          playTrack(startIdx);
+          // Gedeelde album-link: toon eerst de afbeelding van het eerste nummer met de startknop
+          shareTapGateActionRef.current = () => {
+            setLoopMode('all');
+            setDesktopViewMode('fullscreen');
+            setOrientation(getDeviceOrientation());
+            shouldAutoPlayRef.current = true;
+            playTrack(startIdx);
+          };
+          setShareTapGateTrackIdx(startIdx);
         } else {
           setPhase('list');
         }

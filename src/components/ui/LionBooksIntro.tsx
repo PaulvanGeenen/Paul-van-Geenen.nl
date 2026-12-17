@@ -38,9 +38,9 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
       const forceParam = urlParams.has('intro') || urlParams.has('splash');
       if (forceShow || forceParam) return true;
 
-      // Gedeelde nummer-links (/music?v=...) krijgen hun eigen 'tik om te luisteren'-scherm in de muziekspeler
+      // Gedeelde nummer- en album-links (/music?v=... of /music?album=...) krijgen hun eigen 'tik om te luisteren'-scherm in de muziekspeler
       const lowerPath = window.location.pathname.toLowerCase();
-      if ((lowerPath.startsWith('/music') || lowerPath.startsWith('/@music')) && urlParams.has('v')) return false;
+      if ((lowerPath.startsWith('/music') || lowerPath.startsWith('/@music')) && (urlParams.has('v') || urlParams.has('album'))) return false;
 
       const hasSeen = sessionStorage.getItem('lion_books_intro_seen_v6');
       const isLion = isLionBooksDomain();
