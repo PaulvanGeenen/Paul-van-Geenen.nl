@@ -5978,12 +5978,16 @@ export function Music() {
                         referrerPolicy="no-referrer"
                       />
                     )}
-                    <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-5 w-full max-w-2xl py-4">
+                    <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-5 w-full max-w-3xl py-4">
                       {gateCovers[0] && (
                         <img
                           src={gateCovers[0]}
                           alt={isAlbumTapGate ? (gateAlbumObj?.title || gateTrack.album || gateTrack.title) : gateTrack.title}
-                          className="w-[min(78vw,46vh)] h-[min(78vw,46vh)] sm:w-[min(68vw,52vh)] sm:h-[min(68vw,52vh)] md:w-[min(56vw,56vh)] md:h-[min(56vw,56vh)] lg:w-[min(48vw,60vh)] lg:h-[min(48vw,60vh)] max-w-[540px] max-h-[540px] aspect-square object-cover rounded-2xl border border-amber-300/40 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.35)]"
+                          className={`${
+                            isAlbumTapGate
+                              ? 'w-[min(86vw,62vh)] h-[min(86vw,62vh)] sm:w-[min(76vw,66vh)] sm:h-[min(76vw,66vh)] md:w-[min(64vw,70vh)] md:h-[min(64vw,70vh)] lg:w-[min(56vw,72vh)] lg:h-[min(56vw,72vh)] max-w-[680px] max-h-[680px]'
+                              : 'w-[min(78vw,46vh)] h-[min(78vw,46vh)] sm:w-[min(68vw,52vh)] sm:h-[min(68vw,52vh)] md:w-[min(56vw,56vh)] md:h-[min(56vw,56vh)] lg:w-[min(48vw,60vh)] lg:h-[min(48vw,60vh)] max-w-[540px] max-h-[540px]'
+                          } aspect-square object-cover rounded-2xl border border-amber-300/40 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.35)]`}
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             const img = e.currentTarget;
@@ -5995,25 +5999,14 @@ export function Music() {
                           }}
                         />
                       )}
-                      <div>
-                        {isAlbumTapGate ? (
-                          <>
-                            <div className="text-lg sm:text-2xl font-serif font-bold text-white drop-shadow">
-                              {gateAlbumObj?.title || gateTrack.album || gateTrack.title}
-                            </div>
-                            <div className="text-xs sm:text-sm text-amber-200/80 mt-1 tracking-widest uppercase">
-                              ROAR
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="text-lg sm:text-xl font-serif font-bold text-white drop-shadow">{gateTrack.title}</div>
-                            {gateTrack.album && (
-                              <div className="text-xs sm:text-sm text-amber-200/80 mt-1">{gateTrack.album}</div>
-                            )}
-                          </>
-                        )}
-                      </div>
+                      {!isAlbumTapGate && (
+                        <div>
+                          <div className="text-lg sm:text-xl font-serif font-bold text-white drop-shadow">{gateTrack.title}</div>
+                          {gateTrack.album && (
+                            <div className="text-xs sm:text-sm text-amber-200/80 mt-1">{gateTrack.album}</div>
+                          )}
+                        </div>
+                      )}
                       <div className="flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-earth-gold text-black text-sm sm:text-base font-bold border border-white/30 shadow-[0_10px_40px_rgba(212,175,55,0.6)] animate-pulse">
                         <Play className="w-5 h-5 fill-current" />
                         <span>
