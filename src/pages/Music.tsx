@@ -3067,6 +3067,7 @@ export function Music() {
         // Never insert a pause after a .wav file finishes: switch immediately to the next track
         isEndTransitioningRef.current = false;
         setEndTransitionPhase('idle');
+        shouldAutoPlayRef.current = true;
         finalizeTrackSwitch(targetIndex, targetFormat);
         const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
         if (el && targetMediaUrl) {
