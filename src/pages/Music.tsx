@@ -2963,6 +2963,7 @@ export function Music() {
     setIsPlaying(false);
 
     // Check if there is a .wav file next to the .mp3 file; if so, play it before advancing to the next track
+    const justFinishedWav = playingWavFollowUpRef.current;
     if (playingWavFollowUpRef.current) {
       playingWavFollowUpRef.current = false;
     } else if (finishedTrack && getEffectiveFormat(finishedTrack, selectedFormat) !== 'video') {
@@ -3062,6 +3063,31 @@ export function Music() {
       }
 
       cancelEndTransition();
+      if (justFinishedWav) {
+        // Never insert a pause after a .wav file finishes: switch immediately to the next track
+        isEndTransitioningRef.current = false;
+        setEndTransitionPhase('idle');
+        finalizeTrackSwitch(targetIndex, targetFormat);
+        const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
+        if (el && targetMediaUrl) {
+          const encoded = encodeURI(targetMediaUrl);
+          const isDifferent =
+            !el.src ||
+            (el.src !== targetMediaUrl &&
+              !el.src.endsWith(encoded) &&
+              decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
+          try {
+            if (isDifferent) {
+              el.src = targetMediaUrl;
+            }
+            el.currentTime = 0;
+          } catch (e) {}
+          savedTimeRef.current = 0;
+          startPlaybackWithVolumeRamp(el, 0);
+        }
+        return;
+      }
+
       isEndTransitioningRef.current = true;
       setShowNavBar(false);
       setEndTransitionPhase('fadingOut');
