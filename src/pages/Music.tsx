@@ -567,8 +567,9 @@ export function Music() {
   const navigate = useNavigate();
   const { setIsAmbientPlaying, reportVideoAudioStatus } = useAudio();
 
-  // Flag indicating if visitor arrived directly via track link (e.g. ?v=... / ?track=...)
+  // Flag indicating if visitor arrived directly via track link (e.g. ?v=... / ?track=...) or album link (?album=...)
   const isDirectTrackRequested = useRef(checkHasDirectTrackRequest());
+  const isDirectAlbumRequested = useRef(checkHasDirectAlbumRequest());
   const isDirectVideoRequested = useRef(checkHasDirectVideoRequest());
 
   // Stop ambient bird sounds, Christmas mini-player & any lingering homepage soundtrack immediately while visiting /music
@@ -613,8 +614,7 @@ export function Music() {
 
   // App Phase: 'startup' (7s splash) | 'albums' (album selection) | 'list' (tracklist view) | 'player' (immersive background view)
   const [phase, setPhase] = useState<'startup' | 'albums' | 'list' | 'player'>(() => {
-    if (checkHasDirectTrackRequest()) return 'player';
-    if (checkHasDirectAlbumRequest()) return 'list';
+    if (checkHasDirectTrackRequest() || checkHasDirectAlbumRequest()) return 'player';
     return 'startup';
   });
 
@@ -1010,8 +1010,8 @@ export function Music() {
   const [sharingAlbum, setSharingAlbum] = useState<Album | null>(null);
   const [copiedLinkState, setCopiedLinkState] = useState<boolean>(false);
   const initialSharedHandledRef = useRef(false);
-  const [awaitingDirectTrackMatch, setAwaitingDirectTrackMatch] = useState<boolean>(() => checkHasDirectTrackRequest());
-  const [directEntryCurtainVisible, setDirectEntryCurtainVisible] = useState<boolean>(() => checkHasDirectTrackRequest());
+  const [awaitingDirectTrackMatch, setAwaitingDirectTrackMatch] = useState<boolean>(() => checkHasDirectTrackRequest() || checkHasDirectAlbumRequest());
+  const [directEntryCurtainVisible, setDirectEntryCurtainVisible] = useState<boolean>(() => checkHasDirectTrackRequest() || checkHasDirectAlbumRequest());
   const [directEntryReadyToReveal, setDirectEntryReadyToReveal] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1620,16 +1620,45 @@ export function Music() {
       if (albumParam) {
         initialSharedHandledRef.current = true;
         const decodedAlb = decodeURIComponent(albumParam).trim();
-        const found = albums.find(a => a.id.toLowerCase() === decodedAlb.toLowerCase() || a.title.toLowerCase() === decodedAlb.toLowerCase());
+        const found = albums.find(
+          a =>
+            String(a.id).toLowerCase() === decodedAlb.toLowerCase() ||
+            a.title.toLowerCase() === decodedAlb.toLowerCase() ||
+            a.title.toLowerCase().includes(decodedAlb.toLowerCase())
+        );
         const targetAlbumTitle = found ? found.title : decodedAlb;
         setSelectedAlbum(targetAlbumTitle);
         setLoopMode('all');
-        const firstAlbumTrackIdx = tracks.findIndex(
-          t => (t.album || '').toLowerCase() === targetAlbumTitle.toLowerCase() || (found && String(t.albumId) === String(found.id))
-        );
+
+        const albumTracks = tracks
+          .filter(
+            t =>
+              (t.album || '').toLowerCase() === targetAlbumTitle.toLowerCase() ||
+              (found && String(t.albumId) === String(found.id))
+          )
+          .sort((a, b) => {
+            const orderA = a.albumOrder !== undefined ? a.albumOrder : a.order;
+            const orderB = b.albumOrder !== undefined ? b.albumOrder : b.order;
+            if (orderA !== undefined && orderB !== undefined) {
+              const numA = parseInt(String(orderA), 10);
+              const numB = parseInt(String(orderB), 10);
+              if (!isNaN(numA) && !isNaN(numB) && numA !== numB) {
+                return numA - numB;
+              }
+            }
+            return 0;
+          });
+
+        const firstAlbumTrack = albumTracks[0];
+        const firstAlbumTrackIdx = firstAlbumTrack
+          ? tracks.findIndex(t => t.id === firstAlbumTrack.id)
+          : -1;
         const startIdx = firstAlbumTrackIdx !== -1 ? firstAlbumTrackIdx : 0;
+
         if (tracks[startIdx]) {
           // Gedeelde album-link: toon eerst de vierkante albumhoes met de startknop (stil, zonder intro-tune)
+          setCurrentTrackIndex(startIdx);
+          setPhase('player');
           setIsAlbumTapGate(true);
           shareTapGateActionRef.current = () => {
             setLoopMode('all');
@@ -1702,7 +1731,7 @@ export function Music() {
   // Play intro.mp3 when opening Music page (ONLY if NOT requested via direct track link)
   // The intro mp3 stops immediately when transitioning or when another track starts
   useEffect(() => {
-    if (!isDirectTrackRequested.current && !hasTriggeredStartupIntro.current) {
+    if (!isDirectTrackRequested.current && !isDirectAlbumRequested.current && !hasTriggeredStartupIntro.current) {
       hasTriggeredStartupIntro.current = true;
       if (introAudioRef.current) {
         introAudioRef.current.currentTime = 0;
@@ -3904,7 +3933,7 @@ export function Music() {
       >
         {/* ---------------- 1. STARTUP SPLASH SCREEN ---------------- */}
         <AnimatePresence>
-          {phase === 'startup' && !isDirectTrackRequested.current && (
+          {phase === 'startup' && !isDirectTrackRequested.current && !isDirectAlbumRequested.current && (
             <motion.div
               key="startup-screen"
               initial={{ opacity: 1 }}
@@ -5949,12 +5978,12 @@ export function Music() {
                         referrerPolicy="no-referrer"
                       />
                     )}
-                    <div className="relative z-10 flex flex-col items-center text-center gap-5 max-w-sm">
+                    <div className="relative z-10 flex flex-col items-center text-center gap-3 sm:gap-5 w-full max-w-2xl py-4">
                       {gateCovers[0] && (
                         <img
                           src={gateCovers[0]}
-                          alt={gateTrack.title}
-                          className="w-60 h-60 sm:w-72 sm:h-72 aspect-square object-cover rounded-2xl border border-amber-300/40 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.35)]"
+                          alt={isAlbumTapGate ? (gateAlbumObj?.title || gateTrack.album || gateTrack.title) : gateTrack.title}
+                          className="w-[min(78vw,46vh)] h-[min(78vw,46vh)] sm:w-[min(68vw,52vh)] sm:h-[min(68vw,52vh)] md:w-[min(56vw,56vh)] md:h-[min(56vw,56vh)] lg:w-[min(48vw,60vh)] lg:h-[min(48vw,60vh)] max-w-[540px] max-h-[540px] aspect-square object-cover rounded-2xl border border-amber-300/40 shadow-[0_20px_60px_rgba(0,0,0,0.8),0_0_40px_rgba(212,175,55,0.35)]"
                           referrerPolicy="no-referrer"
                           onError={(e) => {
                             const img = e.currentTarget;
@@ -5967,9 +5996,22 @@ export function Music() {
                         />
                       )}
                       <div>
-                        <div className="text-lg sm:text-xl font-serif font-bold text-white drop-shadow">{gateTrack.title}</div>
-                        {gateTrack.album && (
-                          <div className="text-xs sm:text-sm text-amber-200/80 mt-1">{gateTrack.album}</div>
+                        {isAlbumTapGate ? (
+                          <>
+                            <div className="text-lg sm:text-2xl font-serif font-bold text-white drop-shadow">
+                              {gateAlbumObj?.title || gateTrack.album || gateTrack.title}
+                            </div>
+                            <div className="text-xs sm:text-sm text-amber-200/80 mt-1 tracking-widest uppercase">
+                              ROAR
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="text-lg sm:text-xl font-serif font-bold text-white drop-shadow">{gateTrack.title}</div>
+                            {gateTrack.album && (
+                              <div className="text-xs sm:text-sm text-amber-200/80 mt-1">{gateTrack.album}</div>
+                            )}
+                          </>
                         )}
                       </div>
                       <div className="flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-earth-gold text-black text-sm sm:text-base font-bold border border-white/30 shadow-[0_10px_40px_rgba(212,175,55,0.6)] animate-pulse">
