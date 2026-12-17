@@ -2932,8 +2932,10 @@ export function Music() {
 
   // Handle Track Ended => Register completed listen in analytics & handle loop mode
   const playingWavFollowUpRef = useRef<boolean>(false);
+  const [isPlayingWavFollowUp, setIsPlayingWavFollowUp] = useState<boolean>(false);
   useEffect(() => {
     playingWavFollowUpRef.current = false;
+    setIsPlayingWavFollowUp(false);
   }, [currentTrackIndex]);
 
   const handleTrackEnded = async () => {
@@ -2966,6 +2968,7 @@ export function Music() {
     const justFinishedWav = playingWavFollowUpRef.current;
     if (playingWavFollowUpRef.current) {
       playingWavFollowUpRef.current = false;
+      setIsPlayingWavFollowUp(false);
     } else if (finishedTrack && getEffectiveFormat(finishedTrack, selectedFormat) !== 'video') {
       const activeAudio = getActiveAudioEl();
       const currentSrc = activeAudio?.src || '';
@@ -2975,6 +2978,7 @@ export function Music() {
           const headRes = await fetch(wavUrl, { method: 'HEAD' });
           if (headRes.ok && activeAudio) {
             playingWavFollowUpRef.current = true;
+            setIsPlayingWavFollowUp(true);
             activeAudio.src = wavUrl;
             activeAudio.currentTime = 0;
             activeAudio.muted = isMuted;
@@ -5720,6 +5724,7 @@ export function Music() {
               {Boolean(
                 phase === 'player' &&
                 !isCarMode &&
+                !isPlayingWavFollowUp &&
                 currentTrack &&
                 !isSwiping &&
                 !isSwipingRelease &&
