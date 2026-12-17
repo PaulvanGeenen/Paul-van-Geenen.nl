@@ -635,6 +635,7 @@ export function Music() {
   // 'Tik om te luisteren'-scherm voor gedeelde links (/music?v=...): garandeert een gebruikersgebaar
   // zodat iPhone/iPad (Safari) het nummer met geluid mag starten.
   const [shareTapGateTrackIdx, setShareTapGateTrackIdx] = useState<number | null>(null);
+  const [isAlbumTapGate, setIsAlbumTapGate] = useState<boolean>(false);
   const shareTapGateActionRef = useRef<(() => void) | null>(null);
 
   // Car Mode state (fullscreen large touch buttons for safe driving)
@@ -1628,7 +1629,8 @@ export function Music() {
         );
         const startIdx = firstAlbumTrackIdx !== -1 ? firstAlbumTrackIdx : 0;
         if (tracks[startIdx]) {
-          // Gedeelde album-link: toon eerst de afbeelding van het eerste nummer met de startknop
+          // Gedeelde album-link: toon eerst de vierkante albumhoes met de startknop (stil, zonder intro-tune)
+          setIsAlbumTapGate(true);
           shareTapGateActionRef.current = () => {
             setLoopMode('all');
             setDesktopViewMode('fullscreen');
@@ -5911,12 +5913,20 @@ export function Music() {
                 const gateTrack = tracks[shareTapGateTrackIdx];
                 const isXmasGate = isChristmasAlbumTrack(gateTrack);
                 const gateNl = (isXmasGate ? christmasGeoLang : musicLang) === 'nl';
-                const gateCovers = getTrackCoverCandidates(gateTrack, 'portrait');
+                const gateAlbumObj = isAlbumTapGate
+                  ? albums.find(a => a.title.toLowerCase() === (gateTrack.album || '').toLowerCase() || String(a.id) === String(gateTrack.albumId))
+                  : null;
+                const gateAlbumCover = gateAlbumObj?.cover ? sanitizeCoverImageUrl(gateAlbumObj.cover) : undefined;
+                const rawGateCovers = getTrackCoverCandidates(gateTrack, 'portrait');
+                const gateCovers = gateAlbumCover
+                  ? Array.from(new Set([gateAlbumCover, ...rawGateCovers]))
+                  : rawGateCovers;
                 const handleGateTap = (e: React.MouseEvent | React.TouchEvent) => {
                   e.stopPropagation();
                   const action = shareTapGateActionRef.current;
                   shareTapGateActionRef.current = null;
                   setShareTapGateTrackIdx(null);
+                  setIsAlbumTapGate(false);
                   // Synchroon binnen het tik-gebaar starten zodat Safari het geluid toestaat
                   if (action) action();
                   enterBrowserFullscreenSafely(true);
@@ -5967,7 +5977,9 @@ export function Music() {
                         <span>
                           {isXmasGate
                             ? (gateNl ? 'Tik om je kerstwens te openen' : 'Tap to open your Christmas greeting')
-                            : (gateNl ? 'Tik om te luisteren' : 'Tap to listen')}
+                            : isAlbumTapGate
+                              ? (gateNl ? 'Klik om het album af te spelen' : 'Click to play the album')
+                              : (gateNl ? 'Tik om te luisteren' : 'Tap to listen')}
                         </span>
                       </div>
                     </div>
