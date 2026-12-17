@@ -1620,12 +1620,19 @@ export function Music() {
         initialSharedHandledRef.current = true;
         const decodedAlb = decodeURIComponent(albumParam).trim();
         const found = albums.find(a => a.id.toLowerCase() === decodedAlb.toLowerCase() || a.title.toLowerCase() === decodedAlb.toLowerCase());
-        if (found) {
-          setSelectedAlbum(found.title);
+        const targetAlbumTitle = found ? found.title : decodedAlb;
+        setSelectedAlbum(targetAlbumTitle);
+        setLoopMode('all');
+        const firstAlbumTrackIdx = tracks.findIndex(
+          t => (t.album || '').toLowerCase() === targetAlbumTitle.toLowerCase() || (found && String(t.albumId) === String(found.id))
+        );
+        const startIdx = firstAlbumTrackIdx !== -1 ? firstAlbumTrackIdx : 0;
+        if (tracks[startIdx]) {
+          shouldAutoPlayRef.current = true;
+          playTrack(startIdx);
         } else {
-          setSelectedAlbum(decodedAlb);
+          setPhase('list');
         }
-        setPhase('list');
       }
       if (awaitingDirectTrackMatch) {
         setAwaitingDirectTrackMatch(false);
