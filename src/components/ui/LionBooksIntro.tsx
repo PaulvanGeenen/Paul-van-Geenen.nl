@@ -178,14 +178,14 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
                 Lion Books
               </h1>
 
-              {/* Sub-label: PUBLISHING */}
+              {/* Sub-label: PUBLISHING & MUSIC */}
               <motion.div
-                initial={{ opacity: 0, letterSpacing: '0.2em' }}
-                animate={{ opacity: 1, letterSpacing: '0.45em' }}
+                initial={{ opacity: 0, letterSpacing: '0.18em' }}
+                animate={{ opacity: 1, letterSpacing: '0.32em' }}
                 transition={{ delay: 0.9, duration: 1.1, ease: "easeOut" }}
-                className="text-xs sm:text-sm md:text-base font-light text-amber-300/90 tracking-[0.45em] uppercase font-sans"
+                className="text-xs sm:text-sm md:text-base font-light text-amber-300/90 tracking-[0.32em] uppercase font-sans"
               >
-                Publishing
+                Publishing &amp; Music
               </motion.div>
             </motion.div>
 
@@ -204,7 +204,7 @@ export function LionBooksIntro({ forceShow = false, onComplete }: LionBooksIntro
               transition={{ delay: 1.4, duration: 0.8 }}
               className="text-xs sm:text-sm font-serif italic text-amber-100/70 tracking-widest"
             >
-              Uitgeversfonds van Paul van Geenen
+              Uitgeversfonds &amp; Muzieklabel van Paul van Geenen
             </motion.p>
 
             {/* Subtiele, rustige hint zonder kaders - past zich aan op apparaat */}
