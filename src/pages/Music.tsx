@@ -2985,6 +2985,22 @@ export function Music() {
             activeAudio.volume = isMuted ? 0 : volume;
             await activeAudio.play();
             setIsPlaying(true);
+
+            // Preload the next track on the inactive deck so post-wav transition is instant
+            if (loopMode === 'all' || loopMode === 'one') {
+              const nextIdx = loopMode === 'one' ? currentTrackIndex : getNextTrackIndex();
+              const nextTr = tracks[nextIdx] || tracks[0];
+              const nextEffFmt = getEffectiveFormat(nextTr, selectedFormat);
+              const nextUrl = nextTr && nextEffFmt !== 'video' ? getMediaUrl(nextTr, nextEffFmt) : undefined;
+              const inactiveAudio = getInactiveAudioEl();
+              if (inactiveAudio && nextUrl) {
+                try {
+                  inactiveAudio.src = nextUrl;
+                  inactiveAudio.preload = 'auto';
+                  inactiveAudio.load();
+                } catch (e) {}
+              }
+            }
             return;
           }
         } catch {
@@ -3068,10 +3084,23 @@ export function Music() {
 
       cancelEndTransition();
       if (justFinishedWav) {
-        // Never insert a pause after a .wav file finishes: switch immediately to the next track
+        // Never insert a pause after a .wav file finishes: switch immediately to the preloaded next track
         isEndTransitioningRef.current = false;
         setEndTransitionPhase('idle');
         shouldAutoPlayRef.current = true;
+        if (targetEffectiveFormat !== 'video' && targetMediaUrl) {
+          const inactiveEl = getInactiveAudioEl();
+          if (inactiveEl && inactiveEl.src) {
+            const encoded = encodeURI(targetMediaUrl);
+            const matchesPreloaded =
+              inactiveEl.src === targetMediaUrl ||
+              inactiveEl.src.endsWith(encoded) ||
+              decodeURIComponent(inactiveEl.src) === decodeURIComponent(targetMediaUrl);
+            if (matchesPreloaded) {
+              activeDeckRef.current = activeDeckRef.current === 'A' ? 'B' : 'A';
+            }
+          }
+        }
         finalizeTrackSwitch(targetIndex, targetFormat);
         const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
         if (el && targetMediaUrl) {
