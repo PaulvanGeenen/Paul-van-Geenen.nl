@@ -183,12 +183,30 @@ async function startServer() {
           }
         };
 
-        const mp3File = files.find(f => audioExts.some(ext => f.toLowerCase().endsWith(ext)) && !f.toLowerCase().includes('reflection') && !f.toLowerCase().includes('reflectie') && !f.toLowerCase().includes('reglectie') && !f.toLowerCase().includes('audiobook') && !f.toLowerCase().includes('audioboek') && isNonEmptyFile(f));
-        const wavFile = files.find(f => (f.toLowerCase().includes('audiobook') || f.toLowerCase().includes('audioboek')) && audioExts.some(ext => f.toLowerCase().endsWith(ext)) && isNonEmptyFile(f));
-        const reflectionFile = files.find(f => (f.toLowerCase().includes('reflection') || f.toLowerCase().includes('reflectie') || f.toLowerCase().includes('reglectie')) && audioExts.some(ext => f.toLowerCase().endsWith(ext)) && isNonEmptyFile(f));
+        const isAudiobookName = (f: string) => {
+          const l = f.toLowerCase();
+          return l.includes('audiobook') || l.includes('audioboek');
+        };
+        const isReflectionName = (f: string) => {
+          const l = f.toLowerCase();
+          return l.includes('reflection') || l.includes('reflectie') || l.includes('reglectie');
+        };
+        const cleanTitleLower = cleanTitle.toLowerCase();
+        const mp3Candidates = files.filter(f => f.toLowerCase().endsWith('.mp3') && !isReflectionName(f) && !isAudiobookName(f) && isNonEmptyFile(f));
+        const mp3File =
+          mp3Candidates.find(f => f.replace(/\.[^.]+$/, '').toLowerCase() === cleanTitleLower) ||
+          mp3Candidates[0] ||
+          files.find(f => audioExts.some(ext => f.toLowerCase().endsWith(ext)) && !isReflectionName(f) && !isAudiobookName(f) && isNonEmptyFile(f));
+        const wavFile = files.find(f => isAudiobookName(f) && audioExts.some(ext => f.toLowerCase().endsWith(ext)) && isNonEmptyFile(f));
+        const reflectionFile = files.find(f => isReflectionName(f) && audioExts.some(ext => f.toLowerCase().endsWith(ext)) && isNonEmptyFile(f));
         
         const allImages = files.filter(f => imgExts.some(ext => f.toLowerCase().endsWith(ext)) && isNonEmptyFile(f));
         const mp3BaseName = mp3File ? mp3File.replace(/\.[^.]+$/, '').toLowerCase() : null;
+        const candidateWavs = files.filter(f => f.toLowerCase().endsWith('.wav') && !isAudiobookName(f) && !isReflectionName(f) && isNonEmptyFile(f));
+        const introWavFile = mp3BaseName
+          ? candidateWavs.find(f => f.replace(/\.[^.]+$/, '').toLowerCase() === mp3BaseName)
+          : undefined;
+        const outroWavFile = candidateWavs.find(f => !mp3BaseName || f.replace(/\.[^.]+$/, '').toLowerCase() !== mp3BaseName);
         const sameNameJpg = mp3BaseName ? allImages.find(f => f.replace(/\.[^.]+$/, '').toLowerCase() === mp3BaseName) : null;
 
         const portraitImg = allImages.find(f => f.toLowerCase().includes('portrait') || f.toLowerCase().includes('staand')) 
@@ -238,6 +256,8 @@ async function startServer() {
           title: cleanTitle,
           folderName,
           mp3: getAssetUrl(mp3File),
+          introWav: getAssetUrl(introWavFile),
+          outroWav: getAssetUrl(outroWavFile),
           audiobook: getAssetUrl(wavFile),
           reflection: getAssetUrl(reflectionFile),
           coverJpg: getAssetUrl(sameNameJpg),

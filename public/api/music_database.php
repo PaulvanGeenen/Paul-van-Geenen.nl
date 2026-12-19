@@ -182,6 +182,8 @@ function resolveTrackFiles($folderName, $title) {
     $result = [
         'actualFolder' => $actualFolderName,
         'mp3' => $urlBase . '/' . rawurlencode($title) . '.mp3',
+        'introWav' => null,
+        'outroWav' => null,
         'audiobook' => null,
         'reflection' => null,
         'videoMov' => null,
@@ -206,15 +208,39 @@ function resolveTrackFiles($folderName, $title) {
 
     $files = scandir($dirPath);
 
-    // Eerst mp3 bestandsnaam opsporen om gelijknamige albumcover te vinden
+    // Eerst de hoofd-mp3 opsporen (exclusief audiobook/reflectie), bij voorkeur gelijk aan titel of mapnaam
     $mp3BaseName = null;
+    $candidateMp3s = [];
     foreach ($files as $f) {
         if ($f === '.' || $f === '..') continue;
-        if (preg_match('/\.mp3$/i', $f)) {
-            $result['mp3'] = $urlBase . '/' . rawurlencode($f);
-            $mp3BaseName = strtolower(pathinfo($f, PATHINFO_FILENAME));
-            break;
+        $fLower = strtolower($f);
+        if (
+            preg_match('/\.mp3$/i', $f) &&
+            strpos($fLower, 'audiobook') === false &&
+            strpos($fLower, 'audioboek') === false &&
+            strpos($fLower, 'reflectie') === false &&
+            strpos($fLower, 'reflection') === false &&
+            strpos($fLower, 'reglectie') === false
+        ) {
+            $candidateMp3s[] = $f;
         }
+    }
+    if (!empty($candidateMp3s)) {
+        $chosenMp3 = null;
+        $titleLower = strtolower(trim($title));
+        $folderStrippedLower = strtolower(trim(preg_replace('/^\d+\s+/', '', $actualFolderName)));
+        foreach ($candidateMp3s as $cand) {
+            $candBase = strtolower(pathinfo($cand, PATHINFO_FILENAME));
+            if ($candBase === $titleLower || ($folderStrippedLower !== '' && $candBase === $folderStrippedLower)) {
+                $chosenMp3 = $cand;
+                break;
+            }
+        }
+        if ($chosenMp3 === null) {
+            $chosenMp3 = $candidateMp3s[0];
+        }
+        $result['mp3'] = $urlBase . '/' . rawurlencode($chosenMp3);
+        $mp3BaseName = strtolower(pathinfo($chosenMp3, PATHINFO_FILENAME));
     }
 
     foreach ($files as $f) {
@@ -238,15 +264,25 @@ function resolveTrackFiles($folderName, $title) {
         }
         // MP3 (als nog niet gevonden)
         else if (preg_match('/\.mp3$/i', $f)) {
-            $result['mp3'] = $fileUrl;
+            if (empty($mp3BaseName)) {
+                $result['mp3'] = $fileUrl;
+            }
         }
         // Audiobook
-        else if (strpos($fLower, 'audiobook') !== false) {
+        else if (strpos($fLower, 'audiobook') !== false || strpos($fLower, 'audioboek') !== false) {
             $result['audiobook'] = $fileUrl;
         }
         // Reflectie / Reflection
-        else if (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false) {
+        else if (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false || strpos($fLower, 'reglectie') !== false) {
             $result['reflection'] = $fileUrl;
+        }
+        // Intro WAV (zelfde bestandsnaam als mp3 -> speelt vóór mp3) of Outro WAV (andere naam -> speelt ná mp3)
+        else if (preg_match('/\.wav$/i', $f)) {
+            if ($mp3BaseName && $baseName === $mp3BaseName) {
+                $result['introWav'] = $fileUrl;
+            } else if (empty($result['outroWav'])) {
+                $result['outroWav'] = $fileUrl;
+            }
         }
         // Video MOV, MP4 of WebM (met automatische Portrait / Landscape herkenning)
         else if (preg_match('/\.(mov|mp4|webm)$/i', $f)) {
@@ -811,6 +847,8 @@ if ($action === 'get_catalog') {
                 "isHidden" => $trackHiddenBool,
                 "is_hidden" => $trackHiddenBool ? 1 : 0,
                 "mp3" => $media['mp3'],
+                "introWav" => $media['introWav'],
+                "outroWav" => $media['outroWav'],
                 "audiobook" => $media['audiobook'],
                 "reflection" => $media['reflection'],
                 "videoMov" => $media['videoMov'],

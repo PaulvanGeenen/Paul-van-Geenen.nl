@@ -61,6 +61,8 @@ interface Track {
   alwaysUnlocked?: boolean;
   always_unlocked?: number | boolean;
   mp3?: string;
+  introWav?: string;
+  outroWav?: string;
   audiobook?: string;
   reflection?: string;
   coverJpg?: string;
@@ -379,6 +381,8 @@ export const normalizeTrack = (t: Track): Track => {
   return {
     ...t,
     mp3: mp3Url,
+    introWav: sanitizeMediaUrl(t.introWav),
+    outroWav: sanitizeMediaUrl(t.outroWav),
     audiobook: sanitizeMediaUrl(t.audiobook),
     reflection: sanitizeMediaUrl(t.reflection),
     videoMov: sanitizeMediaUrl(t.videoMov) || sanitizeMediaUrl(t.videoLandscape) || sanitizeMediaUrl(t.videoPortrait),
@@ -1052,6 +1056,19 @@ export function Music() {
   const hasRegisteredListenRef = useRef<boolean>(false);
   const activeListenRecordIdRef = useRef<string | number | null>(null);
   const isListenCompletedRef = useRef<boolean>(false);
+  type TrackAudioStage = 'introWav' | 'mp3' | 'outroWav';
+  const trackAudioStageRef = useRef<TrackAudioStage>('mp3');
+  const [trackAudioStage, setTrackAudioStage] = useState<TrackAudioStage>('mp3');
+  const isPlayingWav = trackAudioStage === 'introWav' || trackAudioStage === 'outroWav';
+  const wavStageTimerRef = useRef<any>(null);
+
+  const clearWavStageTimer = () => {
+    if (wavStageTimerRef.current) {
+      clearTimeout(wavStageTimerRef.current);
+      wavStageTimerRef.current = null;
+    }
+  };
+
   const autoplayGestureCleanupRef = useRef<(() => void) | null>(null);
   const [autoAdvanceFade, setAutoAdvanceFade] = useState<{ outgoing: string } | null>(null);
   const autoAdvanceFadeTimerRef = useRef<any>(null);
@@ -1067,6 +1084,7 @@ export function Music() {
   const isEndTransitioningRef = useRef<boolean>(false);
 
   const cancelEndTransition = () => {
+    clearWavStageTimer();
     endTransitionTimersRef.current.forEach(t => clearTimeout(t));
     endTransitionTimersRef.current = [];
     if (isEndTransitioningRef.current) {
@@ -1129,7 +1147,7 @@ export function Music() {
 
     // Registreer als de bezoeker minimaal 10 seconden heeft geluisterd
     // (Als iemand korter dan 10 seconden luistert, wordt er niets opgeslagen; >10s = completed: false)
-    if (!hasRegisteredListenRef.current && currentTrack && t >= 10) {
+    if (!hasRegisteredListenRef.current && trackAudioStageRef.current === 'mp3' && currentTrack && t >= 10) {
       hasRegisteredListenRef.current = true;
       const effectiveFormat = getEffectiveFormat(currentTrack, selectedFormat);
       const savedRating = localStorage.getItem(`krabbels_rating_${currentTrack.id}_${effectiveFormat}`) as 'up' | 'down' | null;
@@ -1946,6 +1964,27 @@ export function Music() {
     return track.mp3;
   };
 
+  const getInitialPlaybackMedia = (
+    track: Track | undefined,
+    format: 'mp3' | 'audiobook' | 'reflection' | 'video'
+  ): { url: string | undefined; stage: TrackAudioStage } => {
+    if (format === 'mp3' && track?.introWav) {
+      return { url: track.introWav, stage: 'introWav' };
+    }
+    return { url: getMediaUrl(track, format), stage: 'mp3' };
+  };
+
+  const getCurrentStageMediaUrl = (
+    track: Track | undefined,
+    format: 'mp3' | 'audiobook' | 'reflection' | 'video'
+  ): string | undefined => {
+    if (format === 'mp3') {
+      if (trackAudioStageRef.current === 'introWav' && track?.introWav) return track.introWav;
+      if (trackAudioStageRef.current === 'outroWav' && track?.outroWav) return track.outroWav;
+    }
+    return getMediaUrl(track, format);
+  };
+
   const effectiveFormat = getEffectiveFormat(currentTrack, selectedFormat);
   const isVideo = effectiveFormat === 'video';
   const effectiveOrientation = orientation;
@@ -2356,6 +2395,7 @@ export function Music() {
   useEffect(() => {
     return () => {
       clearFadeTimer();
+      clearWavStageTimer();
       endTransitionTimersRef.current.forEach(t => clearTimeout(t));
       endTransitionTimersRef.current = [];
       unlockCeremonyTimersRef.current.forEach(t => clearTimeout(t));
@@ -2742,6 +2782,7 @@ export function Music() {
     const isActuallyPlaying = isPlaying && (el ? (!el.paused && !el.ended) : true);
 
     if (isActuallyPlaying) {
+      clearWavStageTimer();
       pausePlaybackWithVolumeRamp(el, 850);
     } else {
       if (autoplayGestureCleanupRef.current) {
@@ -2754,8 +2795,16 @@ export function Music() {
       setIsAutoplayMuted(false);
 
       if (el) {
-        const targetMediaUrl = currentTrack ? getMediaUrl(currentTrack, activeFormat) : undefined;
-        if (targetMediaUrl && (!el.src || el.error || !doesMediaElementMatchUrl(el, targetMediaUrl))) {
+        const needsInitialLoad = !el.src || Boolean(el.error);
+        const initialMedia = currentTrack ? getInitialPlaybackMedia(currentTrack, activeFormat) : { url: undefined, stage: 'mp3' as TrackAudioStage };
+        const targetMediaUrl = needsInitialLoad
+          ? initialMedia.url
+          : (currentTrack ? getCurrentStageMediaUrl(currentTrack, activeFormat) : undefined);
+        if (needsInitialLoad && targetMediaUrl) {
+          trackAudioStageRef.current = initialMedia.stage;
+          setTrackAudioStage(initialMedia.stage);
+        }
+        if (targetMediaUrl && (needsInitialLoad || !doesMediaElementMatchUrl(el, targetMediaUrl))) {
           el.src = targetMediaUrl;
           try {
             el.load();
@@ -2846,7 +2895,9 @@ export function Music() {
       }
     }
 
-    const targetMediaUrl = targetTrack ? getMediaUrl(targetTrack, targetEffectiveFormat) : undefined;
+    const { url: targetMediaUrl, stage: initialStage } = getInitialPlaybackMedia(targetTrack, targetEffectiveFormat);
+    trackAudioStageRef.current = initialStage;
+    setTrackAudioStage(initialStage);
     if (incomingEl && targetMediaUrl) {
       const needsLoad = !incomingEl.src || Boolean(incomingEl.error) || !doesMediaElementMatchUrl(incomingEl, targetMediaUrl);
 
@@ -2875,11 +2926,17 @@ export function Music() {
   // Finalizes React state, URL bar, and tracking metrics when track changes
   const finalizeTrackSwitch = (
     index: number,
-    format?: 'mp3' | 'audiobook' | 'reflection' | 'video'
+    format?: 'mp3' | 'audiobook' | 'reflection' | 'video',
+    stageOverride?: TrackAudioStage
   ) => {
     const targetTrack = tracks[index] || tracks[0];
     const newSelectedFormat = format || selectedFormat || 'mp3';
     const targetEffectiveFormat = getEffectiveFormat(targetTrack, newSelectedFormat);
+
+    if (stageOverride) {
+      trackAudioStageRef.current = stageOverride;
+      setTrackAudioStage(stageOverride);
+    }
 
     if (newSelectedFormat === 'reflection' || targetEffectiveFormat === 'reflection') {
       setShowSubtitleMenu(false);
@@ -2919,7 +2976,7 @@ export function Music() {
     const targetTrack = tracks[index] || tracks[0];
     const newSelectedFormat = format || selectedFormat || 'mp3';
     const targetEffectiveFormat = getEffectiveFormat(targetTrack, newSelectedFormat);
-    const targetMediaUrl = targetTrack ? getMediaUrl(targetTrack, targetEffectiveFormat) : undefined;
+    const { url: targetMediaUrl, stage: initialStage } = getInitialPlaybackMedia(targetTrack, targetEffectiveFormat);
     const activeEl = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
     const targetEncodedUrl = targetMediaUrl ? encodeURI(targetMediaUrl) : '';
     const isAlreadyLoadedOnActiveEl = Boolean(
@@ -2939,6 +2996,11 @@ export function Music() {
     ) {
       setShowNavBar(false);
       resetRatingButtonsTimer();
+      trackAudioStageRef.current = initialStage;
+      setTrackAudioStage(initialStage);
+      hasRegisteredListenRef.current = false;
+      activeListenRecordIdRef.current = null;
+      isListenCompletedRef.current = false;
       try {
         activeEl.currentTime = 0;
       } catch (e) {}
@@ -2975,26 +3037,20 @@ export function Music() {
     }, 2200);
   };
 
-  // Handle Track Ended => Register completed listen in analytics & handle loop mode
-  const playingWavFollowUpRef = useRef<boolean>(false);
-  const [isPlayingWavFollowUp, setIsPlayingWavFollowUp] = useState<boolean>(false);
-  useEffect(() => {
-    playingWavFollowUpRef.current = false;
-    setIsPlayingWavFollowUp(false);
-  }, [currentTrackIndex]);
-
+  // Handle Track Ended => 3-stage playback (introWav -> mp3 -> outroWav), analytics & loop mode
   const handleTrackEnded = async () => {
     if (autoNextTimeoutRef.current) {
       clearTimeout(autoNextTimeoutRef.current);
       autoNextTimeoutRef.current = null;
     }
+    clearWavStageTimer();
 
-    const justFinishedWav = playingWavFollowUpRef.current;
-
-    // Register completed listen event in analytics when the end of the main track is reached (skip after follow-up .wav)
+    const finishedStage = trackAudioStageRef.current;
     const finishedTrack = tracks[currentTrackIndex];
-    if (!justFinishedWav && finishedTrack && !isOwnAnalyticsIgnored()) {
-      const finishedEffectiveFormat = getEffectiveFormat(finishedTrack, selectedFormat);
+    const finishedEffectiveFormat = finishedTrack ? getEffectiveFormat(finishedTrack, selectedFormat) : 'mp3';
+
+    // Register completed listen event in analytics only when the main mp3/track finishes (never for introWav or outroWav)
+    if (finishedStage === 'mp3' && finishedTrack && !isOwnAnalyticsIgnored()) {
       const savedRating = localStorage.getItem(`krabbels_rating_${finishedTrack.id}_${finishedEffectiveFormat}`) as 'up' | 'down' | null;
       const trackDuration = Math.floor(duration || currentTime || 0);
 
@@ -3011,46 +3067,68 @@ export function Music() {
 
     setIsPlaying(false);
 
-    // Check if there is a .wav file next to the .mp3 file; if so, play it before advancing to the next track
-    if (playingWavFollowUpRef.current) {
-      playingWavFollowUpRef.current = false;
-      setIsPlayingWavFollowUp(false);
-    } else if (finishedTrack && getEffectiveFormat(finishedTrack, selectedFormat) !== 'video') {
+    // Stage 1 -> Stage 2: na intro-WAV (zelfde naam als mp3) altijd de hoofd-MP3 afspelen
+    if (finishedStage === 'introWav' && finishedTrack && finishedEffectiveFormat === 'mp3') {
+      const mp3Url = getMediaUrl(finishedTrack, 'mp3');
       const activeAudio = getActiveAudioEl();
-      const currentSrc = activeAudio?.src || '';
-      if (/\.mp3(\?.*)?$/i.test(currentSrc)) {
-        const wavUrl = currentSrc.replace(/\.mp3(\?.*)?$/i, '.wav$1');
-        try {
-          const headRes = await fetch(wavUrl, { method: 'HEAD' });
-          if (headRes.ok && activeAudio) {
-            playingWavFollowUpRef.current = true;
-            setIsPlayingWavFollowUp(true);
-            activeAudio.src = wavUrl;
-            activeAudio.currentTime = 0;
-            activeAudio.muted = isMuted;
-            activeAudio.volume = isMuted ? 0 : volume;
-            await activeAudio.play();
-            setIsPlaying(true);
+      trackAudioStageRef.current = 'mp3';
+      setTrackAudioStage('mp3');
+      savedTimeRef.current = 0;
+      setCurrentTime(0);
 
-            // Preload the next track on the inactive deck (desktop only; iOS keeps Deck A active)
-            if (!isIOS && (loopMode === 'all' || loopMode === 'one')) {
-              const nextIdx = loopMode === 'one' ? currentTrackIndex : getNextTrackIndex();
-              const nextTr = tracks[nextIdx] || tracks[0];
-              const nextEffFmt = getEffectiveFormat(nextTr, selectedFormat);
-              const nextUrl = nextTr && nextEffFmt !== 'video' ? getMediaUrl(nextTr, nextEffFmt) : undefined;
-              const inactiveAudio = getInactiveAudioEl();
-              if (inactiveAudio && nextUrl) {
-                try {
-                  inactiveAudio.src = nextUrl;
-                  inactiveAudio.preload = 'auto';
-                  inactiveAudio.load();
-                } catch (e) {}
-              }
+      if (activeAudio && mp3Url) {
+        try {
+          activeAudio.src = mp3Url;
+          activeAudio.currentTime = 0;
+          activeAudio.muted = isMuted;
+        } catch (e) {}
+
+        if (isIOS) {
+          // Op iOS synchroon starten binnen onEnded zodat Safari autoplay niet blokkeert
+          try {
+            activeAudio.volume = isMuted ? 0 : volume;
+            const p = activeAudio.play();
+            if (p !== undefined) {
+              p.then(() => {
+                setIsPlaying(true);
+              }).catch(() => {
+                shouldAutoPlayRef.current = true;
+              });
+            } else {
+              setIsPlaying(true);
             }
-            return;
-          }
+          } catch (e) {}
+        } else {
+          // Buffer alvast tijdens de 1s pauze (zelfde afbeelding blijft zichtbaar)
+          try {
+            activeAudio.load();
+          } catch (e) {}
+          wavStageTimerRef.current = setTimeout(() => {
+            wavStageTimerRef.current = null;
+            startPlaybackWithVolumeRamp(activeAudio, 400);
+          }, 1000);
+        }
+        return;
+      }
+    }
+
+    // Stage 2 -> Stage 3: na de MP3 eventuele outro-WAV (andere bestandsnaam in zelfde map) afspelen
+    if (finishedStage === 'mp3' && finishedTrack && finishedEffectiveFormat === 'mp3' && finishedTrack.outroWav) {
+      const activeAudio = getActiveAudioEl();
+      if (activeAudio) {
+        trackAudioStageRef.current = 'outroWav';
+        setTrackAudioStage('outroWav');
+        try {
+          activeAudio.src = finishedTrack.outroWav;
+          activeAudio.currentTime = 0;
+          activeAudio.muted = isMuted;
+          activeAudio.volume = isMuted ? 0 : volume;
+          await activeAudio.play();
+          setIsPlaying(true);
+          return;
         } catch {
-          // No .wav file or network error; proceed to next track normally
+          trackAudioStageRef.current = 'mp3';
+          setTrackAudioStage('mp3');
         }
       }
     }
@@ -3092,7 +3170,7 @@ export function Music() {
       const targetFormat = selectedFormat;
       const targetTrack = tracks[targetIndex] || tracks[0];
       const targetEffectiveFormat = getEffectiveFormat(targetTrack, targetFormat);
-      const targetMediaUrl = targetTrack ? getMediaUrl(targetTrack, targetEffectiveFormat) : undefined;
+      const { url: targetMediaUrl, stage: targetInitialStage } = getInitialPlaybackMedia(targetTrack, targetEffectiveFormat);
 
       if (loopMode === 'all') {
         isDirectVideoRequested.current = false;
@@ -3102,6 +3180,8 @@ export function Music() {
       // (Niet eerst muted=true afspelen en 3s later unmuten + currentTime=0 doen, want dat breekt iOS Bluetooth audio!)
       if (isIOS && targetEffectiveFormat !== 'video' && activeAudioForIos && targetMediaUrl) {
         savedTimeRef.current = 0;
+        trackAudioStageRef.current = targetInitialStage;
+        setTrackAudioStage(targetInitialStage);
         try {
           const encoded = encodeURI(targetMediaUrl);
           const isDifferent =
@@ -3129,81 +3209,13 @@ export function Music() {
       }
 
       cancelEndTransition();
-      if (justFinishedWav) {
-        // Wav -> Mp3 transition: keep visual fade-out & fade-in, and independently force a 1s audio pause
-        isEndTransitioningRef.current = true;
-        setShowNavBar(false);
-        setEndTransitionPhase('fadingOut');
-
-        if (!isIOS && targetEffectiveFormat !== 'video' && targetMediaUrl) {
-          const inactiveEl = getInactiveAudioEl();
-          if (inactiveEl && inactiveEl.src) {
-            const encoded = encodeURI(targetMediaUrl);
-            const matchesPreloaded =
-              inactiveEl.src === targetMediaUrl ||
-              inactiveEl.src.endsWith(encoded) ||
-              decodeURIComponent(inactiveEl.src) === decodeURIComponent(targetMediaUrl);
-            if (matchesPreloaded) {
-              activeDeckRef.current = activeDeckRef.current === 'A' ? 'B' : 'A';
-            }
-          }
-        }
-
-        const tAudio = setTimeout(() => {
-          shouldAutoPlayRef.current = true;
-          const el = targetEffectiveFormat === 'video' ? videoRef.current : getActiveAudioEl();
-          if (el && targetMediaUrl) {
-            if (isIOS && targetEffectiveFormat !== 'video') {
-              // Op iOS speelt het nummer al ongemute op Deck A vanaf onEnded
-              if (el.paused) {
-                startPlaybackWithVolumeRamp(el, 900);
-              } else {
-                setIsPlaying(true);
-              }
-            } else {
-              const encoded = encodeURI(targetMediaUrl);
-              const isDifferent =
-                !el.src ||
-                (el.src !== targetMediaUrl &&
-                  !el.src.endsWith(encoded) &&
-                  decodeURIComponent(el.src) !== decodeURIComponent(targetMediaUrl));
-              try {
-                if (isDifferent) {
-                  el.src = targetMediaUrl;
-                }
-                el.currentTime = 0;
-              } catch (e) {}
-              savedTimeRef.current = 0;
-              startPlaybackWithVolumeRamp(el, 900);
-            }
-          }
-        }, 1000);
-
-        const tSwitch = setTimeout(() => {
-          finalizeTrackSwitch(targetIndex, targetFormat);
-          setShowNavBar(false);
-          setEndTransitionPhase('fadingIn');
-
-          const tFadeIn = setTimeout(() => {
-            isEndTransitioningRef.current = false;
-            setEndTransitionPhase('idle');
-            endTransitionTimersRef.current = [];
-          }, END_FADE_IN_MS);
-
-          endTransitionTimersRef.current.push(tFadeIn);
-        }, END_FADE_OUT_MS);
-
-        endTransitionTimersRef.current = [tAudio, tSwitch];
-        return;
-      }
-
       isEndTransitioningRef.current = true;
       setShowNavBar(false);
       setEndTransitionPhase('fadingOut');
 
       // Stap A: na fade-out (scherm zwart) wisselen we stil naar het nieuwe nummer en laden de media voor
       const tSwitch = setTimeout(() => {
-        finalizeTrackSwitch(targetIndex, targetFormat);
+        finalizeTrackSwitch(targetIndex, targetFormat, targetInitialStage);
         setShowNavBar(false);
 
         if (targetMediaUrl && !(isIOS && targetEffectiveFormat !== 'video')) {
@@ -3491,8 +3503,16 @@ export function Music() {
           } catch (err) {}
         }
         const activeFmt = getEffectiveFormat(currentTrack, selectedFormat);
-        const targetMediaUrl = currentTrack ? getMediaUrl(currentTrack, activeFmt) : undefined;
-        if (targetMediaUrl && (!activeEl.src || activeEl.error || !doesMediaElementMatchUrl(activeEl, targetMediaUrl))) {
+        const needsInitialLoad = !activeEl.src || Boolean(activeEl.error);
+        const initialMedia = currentTrack ? getInitialPlaybackMedia(currentTrack, activeFmt) : { url: undefined, stage: 'mp3' as TrackAudioStage };
+        const targetMediaUrl = needsInitialLoad
+          ? initialMedia.url
+          : (currentTrack ? getCurrentStageMediaUrl(currentTrack, activeFmt) : undefined);
+        if (needsInitialLoad && targetMediaUrl) {
+          trackAudioStageRef.current = initialMedia.stage;
+          setTrackAudioStage(initialMedia.stage);
+        }
+        if (targetMediaUrl && (needsInitialLoad || !doesMediaElementMatchUrl(activeEl, targetMediaUrl))) {
           activeEl.src = targetMediaUrl;
           try {
             activeEl.load();
@@ -5828,7 +5848,7 @@ export function Music() {
               {Boolean(
                 phase === 'player' &&
                 !isCarMode &&
-                !isPlayingWavFollowUp &&
+                !isPlayingWav &&
                 currentTrack &&
                 !isSwiping &&
                 !isSwipingRelease &&
@@ -5923,8 +5943,16 @@ export function Music() {
                           } catch (err) {}
                         }
                         const activeFmt = getEffectiveFormat(currentTrack, selectedFormat);
-                        const targetMediaUrl = currentTrack ? getMediaUrl(currentTrack, activeFmt) : undefined;
-                        if (targetMediaUrl && (!activeEl.src || activeEl.error || !doesMediaElementMatchUrl(activeEl, targetMediaUrl))) {
+                        const needsInitialLoad = !activeEl.src || Boolean(activeEl.error);
+                        const initialMedia = currentTrack ? getInitialPlaybackMedia(currentTrack, activeFmt) : { url: undefined, stage: 'mp3' as TrackAudioStage };
+                        const targetMediaUrl = needsInitialLoad
+                          ? initialMedia.url
+                          : (currentTrack ? getCurrentStageMediaUrl(currentTrack, activeFmt) : undefined);
+                        if (needsInitialLoad && targetMediaUrl) {
+                          trackAudioStageRef.current = initialMedia.stage;
+                          setTrackAudioStage(initialMedia.stage);
+                        }
+                        if (targetMediaUrl && (needsInitialLoad || !doesMediaElementMatchUrl(activeEl, targetMediaUrl))) {
                           activeEl.src = targetMediaUrl;
                           try {
                             activeEl.load();
