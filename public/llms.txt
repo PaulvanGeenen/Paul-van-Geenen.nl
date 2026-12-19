@@ -1,0 +1,36 @@
+# Lion Books Publishing
+
+> Lion Books Publishing is het uitgeversfonds en muzieklabel van de Nederlandse schrijver en muzikant Paul van Geenen (artiestennaam voor muziek: ROAR). De website bundelt zijn vierdelige, waargebeurde boekenreeks met interactieve QR-code-soundtracks, leesfragmenten, een digitaal inkijkexemplaar, logboek en muziekalbums.
+
+Website: https://lionbooks.nl/ (ook bereikbaar via https://paulvangeenen.nl/)
+
+## Boeken van Paul van Geenen
+
+- [Overzicht van alle boeken](https://lionbooks.nl/boeken)
+- [Koester het Leven: de weg ernaartoe](https://lionbooks.nl/boeken/koester-het-leven-de-weg-ernaartoe): Deel 1 — *Het begin van een reis*. Waarom Paul begon met schrijven: de ontstaansgeschiedenis, de tumor en Angelica's boekje "Papa, vertel eens...".
+- [Koester het Leven: mijn eerste 21 jaar](https://lionbooks.nl/boeken/koester-het-leven-de-eerste-21-jaar): Deel 2 — *De vorming van een zwijger*. Jeugd, couveuse, blikseminslag in 1965, de stilte en de vlucht in het kerkorgel en computercode.
+- [De Geboorte van de Leeuw](https://lionbooks.nl/boeken/de-geboorte-van-de-leeuw): Deel 3 — *Kille toetsen en brandend parket*. Een waargebeurd verhaal, geschreven als een roman, over een negentienjarige jongen die leert dansen en zijn rug leert rechten.
+- [De Echo — Veertig jaar van zwijgen](https://lionbooks.nl/boeken/de-echo): Deel 4 — *Veertig jaar van zwijgen*. Memoires over een 21-jarige kerkorganist, de onuitgesproken liefde voor Luna, hyperrealistische foto's en vlinder-QR-codes met een zorgvuldig gekozen soundtrack.
+
+## Inkijkexemplaar & Achtergronden
+
+- [Inkijkexemplaar: De Geboorte van de Leeuw](https://lionbooks.nl/inkijkexemplaar/de-geboorte-van-de-leeuw): Digitaal inkijkexemplaar inclusief proloog en de eerste hoofdstukken.
+- [De Echo — Achter de schermen](https://lionbooks.nl/de-echo): Verhalen achter de hoofdstukken *De leeuw in de kerk*, *Luna als eigen personage* en *Hoofdstuk 10 – De Demon ontwaakt*.
+- [Leesfragmenten](https://lionbooks.nl/fragmenten): Geselecteerde fragmenten uit de boekenreeks.
+- [MRI-scan](https://lionbooks.nl/mri-scan): Interactieve achtergrond bij *Koester het Leven: de weg ernaartoe*.
+
+## Muziek (ROAR & Paul van Geenen)
+
+- [Muziek & Soundtracks](https://lionbooks.nl/music): Muziekspeler met boek-soundtracks en albums onder het label Lion Books Publishing & muziek door ROAR.
+- [Under Black Neon — ROAR](https://lionbooks.nl/music?album=Under%20Black%20Neon): Album van ROAR.
+- [Echoes of Christmas](https://lionbooks.nl/music?album=Echoes%20of%20Christmas): Kerstalbum.
+- [De Echo Soundtrack](https://lionbooks.nl/music?album=De%20Echo): Soundtrack behorend bij het boek *De Echo*.
+- [De Geboorte van de Leeuw Soundtrack](https://lionbooks.nl/music?album=De%20Geboorte%20van%20de%20Leeuw): Soundtrack behorend bij *De Geboorte van de Leeuw*.
+
+## Over de auteur & Contact
+
+- [Over Paul van Geenen](https://lionbooks.nl/over-mij): Biografie van Paul van Geenen — schrijver, organist en muzikant (ROAR).
+- [Logboek](https://lionbooks.nl/logboek): Actuele aantekeningen en updates rondom de boeken en muziek.
+- [Contact](https://lionbooks.nl/contact): Contactformulier voor vragen, lezingen of media.
+- [Privacybeleid](https://lionbooks.nl/privacy): Privacy-informatie.
+- [Sitemap (XML)](https://lionbooks.nl/sitemap.xml)

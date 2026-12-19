@@ -59,6 +59,7 @@ import { AudioProvider, useAudio } from './context/AudioContext';
 import { LionBooksIntro, requestAutoFullscreenOnce } from './components/ui/LionBooksIntro';
 import { LogboekOverlay } from './components/LogboekOverlay';
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere';
+import { SeoHead } from './components/SeoHead';
 import { decodeLogboekShareCode, openLogboekOverlay } from './lib/logboek';
 
 function LogboekDirectRoute() {
@@ -201,6 +202,7 @@ export default function App() {
   return (
     <AudioProvider>
       <Router>
+        <SeoHead />
         <ChristmasAtmosphere />
         <LionBooksIntro />
         <GlobalLogboekOverlay />

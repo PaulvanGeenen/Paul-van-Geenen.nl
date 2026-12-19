@@ -2,9 +2,11 @@
   RewriteEngine On
   RewriteBase /
   RewriteRule ^index\.html$ - [L]
+  RewriteRule ^sitemap\.xml$ /api/sitemap.php [L,QSA]
+  RewriteRule ^$ /api/og_render.php [L,QSA]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^(logboek(/.*)?|music(/.*)?|@music(/.*)?|inkijkexemplaar(/.*)?)$ /api/og_render.php [L,QSA]
+  RewriteRule ^(boeken(/.*)?|de-echo/?|fragmenten/?|over-mij/?|contact/?|mri-scan/?|privacy/?|logboek(/.*)?|music(/.*)?|@music(/.*)?|inkijkexemplaar(/.*)?)$ /api/og_render.php [L,QSA]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule . /index.html [L]

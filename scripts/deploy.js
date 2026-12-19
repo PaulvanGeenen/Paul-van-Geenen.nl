@@ -284,7 +284,7 @@ async function deploy() {
       );
     }
 
-    // 4. Upload .htaccess & manifest.json
+    // 4. Upload .htaccess, manifest.json, robots.txt & llms.txt
     const localHtaccess = path.join(DIST_DIR, '.htaccess');
     if (fs.existsSync(localHtaccess)) {
       await sftp.fastPut(localHtaccess, `${REMOTE_ROOT}/.htaccess`);
@@ -294,6 +294,16 @@ async function deploy() {
     if (fs.existsSync(localManifest)) {
       await sftp.fastPut(localManifest, `${REMOTE_ROOT}/manifest.json`);
       console.log('✅ manifest.json geüpload');
+    }
+    const localRobots = path.join(DIST_DIR, 'robots.txt');
+    if (fs.existsSync(localRobots)) {
+      await sftp.fastPut(localRobots, `${REMOTE_ROOT}/robots.txt`);
+      console.log('✅ robots.txt geüpload');
+    }
+    const localLlms = path.join(DIST_DIR, 'llms.txt');
+    if (fs.existsSync(localLlms)) {
+      await sftp.fastPut(localLlms, `${REMOTE_ROOT}/llms.txt`);
+      console.log('✅ llms.txt geüpload');
     }
 
     // 5. Upload index.html (as the final atomic step so users get new assets seamlessly)

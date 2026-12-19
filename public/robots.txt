@@ -1,0 +1,32 @@
+User-agent: *
+Allow: /
+Disallow: /beheer
+Disallow: /beheer/
+Disallow: /api/
+
+User-agent: GPTBot
+Allow: /
+Disallow: /beheer
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /beheer
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /beheer
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /beheer
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /beheer
+Disallow: /api/
+
+Sitemap: https://lionbooks.nl/sitemap.xml
