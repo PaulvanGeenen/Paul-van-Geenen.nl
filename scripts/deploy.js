@@ -305,6 +305,12 @@ async function deploy() {
       await sftp.fastPut(localLlms, `${REMOTE_ROOT}/llms.txt`);
       console.log('✅ llms.txt geüpload');
     }
+    for (const f of fs.readdirSync(DIST_DIR)) {
+      if (/^google[a-z0-9]+\.html$/i.test(f)) {
+        await sftp.fastPut(path.join(DIST_DIR, f), `${REMOTE_ROOT}/${f}`);
+        console.log(`✅ ${f} geüpload`);
+      }
+    }
 
     // 5. Upload index.html (as the final atomic step so users get new assets seamlessly)
     console.log('\n4. Live zetten van index.html...');
