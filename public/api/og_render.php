@@ -177,6 +177,93 @@ function replaceMetaTag(string $html, string $pattern, string $replacement): str
     return preg_replace_callback($pattern, fn() => $replacement, $html);
 }
 
+function prepareOgImage(string $imageUrl, string $defaultOrigin = 'https://lionbooks.nl'): array {
+    $result = ['url' => $imageUrl, 'width' => null, 'height' => null];
+    try {
+        $wwwDir = realpath(dirname(__DIR__));
+        if (!$wwwDir) return $result;
+
+        $parsedPath = parse_url($imageUrl, PHP_URL_PATH) ?: '';
+        if ($parsedPath === '') return $result;
+
+        $relPath = ltrim(rawurldecode($parsedPath), '/');
+        $candidate = realpath($wwwDir . '/' . $relPath);
+        if (!$candidate || !str_starts_with($candidate, $wwwDir . DIRECTORY_SEPARATOR) || !is_file($candidate)) {
+            return $result;
+        }
+
+        $info = @getimagesize($candidate);
+        if ($info && !empty($info[0]) && !empty($info[1])) {
+            $result['width'] = (int)$info[0];
+            $result['height'] = (int)$info[1];
+        }
+
+        $size = @filesize($candidate);
+        if ($size !== false && $size > 220 * 1024 && function_exists('imagecreatetruecolor') && function_exists('imagejpeg')) {
+            $cacheDir = $wwwDir . '/images/og';
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0755, true);
+            }
+            $cacheFile = md5($relPath) . '.jpg';
+            $cachePath = $cacheDir . '/' . $cacheFile;
+            $srcMtime = @filemtime($candidate) ?: 0;
+
+            if (!is_file($cachePath) || (@filemtime($cachePath) ?: 0) < $srcMtime) {
+                $ext = strtolower(pathinfo($candidate, PATHINFO_EXTENSION));
+                $srcImg = null;
+                if ($ext === 'jpg' || $ext === 'jpeg') $srcImg = @imagecreatefromjpeg($candidate);
+                elseif ($ext === 'png') $srcImg = @imagecreatefrompng($candidate);
+                elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) $srcImg = @imagecreatefromwebp($candidate);
+
+                if ($srcImg && $result['width'] && $result['height']) {
+                    $origW = $result['width'];
+                    $origH = $result['height'];
+                    $maxSide = 1000;
+                    if ($origW > $maxSide || $origH > $maxSide) {
+                        if ($origW >= $origH) {
+                            $newW = $maxSide;
+                            $newH = max(1, (int)round($origH * ($maxSide / $origW)));
+                        } else {
+                            $newH = $maxSide;
+                            $newW = max(1, (int)round($origW * ($maxSide / $origH)));
+                        }
+                    } else {
+                        $newW = $origW;
+                        $newH = $origH;
+                    }
+
+                    $dstImg = @imagecreatetruecolor($newW, $newH);
+                    if ($dstImg) {
+                        $bg = @imagecolorallocate($dstImg, 12, 10, 9);
+                        if ($bg !== false) @imagefill($dstImg, 0, 0, $bg);
+                        @imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $newW, $newH, $origW, $origH);
+                        @imagejpeg($dstImg, $cachePath, 80);
+                        @imagedestroy($dstImg);
+                    }
+                    @imagedestroy($srcImg);
+                }
+            }
+
+            if (is_file($cachePath) && (@filesize($cachePath) ?: PHP_INT_MAX) < $size) {
+                $cacheInfo = @getimagesize($cachePath);
+                if ($cacheInfo && !empty($cacheInfo[0]) && !empty($cacheInfo[1])) {
+                    $result['width'] = (int)$cacheInfo[0];
+                    $result['height'] = (int)$cacheInfo[1];
+                }
+                $parsedOrigin = '';
+                $pScheme = parse_url($imageUrl, PHP_URL_SCHEME);
+                $pHost = parse_url($imageUrl, PHP_URL_HOST);
+                if ($pScheme && $pHost) {
+                    $parsedOrigin = $pScheme . '://' . $pHost;
+                }
+                $result['url'] = ($parsedOrigin ?: $defaultOrigin) . '/images/og/' . $cacheFile;
+            }
+        }
+    } catch (Throwable $e) {}
+
+    return $result;
+}
+
 function applyOgMeta(string $html, ?string $title, ?string $description, ?string $imageUrl, string $pageUrl, ?string $siteName = null): string {
     if ($siteName !== null && $siteName !== '') {
         $sn = esc($siteName);
@@ -207,8 +294,10 @@ function applyOgMeta(string $html, ?string $title, ?string $description, ?string
     $html = replaceMetaTag($html, '/<meta\s+name="twitter:url"\s+content="[^"]*"\s*\/?>/i', "<meta name=\"twitter:url\" content=\"{$u}\" />");
 
     if ($imageUrl !== null && $imageUrl !== '') {
-        $img = esc($imageUrl);
-        $ext = strtolower(pathinfo(parse_url($imageUrl, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
+        $prepared = prepareOgImage($imageUrl);
+        $finalUrl = $prepared['url'];
+        $img = esc($finalUrl);
+        $ext = strtolower(pathinfo(parse_url($finalUrl, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
         $mime = ($ext === 'png') ? 'image/png' : (($ext === 'webp') ? 'image/webp' : 'image/jpeg');
 
         $html = replaceMetaTag($html, '/<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i', "<meta property=\"og:image\" content=\"{$img}\" />");
@@ -218,8 +307,16 @@ function applyOgMeta(string $html, ?string $title, ?string $description, ?string
             $tAlt = esc($title);
             $html = replaceMetaTag($html, '/<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i', "<meta property=\"og:image:alt\" content=\"{$tAlt}\" />");
         }
-        $html = replaceMetaTag($html, '/<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i', '');
-        $html = replaceMetaTag($html, '/<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i', '');
+        $html = replaceMetaTag(
+            $html,
+            '/<meta\s+property="og:image:width"\s+content="[^"]*"\s*\/?>/i',
+            $prepared['width'] ? "<meta property=\"og:image:width\" content=\"{$prepared['width']}\" />" : ''
+        );
+        $html = replaceMetaTag(
+            $html,
+            '/<meta\s+property="og:image:height"\s+content="[^"]*"\s*\/?>/i',
+            $prepared['height'] ? "<meta property=\"og:image:height\" content=\"{$prepared['height']}\" />" : ''
+        );
         $html = replaceMetaTag($html, '/<meta\s+itemprop="image"\s+content="[^"]*"\s*\/?>/i', "<meta itemprop=\"image\" content=\"{$img}\" />");
         $html = replaceMetaTag($html, '/<link\s+rel="image_src"\s+href="[^"]*"\s*\/?>/i', "<link rel=\"image_src\" href=\"{$img}\" />");
         $html = replaceMetaTag($html, '/<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i', "<meta name=\"twitter:image\" content=\"{$img}\" />");
@@ -542,7 +639,7 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
                 ];
                 $semanticHtml = '<h1>' . esc($trackTitle) . '</h1><p>' . esc($ogDesc) . '</p>' . buildNavFooterHtml($canonicalOrigin);
                 $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $canonicalUrl, $albumTitle);
-                $html = injectSeo($html, $canonicalUrl, $jsonLd, $semanticHtml, 'music.song');
+                $html = injectSeo($html, $canonicalUrl, $jsonLd, $semanticHtml, 'website');
                 $handled = true;
             }
         } catch (Throwable $e) {}
@@ -575,12 +672,13 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
                     || str_contains($lowerDesc, 'boek')
                     || str_contains($lowerDesc, 'book');
 
-                $ogTitle = $isBookAlbum ? "{$albumTitle} — Album" : "{$albumTitle} — ROAR";
+                $artistName = trim((string)($alb['artist'] ?? '')) ?: ($isBookAlbum ? 'Paul van Geenen' : 'ROAR');
+                $ogTitle = $isBookAlbum ? "{$albumTitle} — Album" : "{$albumTitle} — {$artistName}";
                 $ogDesc = $rawDesc !== ''
                     ? mb_substr($rawDesc, 0, 180)
                     : ($isBookAlbum
                         ? ($isNlOrBe ? "Luister naar het album \"{$albumTitle}\"" : "Listen to the album \"{$albumTitle}\"")
-                        : ($isNlOrBe ? "Luister naar het album \"{$albumTitle}\" van ROAR" : "Listen to the album \"{$albumTitle}\" by ROAR"));
+                        : ($isNlOrBe ? "Luister naar het album \"{$albumTitle}\" van {$artistName}" : "Listen to the album \"{$albumTitle}\" by {$artistName}"));
 
                 $ogImage = null;
                 if (!empty($alb['cover'])) {
@@ -623,7 +721,6 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
                 } catch (Throwable $e) {}
 
                 $canonicalUrl = "{$albOrigin}/music?album=" . rawurlencode($albumTitle);
-                $artistName = trim((string)($alb['artist'] ?? '')) ?: ($isBookAlbum ? 'Paul van Geenen' : 'ROAR');
                 $jsonLd = [
                     '@context' => 'https://schema.org',
                     '@type' => 'MusicAlbum',
@@ -652,7 +749,7 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
                     . buildNavFooterHtml($canonicalOrigin);
 
                 $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $albOrigin . $reqUri, $albumTitle);
-                $html = injectSeo($html, $canonicalUrl, $jsonLd, $semanticHtml, 'music.album');
+                $html = injectSeo($html, $canonicalUrl, $jsonLd, $semanticHtml, 'website');
                 $handled = true;
             }
         } catch (Throwable $e) {}
