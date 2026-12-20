@@ -30,3 +30,4 @@ Disallow: /beheer
 Disallow: /api/
 
 Sitemap: https://lionbooks.nl/sitemap.xml
+Sitemap: https://paulvangeenen.nl/sitemap.xml

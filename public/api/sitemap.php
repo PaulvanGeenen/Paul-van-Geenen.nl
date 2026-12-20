@@ -5,9 +5,14 @@
  */
 
 header("Content-Type: application/xml; charset=UTF-8");
-header("Cache-Control: public, max-age=3600");
+header("Vary: Host");
+header("Cache-Control: no-cache, no-store, must-revalidate");
 
-$base = 'https://lionbooks.nl';
+$rawHost = strtolower(trim((string)($_SERVER['HTTP_HOST'] ?? 'lionbooks.nl')));
+$rawHost = preg_replace('/:\d+$/', '', $rawHost);
+$allowedHosts = ['lionbooks.nl', 'www.lionbooks.nl', 'paulvangeenen.nl', 'www.paulvangeenen.nl'];
+$safeHost = in_array($rawHost, $allowedHosts, true) ? $rawHost : 'lionbooks.nl';
+$base = 'https://' . $safeHost;
 $today = date('Y-m-d');
 
 $urls = [
