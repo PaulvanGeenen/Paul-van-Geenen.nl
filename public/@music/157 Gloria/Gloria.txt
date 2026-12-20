@@ -1,0 +1,44 @@
+Style: Gregorian chant meets Jean-Michel Jarre, pure monophonic female choir, slow and breathy, ancient sacred melody, deep analog synthesizer pads, warm and spacious, long evolving drones, soft analog arpeggios, slow cascading sequences, subtle pulsing arpeggio layers, massive cathedral reverb, huge church acoustics, long natural echoes, sound of a vast stone cathedral, cosmic and weightless atmosphere, soft bell-like synth accents, no drums, no percussion, meditative and floating, late 70s electronic warmth, polished but organic, strong spatial depth
+
+Lyrics:
+[verse]
+Gloria in excelsis Deo
+Et in terra pax hominibus
+Bonae voluntatis
+Gloria in excelsis Deo
+
+[chorus]
+Laudamus te
+Benedicimus te
+Adoramus te
+Glorificamus te
+
+[verse]
+Gratias agimus tibi
+Propter magnam gloriam tuam
+Domine Deus, Rex caelestis
+Domine Fili unigenite
+
+[chorus]
+Jesu Christe
+Domine Deus, Agnus Dei
+Filius Patris
+Qui tollis peccata mundi
+
+[verse]
+Miserere nobis
+Qui tollis peccata mundi
+Suscipe deprecationem nostram
+Qui sedes ad dexteram Patris
+
+[chorus]
+Miserere nobis
+Quoniam tu solus Sanctus
+Tu solus Dominus
+Tu solus Altissimus
+
+[verse]
+Jesu Christe
+Cum Sancto Spiritu
+In gloria Dei Patris
+Amen
