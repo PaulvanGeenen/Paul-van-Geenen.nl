@@ -46,6 +46,7 @@ import { SlideshowStudio } from '../components/SlideshowStudio';
 import { VideoCompressorStudio } from '../components/VideoCompressorStudio';
 import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
+import { ShareLinkStudio } from '../components/ShareLinkStudio';
 import { useChristmasTheme, setChristmasAdminPreview } from '../lib/christmasTheme';
 
 interface QRCodeData {
@@ -268,7 +269,7 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1473,6 +1474,22 @@ export function Admin() {
               >
                 <Lock className={cn("w-3.5 h-3.5", activeTab === 'track_locks' ? "text-black" : "text-earth-gold")} />
                 <span>Sloten & SoundTracks Beheer</span>
+              </button>
+
+              {/* DEELLINK CONFIGURATOR & BEZOEKERSCHECK SHORTCUT PILL */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('share_links')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'share_links'
+                    ? "bg-earth-gold text-black border-earth-gold font-bold shadow-lg shadow-earth-gold/25"
+                    : "bg-white/5 border-earth-gold/40 text-white/95 hover:border-earth-gold hover:bg-earth-gold/15"
+                )}
+                title="Stel een gecontroleerde album- of nummer-deellink samen en bekijk hem als nieuwe bezoeker"
+              >
+                <Share2 className={cn("w-3.5 h-3.5", activeTab === 'share_links' ? "text-black" : "text-earth-gold")} />
+                <span>Deellink Maken</span>
               </button>
 
               {/* LOGBOEK BEHEER SHORTCUT PILL */}
@@ -4129,6 +4146,11 @@ export function Admin() {
         {/* TAB 11: SOCIAL MEDIA (FACEBOOK SCHRIJVERSPAGINA & INSTAGRAM) */}
         {activeTab === 'social' && !loading && (
           <SocialComposer />
+        )}
+
+        {/* TAB 11B: DEELLINK CONFIGURATOR & BEZOEKERSCHECK */}
+        {activeTab === 'share_links' && !loading && (
+          <ShareLinkStudio />
         )}
 
         {/* TAB 12: INKIJKEXEMPLAAR STATISTIEKEN */}

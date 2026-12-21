@@ -66,11 +66,40 @@ export function generateBookGuid(): string {
 }
 
 /**
+ * Check if the current URL explicitly requests a clean "New Visitor" preview (`as_visitor=1`).
+ * When active, Admin privileges and previously stored localStorage unlocks are ignored non-destructively.
+ */
+export function isVisitorPreviewUrl(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const p = new URLSearchParams(window.location.search);
+    return p.get('as_visitor') === '1' || p.get('visitor_preview') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function doesUrlGuidUnlockAlbum(albumConfig?: AlbumLockConfig | null): boolean {
+  if (typeof window === 'undefined' || !albumConfig) return false;
+  try {
+    const p = new URLSearchParams(window.location.search);
+    const raw = (p.get('guid') || p.get('code') || '').trim().toLowerCase();
+    if (!raw) return false;
+    const g24 = String(albumConfig.guid_24h ?? albumConfig.guid24h ?? '').trim().toLowerCase();
+    const gUnl = String(albumConfig.guid_unlimited ?? albumConfig.guidUnlimited ?? '').trim().toLowerCase();
+    return (Boolean(g24) && g24 === raw) || (Boolean(gUnl) && gUnl === raw);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Check if the current browser belongs to an Admin reader.
  * Automatically set when logging into /admin, and can be toggled in the Admin Locks screen.
  */
 export function isAdminUser(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isVisitorPreviewUrl()) return false;
   try {
     const explicit = localStorage.getItem(ADMIN_USER_FLAG_KEY);
     if (explicit === 'true') return true;
@@ -329,7 +358,11 @@ export interface GuidApplyResult {
  *   - If NOT currently active for this reader: unlocks all tracks of that book indefinitely.
  *   - If ALREADY active for this reader: locks all tracks of that book again EXCEPT the tracks the reader personally unlocked via QR codes + always_unlocked tracks!
  */
-export function applyBookGuidCode(rawCode: string, albums: AlbumLockConfig[]): GuidApplyResult {
+export function applyBookGuidCode(
+  rawCode: string,
+  albums: AlbumLockConfig[],
+  ensureUnlockedOnly: boolean = false
+): GuidApplyResult {
   const code = (rawCode || '').trim();
   if (!code) {
     return {
@@ -340,6 +373,38 @@ export function applyBookGuidCode(rawCode: string, albums: AlbumLockConfig[]): G
   }
 
   const codeLower = code.toLowerCase();
+
+  // In non-destructive visitor preview mode, validate the GUID without modifying localStorage
+  if (isVisitorPreviewUrl()) {
+    for (const alb of albums) {
+      const guidUnlimited = String(alb.guid_unlimited ?? alb.guidUnlimited ?? '').trim();
+      const guid24h = String(alb.guid_24h ?? alb.guid24h ?? '').trim();
+      if (guidUnlimited && guidUnlimited.toLowerCase() === codeLower) {
+        return {
+          success: true,
+          action: 'unlocked_unlimited',
+          albumTitle: alb.title,
+          albumId: alb.id,
+          message: `Alle SoundTracks van "${alb.title || 'dit boek'}" zijn via deze link geopend!`
+        };
+      }
+      if (guid24h && guid24h.toLowerCase() === codeLower) {
+        return {
+          success: true,
+          action: 'unlocked_24h',
+          albumTitle: alb.title,
+          albumId: alb.id,
+          message: `Alle SoundTracks van "${alb.title || 'dit boek'}" zijn via deze link voor 24 uur geopend!`
+        };
+      }
+    }
+    return {
+      success: false,
+      action: 'invalid',
+      message: 'Deze code is ongeldig of niet meer actief.'
+    };
+  }
+
   const map = getStoredBookGuidsMap();
   const now = Date.now();
 
@@ -351,7 +416,7 @@ export function applyBookGuidCode(rawCode: string, albums: AlbumLockConfig[]): G
     // 1. Check Unlimited GUID match
     if (guidUnlimited && guidUnlimited.toLowerCase() === codeLower) {
       const currentlyActive = isBookUnlimitedGuidActive(alb);
-      if (currentlyActive) {
+      if (currentlyActive && !ensureUnlockedOnly) {
         // Reader entered the unlimited GUID again while open -> close locks again (except personally QR-unlocked tracks)!
         for (const k of keys) {
           if (map[k]) {
@@ -565,6 +630,17 @@ export function isTrackUnlocked(
   // Rule 1: Track is configured as "Never Locked" (always_unlocked = 1)
   if (isTrackAlwaysUnlocked(track, albumConfig)) {
     return true;
+  }
+
+  // Visitor Preview override (`?as_visitor=1`): simulate a brand-new visitor without wiping localStorage
+  if (isVisitorPreviewUrl()) {
+    if (albumConfig && !isAlbumLocksEnabled(albumConfig)) {
+      return true;
+    }
+    if (doesUrlGuidUnlockAlbum(albumConfig)) {
+      return true;
+    }
+    return false;
   }
 
   // Rule 2: Admin vs Non-Admin Reader lock switches per book

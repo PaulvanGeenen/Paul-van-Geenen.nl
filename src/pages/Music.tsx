@@ -22,6 +22,7 @@ import {
   setLockSystemEnabled,
   isTrackUnlocked,
   isAlbumLocksEnabled,
+  isVisitorPreviewUrl,
   isBook24hGuidActive,
   getBook24hGuidRemainingMs,
   isBookUnlimitedGuidActive,
@@ -510,6 +511,8 @@ const checkHasDirectVideoRequest = (): boolean => {
   if (typeof window === 'undefined') return false;
   try {
     const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('media') === 'audio') return false;
+    if (urlParams.get('media') === 'video') return true;
     // 1. YouTube-style encrypted share code (?v=...)
     const vParam = urlParams.get('v');
     if (vParam) {
@@ -625,9 +628,19 @@ export function Music() {
   // Current playing track & audio version
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
   const [selectedFormat, setSelectedFormat] = useState<'mp3' | 'audiobook' | 'reflection' | 'video'>(() => {
+    if (typeof window !== 'undefined') {
+      const p = new URLSearchParams(window.location.search);
+      if (p.get('media') === 'audio') return 'mp3';
+      if (p.get('media') === 'audiobook' || p.get('format') === 'audiobook') return 'audiobook';
+      if (p.get('media') === 'reflection' || p.get('format') === 'reflection') return 'reflection';
+      // Bij een gedeeld album (?album=...) krijgt video standaard voorrang zodra een nummer een video heeft (tenzij media=audio)
+      if (p.get('album')) return 'video';
+    }
     if (checkHasDirectVideoRequest()) return 'video';
     return 'mp3';
   });
+  const [visitorPreviewBannerOpen, setVisitorPreviewBannerOpen] = useState<boolean>(() => isVisitorPreviewUrl());
+  const albumPlayOnceRef = useRef<boolean>(false);
 
   // Player controls & state
   const [isPlaying, setIsPlaying] = useState(false);
@@ -754,12 +767,17 @@ export function Music() {
   const SHOW_TEST_BUTTON = false;
   const [showTestModal, setShowTestModal] = useState<boolean>(false);
 
-  // Subtitle preferences: automatisch aan in NL/BE in het grootste font ('xl'), uit buiten NL/BE
-  const manualSubtitleOverrideRef = useRef<boolean>(false);
+  // Subtitle preferences: automatisch aan in NL/BE in het grootste font ('xl'), uit buiten NL/BE (of geforceerd via ?sub=nl|en|off)
+  const initialUrlSub = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('sub') || '').toLowerCase() : '';
+  const manualSubtitleOverrideRef = useRef<boolean>(initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'off' || initialUrlSub === '0');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(() => {
+    if (initialUrlSub === 'off' || initialUrlSub === '0') return false;
+    if (initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb') return true;
     return christmasGeoLang === 'nl';
   });
   const [subtitleLang, setSubtitleLang] = useState<'GB' | 'NL'>(() => {
+    if (initialUrlSub === 'nl') return 'NL';
+    if (initialUrlSub === 'en' || initialUrlSub === 'gb') return 'GB';
     return christmasGeoLang === 'nl' ? 'NL' : getSubtitlePreferences().lang;
   });
   const [subtitleSize, setSubtitleSize] = useState<SubtitleSize>(() => {
@@ -1002,10 +1020,16 @@ export function Music() {
   const ratingButtonsTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Loop modes ('all' | 'one' | 'off')
-  // Default to 'off' (single mode: 1x afspelen en daarna stopt de speler) when arriving via QR code or direct track/video link
-  const [loopMode, setLoopMode] = useState<'all' | 'one' | 'off'>(() =>
-    (checkHasDirectVideoRequest() || checkHasDirectTrackRequest()) ? 'off' : 'all'
-  );
+  // Default to 'off' (single mode: 1x afspelen en daarna stopt de speler) ONLY when arriving via single track/QR link (not an album link!)
+  const [loopMode, setLoopMode] = useState<'all' | 'one' | 'off'>(() => {
+    if (checkHasDirectAlbumRequest()) return 'all';
+    if (typeof window !== 'undefined') {
+      const playP = new URLSearchParams(window.location.search).get('play');
+      if (playP === 'repeat' || playP === 'one') return 'one';
+      if (playP === 'album' || playP === 'all') return 'all';
+    }
+    return (checkHasDirectVideoRequest() || checkHasDirectTrackRequest()) ? 'off' : 'all';
+  });
   const [loopToast, setLoopToast] = useState<string | null>(null);
 
   // Share link state
@@ -1243,6 +1267,7 @@ export function Music() {
 
       const isAdminViewer = (): boolean => {
         try {
+          if (isVisitorPreviewUrl()) return false;
           const params = new URLSearchParams(window.location.search);
           if (params.get('admin') === '1' || params.get('preview') === 'admin') return true;
           return Boolean(localStorage.getItem('krabbels_admin_token'));
@@ -1430,6 +1455,15 @@ export function Music() {
     const encryptedVParam = urlParams.get('v');
     const trackParam = urlParams.get('track');
     const formatParam = urlParams.get('format') as 'mp3' | 'audiobook' | 'reflection' | 'video' | null;
+    const mediaParam = (urlParams.get('media') || '').toLowerCase();
+    const playParam = (urlParams.get('play') || '').toLowerCase();
+    const startParam = urlParams.get('start');
+    const guidParamGlobal = urlParams.get('guid') || urlParams.get('code');
+
+    // Indien de link een geldige luisterpas (GUID) bevat naast een album of track, activeer deze direct op de achtergrond (zonder te her-vergrendelen)
+    if (guidParamGlobal && albums.length > 0 && (urlParams.get('album') || encryptedVParam || trackParam)) {
+      applyBookGuidCode(guidParamGlobal, albums, true);
+    }
 
     let matchedIdx = -1;
     let matchedFormat: 'mp3' | 'audiobook' | 'reflection' | 'video' = 'mp3';
@@ -1492,15 +1526,33 @@ export function Music() {
 
     if (matchedIdx !== -1) {
       const matchedTrackForFmt = tracks[matchedIdx];
-      if (isChristmasAlbumTrack(matchedTrackForFmt) && (matchedTrackForFmt.videoMov || matchedTrackForFmt.videoPortrait || matchedTrackForFmt.videoLandscape)) {
+      const hasAnyVideo = Boolean(matchedTrackForFmt.videoMov || matchedTrackForFmt.videoPortrait || matchedTrackForFmt.videoLandscape);
+      if (mediaParam === 'audio') {
+        matchedFormat = 'mp3';
+      } else if (mediaParam === 'video' && hasAnyVideo) {
+        matchedFormat = 'video';
+      } else if (mediaParam === 'audiobook' && matchedTrackForFmt.audiobook) {
+        matchedFormat = 'audiobook';
+      } else if (mediaParam === 'reflection' && matchedTrackForFmt.reflection) {
+        matchedFormat = 'reflection';
+      } else if (isChristmasAlbumTrack(matchedTrackForFmt) && hasAnyVideo) {
         matchedFormat = 'video';
       }
       initialSharedHandledRef.current = true;
       setAwaitingDirectTrackMatch(false);
       setCurrentTrackIndex(matchedIdx);
       setSelectedFormat(matchedFormat);
-      // QR scans and direct track links always play in single mode (1x afspelen, daarna niets meer doen)
-      setLoopMode('off');
+      // QR scans and direct track links play in single mode unless play=repeat / play=album was requested
+      if (playParam === 'repeat' || playParam === 'one') {
+        setLoopMode('one');
+      } else if (playParam === 'album' || playParam === 'all') {
+        setLoopMode('all');
+      } else if (playParam === 'once') {
+        setLoopMode('all');
+        albumPlayOnceRef.current = true;
+      } else {
+        setLoopMode('off');
+      }
 
       const hasUnlockParam = urlParams.get('unlock') === '1' || urlParams.get('unlock') === 'true';
       const hasCeremonyDone = urlParams.get('ceremony') === 'done';
@@ -1532,20 +1584,22 @@ export function Music() {
         setUnlockCeremonyWasAlreadyUnlocked(wasAlreadyUnlocked);
         const albumHasLocks = isAlbumLocksEnabled(matchedAlbumCfg);
 
-        // Permanently unlock this track in the reader's browser localStorage
-        unlockTrack(matchedTrack);
+        // Permanently unlock this track in the reader's browser localStorage (skip in visitor preview mode unless ?unlock=1)
+        if (!isVisitorPreviewUrl()) {
+          unlockTrack(matchedTrack);
+        }
 
-        if (!hasCeremonyDone && isLockSystemEnabled() && albumHasLocks && (hasUnlockParam || !wasAlreadyUnlocked)) {
+        if (!hasCeremonyDone && isLockSystemEnabled() && albumHasLocks && (hasUnlockParam || (!wasAlreadyUnlocked && !isVisitorPreviewUrl()))) {
           shouldRunUnlockCeremony = true;
         } else {
           shouldRunUnlockCeremony = false;
         }
-        // Kerstnummers die worden doorgestuurd: geen slot-ceremonie, direct luisteren na de tik
-        if (isChristmasAlbumTrack(matchedTrack)) {
+        // Kerstnummers of geconfigureerde sociale deellinks zonder ?unlock=1: geen slot-ceremonie
+        if (isChristmasAlbumTrack(matchedTrack) || (!hasUnlockParam && isVisitorPreviewUrl())) {
           shouldRunUnlockCeremony = false;
         }
 
-        if (window.history && window.history.replaceState) {
+        if (window.history && window.history.replaceState && !isVisitorPreviewUrl()) {
           const cleanPath = getCleanSharePath(matchedTrack, matchedFormat);
           window.history.replaceState({}, '', cleanPath);
         }
@@ -1601,7 +1655,9 @@ export function Music() {
       const isQrEntry = urlParams.get('qr') === '1' || urlParams.get('ceremony') === 'done' || urlParams.get('single') === '1';
       if (isVideoLink) {
         isDirectVideoRequested.current = true;
-        setLoopMode('off');
+        if (!playParam) {
+          setLoopMode('off');
+        }
       }
       setDesktopViewMode('fullscreen');
       setOrientation(getDeviceOrientation());
@@ -1618,10 +1674,10 @@ export function Music() {
         launchSharedPlayback();
       }
     } else {
-      // Check if direct album URL parameter was specified (?album=...) or GUID parameter (?guid=...)
+      // Check if direct album URL parameter was specified (?album=...) or standalone GUID parameter (?guid=...)
       const albumParam = urlParams.get('album');
       const guidParam = urlParams.get('guid') || urlParams.get('code');
-      if (guidParam && albums.length > 0) {
+      if (guidParam && !albumParam && albums.length > 0) {
         const res = applyBookGuidCode(guidParam, albums);
         if (res.action !== 'invalid') {
           if (res.albumTitle) {
@@ -1647,6 +1703,10 @@ export function Music() {
         const targetAlbumTitle = found ? found.title : decodedAlb;
         setSelectedAlbum(targetAlbumTitle);
         setLoopMode('all');
+        albumPlayOnceRef.current = playParam === 'once';
+
+        const preferredAlbumFormat: 'mp3' | 'video' = mediaParam === 'audio' ? 'mp3' : 'video';
+        setSelectedFormat(preferredAlbumFormat);
 
         const albumTracks = tracks
           .filter(
@@ -1667,27 +1727,50 @@ export function Music() {
             return 0;
           });
 
-        const firstAlbumTrack = albumTracks[0];
-        const firstAlbumTrackIdx = firstAlbumTrack
-          ? tracks.findIndex(t => t.id === firstAlbumTrack.id)
-          : -1;
-        const startIdx = firstAlbumTrackIdx !== -1 ? firstAlbumTrackIdx : 0;
+        const unlockedInAlbum = albumTracks.filter((tr, idx) =>
+          isTrackUnlocked(tr, idx, undefined, found || null)
+        );
 
-        if (tracks[startIdx]) {
-          // Gedeelde album-link: toon eerst de vierkante albumhoes met de startknop (stil, zonder intro-tune)
-          setCurrentTrackIndex(startIdx);
-          setPhase('player');
-          setIsAlbumTapGate(true);
-          shareTapGateActionRef.current = () => {
-            setLoopMode('all');
-            setDesktopViewMode('fullscreen');
-            setOrientation(getDeviceOrientation());
-            shouldAutoPlayRef.current = true;
-            playTrack(startIdx);
-          };
-          setShareTapGateTrackIdx(startIdx);
-        } else {
+        // Als het album volledig op slot zit voor deze bezoeker (0 vrije tracks), toon direct de tracklijst met de dichte slotjes
+        if (albumTracks.length > 0 && unlockedInAlbum.length === 0) {
           setPhase('list');
+        } else {
+          let chosenTrack: Track | undefined = undefined;
+          if (startParam) {
+            const cleanStart = decodeURIComponent(startParam).trim().toLowerCase();
+            chosenTrack = unlockedInAlbum.find(
+              tr =>
+                String(tr.id).toLowerCase() === cleanStart ||
+                (tr.order || '').toLowerCase() === cleanStart ||
+                tr.title.toLowerCase() === cleanStart ||
+                (tr.folderName || '').toLowerCase() === cleanStart
+            );
+          }
+          if (!chosenTrack) {
+            chosenTrack = unlockedInAlbum[0] || albumTracks[0];
+          }
+
+          const startIdx = chosenTrack ? tracks.findIndex(t => t.id === chosenTrack!.id) : -1;
+
+          if (startIdx !== -1 && tracks[startIdx]) {
+            // Gedeelde album-link: toon eerst de vierkante albumhoes met de startknop (stil, zonder intro-tune)
+            setCurrentTrackIndex(startIdx);
+            setPhase('player');
+            setIsAlbumTapGate(true);
+            shareTapGateActionRef.current = () => {
+              setLoopMode('all');
+              setDesktopViewMode('fullscreen');
+              setOrientation(getDeviceOrientation());
+              shouldAutoPlayRef.current = true;
+              if (preferredAlbumFormat === 'video' && getEffectiveFormat(tracks[startIdx], 'video') === 'video') {
+                isDirectVideoRequested.current = true;
+              }
+              playTrack(startIdx, preferredAlbumFormat);
+            };
+            setShareTapGateTrackIdx(startIdx);
+          } else {
+            setPhase('list');
+          }
         }
       }
       if (awaitingDirectTrackMatch) {
@@ -1725,6 +1808,21 @@ export function Music() {
 
   const handleShareTrack = () => {
     setCopiedLinkState(false);
+    // Als je vanuit een album luistert (bijv. ?album=... of Lijst herhalen), open standaard "Deel Album" (met tabblad om naar 1 nummer te wisselen)
+    if (isDirectAlbumRequested.current || loopMode === 'all') {
+      const trk = tracks[currentTrackIndex] || tracks[0];
+      const matchedAlb = trk
+        ? albums.find(
+            a =>
+              (trk.albumId && String(a.id) === String(trk.albumId)) ||
+              a.title.toLowerCase() === (trk.album || selectedAlbum || '').toLowerCase()
+          )
+        : null;
+      if (matchedAlb) {
+        setSharingAlbum(matchedAlb);
+        return;
+      }
+    }
     setShowShareModal(true);
   };
 
@@ -2957,8 +3055,16 @@ export function Music() {
 
     if (targetTrack && window.history && window.history.replaceState) {
       try {
-        const cleanPath = getCleanSharePath(targetTrack, newSelectedFormat);
-        window.history.replaceState({}, '', cleanPath);
+        const curSearch = new URLSearchParams(window.location.search);
+        // Overschrijf NOOIT een album-URL (?album=...) of bezoekerspreview met een losse 1-nummer (?v=...) URL!
+        if (!isDirectAlbumRequested.current && !curSearch.has('album') && !isVisitorPreviewUrl()) {
+          if (isDirectTrackRequested.current || loopMode !== 'all') {
+            const cleanPath = getCleanSharePath(targetTrack, newSelectedFormat);
+            window.history.replaceState({}, '', cleanPath);
+          } else if (targetTrack.album) {
+            window.history.replaceState({}, '', `/music?album=${encodeURIComponent(targetTrack.album)}`);
+          }
+        }
       } catch (e) {}
     }
   };
@@ -3162,10 +3268,21 @@ export function Music() {
       } catch (e) {}
     }
 
+    // Indien "Album 1x afspelen en daarna stoppen" (&play=once) actief is en het laatste vrije nummer van het album klaar is: stop netjes op de cover
+    const shouldStopAfterAlbumOnce = (() => {
+      if (loopMode !== 'all' || !albumPlayOnceRef.current) return false;
+      const playableList = unlockedAlbumTracks.length > 0
+        ? unlockedAlbumTracks.map(item => item.track)
+        : currentAlbumTracks;
+      if (playableList.length <= 1) return true;
+      const curInListIdx = playableList.findIndex(t => t.id === finishedTrack?.id);
+      return curInListIdx !== -1 && curInListIdx >= playableList.length - 1;
+    })();
+
     // 1. LIJST (loopMode === 'all') & 2. 1 TRACK (loopMode === 'one'):
     // Rustige filmische overgang: huidige afbeelding fade uit naar zwart -> afbeelding van het
     // (volgende of zelfde) nummer fade in -> pas daarna start het nieuwe nummer.
-    if (loopMode === 'all' || loopMode === 'one') {
+    if ((loopMode === 'all' || loopMode === 'one') && !shouldStopAfterAlbumOnce) {
       const targetIndex = loopMode === 'all' ? getNextTrackIndex() : currentTrackIndex;
       const targetFormat = selectedFormat;
       const targetTrack = tracks[targetIndex] || tracks[0];
@@ -7362,6 +7479,39 @@ export function Music() {
                 </button>
               </div>
 
+              {/* Snelle wissel naar Heel Album delen zodat je nooit per ongeluk 1 nummer deelt */}
+              {(() => {
+                const parentAlb = albums.find(
+                  a =>
+                    (currentTrack.albumId && String(a.id) === String(currentTrack.albumId)) ||
+                    a.title.toLowerCase() === (currentTrack.album || '').toLowerCase()
+                );
+                if (!parentAlb) return null;
+                const isNlUi = (isChristmasAlbumTrack(currentTrack) ? christmasGeoLang : musicLang) === 'nl';
+                return (
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowShareModal(false);
+                        setSharingAlbum(parentAlb);
+                      }}
+                      className="py-2 px-2.5 rounded-lg text-xs font-bold text-earth-gold bg-earth-gold/10 hover:bg-earth-gold hover:text-black border border-earth-gold/30 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{isNlUi ? 'Heel album delen' : 'Share full album'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="py-2 px-2.5 rounded-lg text-xs font-bold bg-white/15 text-white cursor-default flex items-center justify-center gap-1.5"
+                    >
+                      <MusicIcon className="w-3.5 h-3.5 shrink-0 text-earth-gold" />
+                      <span className="truncate">{isNlUi ? 'Alleen dit nummer' : 'This track only'}</span>
+                    </button>
+                  </div>
+                );
+              })()}
+
               {/* Track Preview Card */}
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
                 <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-black/50 border border-white/10">
@@ -7525,6 +7675,30 @@ export function Music() {
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {currentTrack && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 border border-white/10">
+                  <button
+                    type="button"
+                    className="py-2 px-2.5 rounded-lg text-xs font-bold bg-earth-gold text-black cursor-default flex items-center justify-center gap-1.5"
+                  >
+                    <Disc3 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{isNlAlb ? 'Heel album delen' : 'Share full album'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSharingAlbum(null);
+                      setCopiedLinkState(false);
+                      setShowShareModal(true);
+                    }}
+                    className="py-2 px-2.5 rounded-lg text-xs font-bold text-white/80 hover:text-white hover:bg-white/10 transition-all cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <MusicIcon className="w-3.5 h-3.5 shrink-0 text-earth-gold" />
+                    <span className="truncate">{isNlAlb ? 'Alleen huidig nummer' : 'Current track only'}</span>
+                  </button>
+                </div>
+              )}
 
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-white/5 border border-white/10">
                 <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 bg-black/50 border border-white/10">
@@ -7779,6 +7953,21 @@ export function Music() {
           </div>
         )}
       </AnimatePresence>
+      {visitorPreviewBannerOpen && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[260] pointer-events-auto max-w-[94vw]">
+          <div className="flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-amber-500/95 text-black text-xs font-bold shadow-[0_8px_28px_rgba(0,0,0,0.75)] border border-white/40">
+            <span>👁️ Bezoekersweergave — zo ziet &amp; hoort een nieuwe bezoeker jouw link</span>
+            <button
+              type="button"
+              onClick={() => setVisitorPreviewBannerOpen(false)}
+              className="p-0.5 rounded-full hover:bg-black/15 transition-colors cursor-pointer"
+              title="Melding verbergen"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

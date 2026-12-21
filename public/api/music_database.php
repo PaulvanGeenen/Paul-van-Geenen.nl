@@ -182,6 +182,9 @@ function resolveTrackFiles($folderName, $title) {
     $result = [
         'actualFolder' => $actualFolderName,
         'mp3' => $urlBase . '/' . rawurlencode($title) . '.mp3',
+        'mp3Exists' => false,
+        'coverExists' => false,
+        'hasSlideshow' => false,
         'introWav' => null,
         'outroWav' => null,
         'audiobook' => null,
@@ -240,6 +243,7 @@ function resolveTrackFiles($folderName, $title) {
             $chosenMp3 = $candidateMp3s[0];
         }
         $result['mp3'] = $urlBase . '/' . rawurlencode($chosenMp3);
+        $result['mp3Exists'] = is_file($dirPath . '/' . $chosenMp3);
         $mp3BaseName = strtolower(pathinfo($chosenMp3, PATHINFO_FILENAME));
     }
 
@@ -327,6 +331,21 @@ function resolveTrackFiles($folderName, $title) {
 
     if (empty($result['portraitJpg']) && !empty($result['coverJpg'])) {
         $result['portraitJpg'] = $result['coverJpg'];
+    }
+
+    $result['coverExists'] = !empty($result['coverJpg']) || !empty($result['portraitJpg']) || !empty($result['landscapeJpg']) || !empty($result['thumbnailJpg']);
+
+    foreach (['portrait', 'landscape'] as $orientDir) {
+        $ssDir = $dirPath . '/slideshow/' . $orientDir;
+        if (is_dir($ssDir)) {
+            foreach ((@scandir($ssDir) ?: []) as $sf) {
+                if ($sf === '.' || $sf === '..') continue;
+                if (preg_match('/\.(jpg|jpeg|png|webp|mp4|mov|webm)$/i', $sf)) {
+                    $result['hasSlideshow'] = true;
+                    break 2;
+                }
+            }
+        }
     }
 
     if (empty($result['subtitles'])) {
@@ -924,9 +943,40 @@ if ($action === 'get_admin_data') {
         $albums = $pdo->query("SELECT * FROM albums ORDER BY order_num ASC, id ASC")->fetchAll();
         $tracks = $pdo->query("SELECT * FROM tracks ORDER BY album_id ASC, track_order ASC, id ASC")->fetchAll();
 
+        $appTracksForCover = [];
         foreach ($tracks as &$trk) {
-            $trk['media_detected'] = resolveTrackFiles($trk['foldername'], $trk['title']);
+            $detected = resolveTrackFiles($trk['foldername'], $trk['title']);
+            $trk['media_detected'] = $detected;
+            $albTitleForTrk = '';
+            foreach ($albums as $aRow) {
+                if ((int)$aRow['id'] === (int)$trk['album_id']) {
+                    $albTitleForTrk = $aRow['title'];
+                    break;
+                }
+            }
+            $appTracksForCover[] = [
+                'album' => $albTitleForTrk,
+                'thumbnailJpg' => $detected['thumbnailJpg'] ?? null,
+                'portraitJpg' => $detected['portraitJpg'] ?? null,
+            ];
         }
+        unset($trk);
+
+        $wwwRoot = realpath(dirname(__DIR__));
+        foreach ($albums as &$albRow) {
+            $resolvedCover = resolveAlbumCover($albRow, $appTracksForCover);
+            $albRow['resolved_cover'] = $resolvedCover;
+            $coverExists = false;
+            if (!empty($resolvedCover) && $wwwRoot) {
+                $parsedCoverPath = parse_url($resolvedCover, PHP_URL_PATH) ?: '';
+                if ($parsedCoverPath !== '') {
+                    $candidateFile = $wwwRoot . '/' . ltrim(rawurldecode($parsedCoverPath), '/');
+                    $coverExists = is_file($candidateFile);
+                }
+            }
+            $albRow['cover_exists'] = $coverExists;
+        }
+        unset($albRow);
 
         echo json_encode([
             "success" => true,
@@ -1013,7 +1063,8 @@ if ($action === 'save_album') {
             $stmt->execute([$title, $artist, $description, $order_num, $cover, $locks_enabled, $admin_locks_enabled, $is_hidden, $guid_24h, $guid_unlimited, $free_track_1, $free_track_2, $id]);
             echo json_encode(["success" => true, "id" => $id, "message" => "Album bijgewerkt."]);
         } else {
-            $locks_enabled = array_key_exists('locks_enabled', $input) ? (((int)$input['locks_enabled'] || $input['locks_enabled'] === true) ? 1 : 0) : 1;
+            // Nieuwe muziekalbums staan standaard OPEN voor bezoekers (locks_enabled = 0); alleen expliciet aanzetten voor boeken met QR-sloten
+            $locks_enabled = array_key_exists('locks_enabled', $input) ? (((int)$input['locks_enabled'] || $input['locks_enabled'] === true) ? 1 : 0) : 0;
             $admin_locks_enabled = array_key_exists('admin_locks_enabled', $input) ? (((int)$input['admin_locks_enabled'] || $input['admin_locks_enabled'] === true) ? 1 : 0) : 0;
             $is_hidden = array_key_exists('is_hidden', $input) ? (((int)$input['is_hidden'] || $input['is_hidden'] === true) ? 1 : 0) : 0;
             $stmt = $pdo->prepare("INSERT INTO albums (title, artist, description, order_num, cover, locks_enabled, admin_locks_enabled, is_hidden, locks_migrated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)");
@@ -1171,6 +1222,37 @@ if ($action === 'toggle_track_hidden') {
             "track_id" => $track_id,
             "is_hidden" => $is_hidden,
             "message" => $is_hidden ? "Nummer verborgen voor bezoekers (wel zichtbaar voor admin)." : "Nummer zichtbaar gemaakt voor iedereen."
+        ]);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(["success" => false, "error" => $e->getMessage()]);
+    }
+    exit;
+}
+
+// ==============================================================================
+// ACTIE: BATCH_MAKE_VISIBLE (MAAK ALBUM EN/OF TRACKS IN 1 KLIK ZICHTBAAR VOOR BEZOEKERS)
+// ==============================================================================
+if ($action === 'batch_make_visible') {
+    $album_id = isset($input['album_id']) ? (int)$input['album_id'] : 0;
+    $unhide_album = !empty($input['unhide_album']);
+    $track_ids = isset($input['track_ids']) && is_array($input['track_ids'])
+        ? array_values(array_filter(array_map('intval', $input['track_ids'])))
+        : [];
+
+    try {
+        if ($album_id && $unhide_album) {
+            $stmtA = $pdo->prepare("UPDATE albums SET is_hidden = 0 WHERE id = ?");
+            $stmtA->execute([$album_id]);
+        }
+        if (!empty($track_ids)) {
+            $placeholders = implode(',', array_fill(0, count($track_ids), '?'));
+            $stmtT = $pdo->prepare("UPDATE tracks SET is_hidden = 0 WHERE id IN ($placeholders)");
+            $stmtT->execute($track_ids);
+        }
+        echo json_encode([
+            "success" => true,
+            "message" => "Zichtbaarheid bijgewerkt voor bezoekers."
         ]);
     } catch (PDOException $e) {
         http_response_code(500);

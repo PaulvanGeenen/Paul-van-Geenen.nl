@@ -572,6 +572,8 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
         $trackIdentifier = decodeMusicV((string)$_GET['v']);
     } elseif (!empty($_GET['track'])) {
         $trackIdentifier = trim((string)$_GET['track']);
+    } elseif (!empty($_GET['start']) && ($_GET['og'] ?? '') === 'track') {
+        $trackIdentifier = trim((string)$_GET['start']);
     } else {
         $segs = array_values(array_filter(explode('/', trim($path, '/'))));
         if (count($segs) >= 2) {
