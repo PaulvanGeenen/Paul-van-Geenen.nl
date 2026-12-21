@@ -233,7 +233,15 @@ const isListenInAlbumOrBook = (
   // 1. Direct album tag check
   if (lAlbum) {
     if (areAlbumsOrBooksEqual(lAlbum, albTitle)) return true;
-    const allKnownAlbums = ['Muzikale Krabbels', 'De Echo', 'De Geboorte van de Leeuw', "Echo's of the World"];
+    const allKnownAlbums = [
+      'Muzikale Krabbels',
+      'De Echo',
+      'De Geboorte van de Leeuw',
+      "Echo's of the World",
+      'Echoes of Christmas',
+      'Under Black Neon',
+      'Ode ad ecclesiam meam'
+    ];
     if (allKnownAlbums.some(k => areAlbumsOrBooksEqual(lAlbum, k))) return false;
   }
 
@@ -3620,77 +3628,137 @@ export function Admin() {
                     }
                   });
 
-                  const albumsWithMetrics = mergedAlbums.map(alb => {
-                    const plays = musicListens.filter(l => isListenInAlbumOrBook(l, alb, catalogTracks, qrcodes)).length;
-                    return {
-                      ...alb,
-                      plays
+                  const resolveFilterAlbumCover = (alb: any): string => {
+                    const sanitizePath = (raw?: string | null): string => {
+                      if (!raw || typeof raw !== 'string') return '';
+                      const trimmed = raw.trim();
+                      if (!trimmed) return '';
+                      try {
+                        return encodeURI(decodeURI(trimmed));
+                      } catch {
+                        return encodeURI(trimmed);
+                      }
                     };
-                  });
+
+                    const direct = sanitizePath(alb.cover || alb.resolved_cover);
+                    if (direct) return direct;
+
+                    const tLower = (alb.title || '').toLowerCase().trim();
+                    if (tLower.includes('ode ad ecclesiam')) return '/images/Ode%20ad%20ecclesiam%20meam.jpg';
+                    if (tLower.includes('under black neon')) return '/@music/_albums/Under%20Black%20Neon.jpg';
+                    if (tLower.includes('echoes of christmas')) return '/images/Echos%20of%20Christmas.jpg';
+                    if (tLower.includes("echo's of the world") || tLower.includes('echos of the world')) {
+                      return "/@music/_albums/Echo's%20of%20the%20World%20Album.jpg";
+                    }
+                    if (tLower.includes('geboorte') || tLower.includes('leeuw')) {
+                      return '/@music/_albums/De%20Geboorte%20van%20de%20Leeuw%20Album.jpg';
+                    }
+                    if (tLower.includes('de echo') || tLower === 'echo') {
+                      return '/@music/_albums/De%20Echo%20Album.jpg';
+                    }
+                    if (tLower.includes('krabbel')) {
+                      return '/@music/_albums/Muzikale%20Krabbels%20Album.jpg';
+                    }
+
+                    const firstTrack = catalogTracks.find((tr: any) => isTrackInAlbumOrBook(tr, alb, qrcodes));
+                    const trackCover = sanitizePath(
+                      firstTrack?.coverJpg || firstTrack?.thumbnailJpg || firstTrack?.portraitJpg
+                    );
+                    if (trackCover) return trackCover;
+
+                    return `/@music/_albums/${encodeURIComponent((alb.title || 'Album') + ' Album.jpg')}`;
+                  };
+
+                  const albumsWithMetrics = mergedAlbums
+                    .map(alb => {
+                      const plays = musicListens.filter(l => isListenInAlbumOrBook(l, alb, catalogTracks, qrcodes)).length;
+                      return {
+                        ...alb,
+                        plays,
+                        coverUrl: resolveFilterAlbumCover(alb)
+                      };
+                    })
+                    .filter(alb => alb.plays > 0);
 
                   return (
-                    <div className="bg-[#121212] border border-white/10 p-3.5 rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                    <div className="bg-[#121212] border border-white/10 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-2 shrink-0">
                         <Filter className="w-4 h-4 text-earth-gold shrink-0" />
-                        <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">Filter op Boek / Album:</span>
+                        <span className="text-xs font-mono font-bold text-white uppercase tracking-wider">
+                          Filter op<br className="hidden sm:inline" /> Album:
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <select
-                          value={selectedBookFilter}
-                          onChange={(e) => setSelectedBookFilter(e.target.value)}
-                          className="bg-[#1a1a1a] border border-earth-gold/40 text-earth-light text-xs rounded-lg px-3 py-1.5 font-serif font-medium focus:outline-none focus:border-earth-gold cursor-pointer transition-colors"
+                      {/* Cover filter tiles (only albums with > 0 plays) */}
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBookFilter('all')}
+                          title={`Alle albums (${musicListens.length} plays)`}
+                          className={cn(
+                            "w-16 h-16 sm:w-20 sm:h-20 rounded-xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer shrink-0 border",
+                            selectedBookFilter === 'all'
+                              ? "bg-earth-gold text-black border-earth-gold ring-2 ring-earth-gold/60 shadow-[0_0_20px_rgba(212,175,55,0.35)] scale-105 font-extrabold"
+                              : "bg-white/5 hover:bg-white/10 text-earth-light/80 border-white/15 hover:border-earth-gold/50"
+                          )}
                         >
-                          <option value="all">📚 Alle Boeken &amp; Albums ({musicListens.length} luisterbeurten)</option>
-                          {albumsWithMetrics.map(a => (
-                            <option key={`opt-album-${a.id || a.title}`} value={String(a.id || a.title)}>
-                              📖 {a.title} ({a.plays} plays)
-                            </option>
-                          ))}
-                          <option value="unassigned">🎵 Overig / Niet gecategoriseerd</option>
-                        </select>
+                          <Disc3 className={cn("w-5 h-5", selectedBookFilter === 'all' ? "text-black" : "text-earth-gold")} />
+                          <span className="text-[11px] font-sans font-bold leading-none">Alles</span>
+                          <span className={cn(
+                            "text-[10px] px-1.5 py-0.5 rounded font-mono font-bold leading-none",
+                            selectedBookFilter === 'all' ? "bg-black/20 text-black" : "bg-black/50 text-earth-gold"
+                          )}>
+                            {musicListens.length}
+                          </span>
+                        </button>
 
-                        {/* Quick filter pills */}
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedBookFilter('all')}
-                            className={cn(
-                              "px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all cursor-pointer",
-                              selectedBookFilter === 'all'
-                                ? "bg-earth-gold text-black shadow-md shadow-earth-gold/20"
-                                : "bg-white/5 hover:bg-white/10 text-earth-light/70 border border-white/10"
-                            )}
-                          >
-                            Alles ({musicListens.length})
-                          </button>
-                          {albumsWithMetrics.map(a => {
-                            const isSelected = selectedBookFilter === String(a.id) ||
-                                               selectedBookFilter === a.title ||
-                                               areAlbumsOrBooksEqual(selectedBookFilter, a.title);
-                            return (
-                              <button
-                                key={`pill-album-${a.id || a.title}`}
-                                type="button"
-                                onClick={() => setSelectedBookFilter(String(a.id || a.title))}
+                        {albumsWithMetrics.map(a => {
+                          const isSelected =
+                            selectedBookFilter === String(a.id) ||
+                            selectedBookFilter === a.title ||
+                            areAlbumsOrBooksEqual(selectedBookFilter, a.title);
+                          return (
+                            <button
+                              key={`pill-album-${a.id || a.title}`}
+                              type="button"
+                              onClick={() =>
+                                setSelectedBookFilter(isSelected ? 'all' : String(a.id || a.title))
+                              }
+                              title={`${a.title} (${a.plays} plays)`}
+                              aria-label={`${a.title} (${a.plays} plays)`}
+                              className={cn(
+                                "group relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden transition-all cursor-pointer shrink-0 border bg-black/60",
+                                isSelected
+                                  ? "border-earth-gold ring-2 ring-earth-gold shadow-[0_0_22px_rgba(212,175,55,0.45)] scale-105 opacity-100"
+                                  : "border-white/15 opacity-75 hover:opacity-100 hover:scale-105 hover:border-earth-gold/60"
+                              )}
+                            >
+                              <img
+                                src={a.coverUrl}
+                                alt={a.title}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                  const img = e.currentTarget;
+                                  if (!img.dataset.triedLive && a.coverUrl.startsWith('/')) {
+                                    img.dataset.triedLive = '1';
+                                    img.src = `https://lionbooks.nl${a.coverUrl}`;
+                                  }
+                                }}
+                              />
+                              <span
                                 className={cn(
-                                  "px-2.5 py-1 rounded-lg text-[11px] font-sans font-bold transition-all flex items-center gap-1 cursor-pointer",
+                                  "absolute bottom-1 right-1 text-[10px] px-1.5 py-0.5 rounded-md font-mono font-bold leading-none shadow-md",
                                   isSelected
-                                    ? "bg-earth-gold text-black shadow-md shadow-earth-gold/20"
-                                    : "bg-white/5 hover:bg-white/10 text-earth-light/70 border border-white/10"
+                                    ? "bg-earth-gold text-black ring-1 ring-black/30"
+                                    : "bg-black/80 text-white border border-white/20 backdrop-blur-xs"
                                 )}
                               >
-                                <span>{a.title}</span>
-                                <span className={cn(
-                                  "text-[10px] px-1 rounded font-mono",
-                                  isSelected ? "bg-black/20 text-black font-bold" : "bg-white/10 text-white/60"
-                                )}>
-                                  {a.plays}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                                {a.plays}
+                              </span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -3860,6 +3928,8 @@ export function Admin() {
                             const songListens = musicListens.filter(l => isTrackMatch(l, track, idx, sortedTracks));
                             albumTotalListens += songListens.length;
                           });
+
+                          if (albumTotalListens === 0) return;
 
                           // Album header row
                           elements.push(
