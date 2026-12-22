@@ -44,7 +44,7 @@ interface PaginatedPage {
   pageNumber: number;
   sectionIndex: number;
   sectionTitle: string;
-  kind: 'cover' | 'fpi' | 'blank' | 'centered' | 'copyright' | 'text';
+  kind: 'cover' | 'fpi' | 'fpi-left' | 'fpi-right' | 'blank' | 'centered' | 'copyright' | 'text';
   html: string;
 }
 
@@ -80,7 +80,8 @@ function paginateEpubSections(
   pageW: number,
   pageH: number,
   fontSize: number,
-  fontFamilyCss: string
+  fontFamilyCss: string,
+  isWideFpi: boolean = false
 ): { pages: PaginatedPage[]; sectionStartPages: Record<number, number> } {
   const pages: PaginatedPage[] = [];
   const sectionStartPages: Record<number, number> = {};
@@ -309,7 +310,16 @@ function paginateEpubSections(
         continue;
       }
       if (sec.type === 'fpi') {
-        pushPage(sec, 'fpi', sec.html);
+        if (isWideFpi) {
+          const nextPageNum = pages.length + 1;
+          if (nextPageNum % 2 === 1) {
+            pushPage(sec, 'blank', '');
+          }
+          pushPage(sec, 'fpi-left', sec.html);
+          pushPage(sec, 'fpi-right', sec.html);
+        } else {
+          pushPage(sec, 'fpi', sec.html);
+        }
         continue;
       }
       if (sec.type === 'blank') {
@@ -462,6 +472,33 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     }
     return inkijkEpubData.sections as EpubSection[];
   }, [isFragmentMode, fragmentData]);
+
+  // Detect 16:9 / landscape end-illustration so it spans seamlessly across 2 facing pages
+  const [isWideFpi, setIsWideFpi] = useState<boolean>(false);
+  useEffect(() => {
+    const fpiSec = sections.find((s) => s.type === 'fpi');
+    const srcMatch = fpiSec?.html.match(/<img[^>]+src="([^"]+)"/i);
+    const src = srcMatch?.[1];
+    if (!src) {
+      setIsWideFpi(false);
+      return;
+    }
+    let cancelled = false;
+    const probe = new Image();
+    probe.onload = () => {
+      if (cancelled) return;
+      setIsWideFpi(
+        probe.naturalHeight > 0 && probe.naturalWidth / probe.naturalHeight >= 1.35
+      );
+    };
+    probe.onerror = () => {
+      if (!cancelled) setIsWideFpi(false);
+    };
+    probe.src = src;
+    return () => {
+      cancelled = true;
+    };
+  }, [sections]);
 
   // Viewport size & orientation (portrait = 1 page, landscape = 2 pages)
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
@@ -644,9 +681,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       pageW,
       pageH,
       fontSize,
-      FONT_FAMILIES[fontFamily].css
+      FONT_FAMILIES[fontFamily].css,
+      isWideFpi
     );
-  }, [sections, pageW, pageH, fontSize, fontFamily, measureTick]);
+  }, [sections, pageW, pageH, fontSize, fontFamily, measureTick, isWideFpi]);
 
   const totalPages = Math.max(1, pages.length);
 
@@ -749,11 +787,25 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         pageDiv.dataset.density = 'hard';
       }
 
-      if (pg.kind === 'cover' || pg.kind === 'fpi') {
+      if (
+        pg.kind === 'cover' ||
+        pg.kind === 'fpi' ||
+        pg.kind === 'fpi-left' ||
+        pg.kind === 'fpi-right'
+      ) {
         const inner = document.createElement('div');
-        inner.className = isFragmentMode ? 'epub-fullbleed epub-fullbleed--contain' : 'epub-fullbleed';
+        if (pg.kind === 'fpi-left' || pg.kind === 'fpi-right') {
+          inner.className =
+            pg.kind === 'fpi-left'
+              ? 'epub-fullbleed epub-spread epub-spread--left'
+              : 'epub-fullbleed epub-spread epub-spread--right';
+        } else {
+          inner.className = isFragmentMode
+            ? 'epub-fullbleed epub-fullbleed--contain'
+            : 'epub-fullbleed';
+        }
         inner.innerHTML = pg.html;
-        if (isFragmentMode) {
+        if (isFragmentMode || pg.kind === 'fpi-left' || pg.kind === 'fpi-right') {
           const origImg = inner.querySelector('img');
           if (origImg?.getAttribute('src')) {
             const bgImg = document.createElement('img');
@@ -1248,6 +1300,51 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           width: 100%;
           height: 100%;
           object-fit: contain;
+        }
+        .epub-spread {
+          background: #0c0a09;
+          overflow: hidden;
+        }
+        .epub-spread .th-6e46d8f2-0da5-4f5d-92ee-49e85b7eb49f,
+        .epub-spread .fullpage-image,
+        .epub-spread .image-full,
+        .epub-spread .center {
+          position: relative;
+          z-index: 2;
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+        .epub-spread img.epub-fullbleed-bg {
+          position: absolute;
+          top: 0;
+          width: 200%;
+          max-width: none;
+          height: 100%;
+          object-fit: cover;
+          filter: blur(26px) brightness(0.55);
+          transform: scale(1.06);
+          transform-origin: center center;
+          pointer-events: none;
+        }
+        .epub-spread img:not(.epub-fullbleed-bg) {
+          position: absolute;
+          top: 0;
+          width: 200%;
+          max-width: none;
+          height: 100%;
+          object-fit: contain;
+          object-position: center center;
+          display: block;
+          pointer-events: none;
+        }
+        .epub-spread--left img.epub-fullbleed-bg,
+        .epub-spread--left img:not(.epub-fullbleed-bg) {
+          left: 0;
+        }
+        .epub-spread--right img.epub-fullbleed-bg,
+        .epub-spread--right img:not(.epub-fullbleed-bg) {
+          left: -100%;
         }
 
         .epub-page-content {
