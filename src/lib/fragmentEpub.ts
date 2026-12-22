@@ -115,7 +115,7 @@ export function buildFragmentEpubSections(frag: CustomFragmentRecord): FragmentE
   const endUrl = (frag.end_image || '').trim();
   const year = new Date().getFullYear();
 
-  // 1. Voorblad (indien meegegeven)
+  // 1. Voorblad (indien meegegeven) + blanco binnenzijde zodat de Titelpagina altijd RECHTS staat (pagina 3)
   if (coverUrl) {
     sections.push({
       id: 'frag-cover',
@@ -127,9 +127,19 @@ export function buildFragmentEpubSections(frag: CustomFragmentRecord): FragmentE
         coverUrl
       )}" alt="${escHtml(title)}"/></div></div></div>`,
     });
+
+    // Blanco linkerpagina (keerzijde van het omslag) zodat de titelpagina op de rechterpagina (p. 3) valt
+    sections.push({
+      id: 'frag-blank-verso',
+      index: idx++,
+      title: '',
+      tocLabel: null,
+      type: 'blank',
+      html: '',
+    });
   }
 
-  // 2. Titelpagina (exact zoals in het Inkijkexemplaar)
+  // 2. Titelpagina (altijd aan de rechterkant, met het ronde Lion Books medaillon)
   sections.push({
     id: 'frag-titlepage',
     index: idx++,
@@ -144,7 +154,7 @@ export function buildFragmentEpubSections(frag: CustomFragmentRecord): FragmentE
           <h2>${escHtml(author)}</h2>
         </div>
         <div class="publisher-details">
-          <div class="publisher-logo"><img src="/images/lion-books-emblem.png" alt="${escHtml(publisher)}"/></div>
+          <div class="publisher-logo publisher-logo--seal"><img src="/images/lion-books-title-logo.jpg" alt="${escHtml(publisher)}"/></div>
           <div>${escHtml(publisher)}</div>
         </div>
       </div>

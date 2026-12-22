@@ -44,7 +44,7 @@ interface PaginatedPage {
   pageNumber: number;
   sectionIndex: number;
   sectionTitle: string;
-  kind: 'cover' | 'fpi' | 'centered' | 'text';
+  kind: 'cover' | 'fpi' | 'blank' | 'centered' | 'text';
   html: string;
 }
 
@@ -310,6 +310,10 @@ function paginateEpubSections(
       }
       if (sec.type === 'fpi') {
         pushPage(sec, 'fpi', sec.html);
+        continue;
+      }
+      if (sec.type === 'blank') {
+        pushPage(sec, 'blank', '');
         continue;
       }
       if (sec.type === 'titlepage' || sec.index === 1 || sec.index === 5) {
@@ -738,8 +742,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
         pageDiv.appendChild(inner);
 
-        // Subtle running page number at bottom
-        if (pg.pageNumber > 1) {
+        // Subtle running page number at bottom (skip cover, fpi, and blank verso)
+        if (pg.pageNumber > 1 && pg.kind !== 'blank') {
           const footer = document.createElement('div');
           footer.className = 'epub-page-footer';
           footer.textContent = String(pg.pageNumber);
@@ -1255,6 +1259,16 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           max-height: 76px;
           width: auto;
           border-radius: 8px;
+        }
+
+        .epub-page-content .publisher-logo--seal img {
+          width: 84px;
+          height: 84px;
+          max-height: 84px;
+          object-fit: cover;
+          border-radius: 9999px;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+          border: 1.5px solid rgba(212, 175, 55, 0.45);
         }
 
         .epub-page-content .image {
