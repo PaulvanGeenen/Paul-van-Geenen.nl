@@ -22,17 +22,31 @@ import {
   Italic,
   Heading2,
   Sparkles,
-  Link2
+  Link2,
+  Disc3,
+  Play,
+  Pause,
+  Search
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { FileManager, StorageItem } from './FileManager';
 import { CustomFragmentRecord } from '../lib/fragmentEpub';
 
+interface CatalogAlbumOption {
+  id: string;
+  title: string;
+  artist?: string;
+  cover?: string;
+}
+
 interface CatalogTrackOption {
   id: string;
   title: string;
   album?: string;
+  albumId?: string;
+  order?: string;
   mp3?: string;
+  coverJpg?: string;
 }
 
 const EMPTY_FORM: CustomFragmentRecord = {
@@ -55,6 +69,7 @@ const EMPTY_FORM: CustomFragmentRecord = {
 export function FragmentsManager() {
   const [apiKey] = useState<string>(() => localStorage.getItem('transip_music_api_key') || 'music-secret-key-paul-2026');
   const [fragments, setFragments] = useState<CustomFragmentRecord[]>([]);
+  const [albums, setAlbums] = useState<CatalogAlbumOption[]>([]);
   const [tracks, setTracks] = useState<CatalogTrackOption[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
@@ -65,6 +80,13 @@ export function FragmentsManager() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [pickerTarget, setPickerTarget] = useState<'cover' | 'end' | null>(null);
+
+  // Muziek-kiezer popup (Stap 1: Album -> Stap 2: Nummer)
+  const [showMusicModal, setShowMusicModal] = useState<boolean>(false);
+  const [modalSelectedAlbumKey, setModalSelectedAlbumKey] = useState<string>('');
+  const [musicSearch, setMusicSearch] = useState<string>('');
+  const [previewTrackId, setPreviewTrackId] = useState<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const bodyTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -103,15 +125,30 @@ export function FragmentsManager() {
 
       if (musicRes && musicRes.ok) {
         const musicData = await musicRes.json();
-        if (musicData?.success && Array.isArray(musicData.tracks)) {
-          setTracks(
-            musicData.tracks.map((t: any) => ({
-              id: String(t.id),
-              title: String(t.title || ''),
-              album: String(t.album || ''),
-              mp3: t.mp3 ? String(t.mp3) : '',
-            }))
-          );
+        if (musicData?.success) {
+          if (Array.isArray(musicData.albums)) {
+            setAlbums(
+              musicData.albums.map((a: any) => ({
+                id: String(a.id),
+                title: String(a.title || ''),
+                artist: String(a.artist || ''),
+                cover: a.cover ? String(a.cover) : '',
+              }))
+            );
+          }
+          if (Array.isArray(musicData.tracks)) {
+            setTracks(
+              musicData.tracks.map((t: any) => ({
+                id: String(t.id),
+                title: String(t.title || ''),
+                album: String(t.album || ''),
+                albumId: t.albumId !== undefined ? String(t.albumId) : '',
+                order: String(t.order || ''),
+                mp3: t.mp3 ? String(t.mp3) : '',
+                coverJpg: t.coverJpg || t.thumbnailJpg || t.portraitJpg || '',
+              }))
+            );
+          }
         }
       }
     } catch (err: any) {
@@ -548,27 +585,59 @@ export function FragmentsManager() {
               <Music className="w-3.5 h-3.5 text-earth-gold" />
               <span>Optionele muziek (met klik-knop voor de lezer)</span>
             </label>
-            <select
-              value={form.music_track_id || ''}
-              onChange={(e) => {
-                const tid = e.target.value;
-                const found = tracks.find((t) => t.id === tid);
-                setForm({
-                  ...form,
-                  music_track_id: tid,
-                  music_track_title: found ? `${found.title}${found.album ? ` (${found.album})` : ''}` : '',
-                  music_track_url: found?.mp3 || '',
-                });
-              }}
-              className="w-full bg-[#101010] border border-white/15 rounded-xl px-4 py-3 text-white text-xs sm:text-sm focus:outline-none focus:border-earth-gold cursor-pointer"
-            >
-              <option value="">— Geen muziek koppelen —</option>
-              {tracks.map((t) => (
-                <option key={t.id} value={t.id} className="bg-[#141414]">
-                  🎵 {t.title} {t.album ? `— ${t.album}` : ''}
-                </option>
-              ))}
-            </select>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const currentTrk = tracks.find((t) => t.id === form.music_track_id);
+                  const initialAlb =
+                    albums.find(
+                      (a) =>
+                        (currentTrk?.albumId && a.id === currentTrk.albumId) ||
+                        (currentTrk?.album && a.title.toLowerCase() === currentTrk.album.toLowerCase())
+                    ) || albums[0];
+                  setModalSelectedAlbumKey(initialAlb ? initialAlb.id : '');
+                  setMusicSearch('');
+                  setShowMusicModal(true);
+                }}
+                className="flex-1 bg-[#101010] hover:bg-white/[0.04] border border-white/15 hover:border-earth-gold/50 rounded-xl px-4 py-3 text-left flex items-center justify-between gap-3 transition-all cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Music className="w-4 h-4 text-earth-gold shrink-0" />
+                  {form.music_track_id ? (
+                    <span className="text-xs sm:text-sm text-white font-medium truncate">
+                      {form.music_track_title || `Track #${form.music_track_id}`}
+                    </span>
+                  ) : (
+                    <span className="text-xs sm:text-sm text-earth-light/60">
+                      Kies album en nummer...
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-bold text-earth-gold shrink-0">
+                  {form.music_track_id ? 'Wijzigen' : 'Kiezen'}
+                </span>
+              </button>
+
+              {form.music_track_id && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      music_track_id: '',
+                      music_track_title: '',
+                      music_track_url: '',
+                    })
+                  }
+                  className="p-3 rounded-xl bg-black/40 hover:bg-red-500/15 border border-white/15 hover:border-red-500/40 text-earth-light/60 hover:text-red-300 transition-colors cursor-pointer"
+                  title="Muziek ontkoppelen"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -794,6 +863,275 @@ export function FragmentsManager() {
           </div>
         </div>
       )}
+
+      {/* MUZIEK-KIEZER POPUP: STAP 1 ALBUM -> STAP 2 NUMMER */}
+      {showMusicModal && (() => {
+        const stopPreview = () => {
+          if (previewAudioRef.current) {
+            try {
+              previewAudioRef.current.pause();
+              previewAudioRef.current.currentTime = 0;
+            } catch {}
+          }
+          setPreviewTrackId(null);
+        };
+
+        const closeMusicModal = () => {
+          stopPreview();
+          setShowMusicModal(false);
+        };
+
+        const activeAlbum =
+          albums.find((a) => a.id === modalSelectedAlbumKey) || albums[0] || null;
+
+        const tracksInSelectedAlbum = activeAlbum
+          ? tracks.filter(
+              (t) =>
+                (t.albumId && t.albumId === activeAlbum.id) ||
+                (t.album && t.album.toLowerCase() === activeAlbum.title.toLowerCase())
+            )
+          : tracks;
+
+        const q = musicSearch.trim().toLowerCase();
+        const displayedTracks = q
+          ? tracks.filter(
+              (t) =>
+                t.title.toLowerCase().includes(q) ||
+                (t.album || '').toLowerCase().includes(q)
+            )
+          : tracksInSelectedAlbum;
+
+        const togglePreview = (t: CatalogTrackOption, e: React.MouseEvent) => {
+          e.stopPropagation();
+          const audio = previewAudioRef.current;
+          if (!audio || !t.mp3) return;
+          if (previewTrackId === t.id) {
+            stopPreview();
+            return;
+          }
+          audio.src = t.mp3;
+          audio.volume = 0.65;
+          audio
+            .play()
+            .then(() => setPreviewTrackId(t.id))
+            .catch(() => setPreviewTrackId(null));
+        };
+
+        return (
+          <div
+            onClick={closeMusicModal}
+            className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          >
+            <audio ref={previewAudioRef} onEnded={() => setPreviewTrackId(null)} />
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-4xl max-h-[88vh] bg-[#161412] border border-earth-gold/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              {/* Modal Header */}
+              <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="p-2 rounded-xl bg-earth-gold/15 border border-earth-gold/30 text-earth-gold">
+                    <Music className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-base sm:text-lg font-serif font-bold text-white">
+                      Muziek koppelen aan fragment
+                    </h3>
+                    <p className="text-[11px] text-earth-light/60">
+                      Kies links eerst een album en selecteer rechts het nummer.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {form.music_track_id && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm({
+                          ...form,
+                          music_track_id: '',
+                          music_track_title: '',
+                          music_track_url: '',
+                        });
+                        closeMusicModal();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-red-500/15 border border-white/15 text-xs text-earth-light/80 hover:text-red-300 cursor-pointer"
+                    >
+                      Geen muziek koppelen
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeMusicModal}
+                    className="p-1.5 rounded-lg text-earth-light/60 hover:text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Search bar */}
+              <div className="px-5 py-3 border-b border-white/10 bg-black/25">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-earth-light/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={musicSearch}
+                    onChange={(e) => setMusicSearch(e.target.value)}
+                    placeholder="Zoek snel op titel of albumnaam..."
+                    className="w-full bg-black/45 border border-white/10 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-earth-gold"
+                  />
+                </div>
+              </div>
+
+              {/* 2-Column Picker: Albums (Left) & Tracks (Right) */}
+              <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-hidden">
+                {/* Left: Albums */}
+                <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-white/10 overflow-y-auto p-3 space-y-1.5 max-h-[32vh] md:max-h-none bg-black/20">
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-earth-gold">
+                    1. Kies een album ({albums.length})
+                  </div>
+                  {albums.map((alb) => {
+                    const count = tracks.filter(
+                      (t) =>
+                        (t.albumId && t.albumId === alb.id) ||
+                        (t.album && t.album.toLowerCase() === alb.title.toLowerCase())
+                    ).length;
+                    const isActive = activeAlbum?.id === alb.id && !q;
+                    return (
+                      <button
+                        key={alb.id}
+                        type="button"
+                        onClick={() => {
+                          setMusicSearch('');
+                          setModalSelectedAlbumKey(alb.id);
+                        }}
+                        className={cn(
+                          'w-full p-2.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer',
+                          isActive
+                            ? 'bg-earth-gold/15 border-earth-gold text-white shadow-md'
+                            : 'bg-black/30 border-white/5 text-earth-light/80 hover:border-white/20 hover:bg-white/[0.04]'
+                        )}
+                      >
+                        <div className="w-11 h-11 rounded-lg overflow-hidden bg-black/60 border border-white/10 shrink-0 flex items-center justify-center">
+                          {alb.cover ? (
+                            <img
+                              src={alb.cover}
+                              alt={alb.title}
+                              className="w-full h-full object-cover"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <Disc3 className="w-5 h-5 text-earth-gold/60" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs sm:text-sm font-serif font-bold truncate">
+                            {alb.title}
+                          </div>
+                          <div className="text-[11px] text-earth-light/50 truncate">
+                            {alb.artist || 'Paul van Geenen'} • {count} nummers
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Right: Tracks */}
+                <div className="md:col-span-7 overflow-y-auto p-3 space-y-1.5">
+                  <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-earth-gold flex items-center justify-between">
+                    <span>
+                      {q
+                        ? `Zoekresultaten (${displayedTracks.length})`
+                        : `2. Kies nummer uit "${activeAlbum?.title || 'Album'}" (${displayedTracks.length})`}
+                    </span>
+                  </div>
+
+                  {displayedTracks.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-earth-light/50 italic">
+                      Geen nummers gevonden.
+                    </div>
+                  ) : (
+                    displayedTracks.map((trk) => {
+                      const isPicked = form.music_track_id === trk.id;
+                      const isPreviewing = previewTrackId === trk.id;
+                      return (
+                        <div
+                          key={trk.id}
+                          onClick={() => {
+                            setForm({
+                              ...form,
+                              music_track_id: trk.id,
+                              music_track_title: `${trk.title}${trk.album ? ` (${trk.album})` : ''}`,
+                              music_track_url: trk.mp3 || '',
+                            });
+                            closeMusicModal();
+                          }}
+                          className={cn(
+                            'p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-all cursor-pointer',
+                            isPicked
+                              ? 'bg-earth-gold/20 border-earth-gold text-white'
+                              : 'bg-black/30 border-white/10 text-earth-light/85 hover:border-earth-gold/45 hover:bg-white/[0.04]'
+                          )}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-lg overflow-hidden bg-black/60 border border-white/10 shrink-0 flex items-center justify-center">
+                              {trk.coverJpg ? (
+                                <img
+                                  src={trk.coverJpg}
+                                  alt={trk.title}
+                                  className="w-full h-full object-cover"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <Music className="w-4 h-4 text-earth-gold/60" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                                {trk.order ? <span className="text-earth-gold font-mono mr-1.5">{trk.order}</span> : null}
+                                {trk.title}
+                              </div>
+                              {q && trk.album && (
+                                <div className="text-[11px] text-earth-light/50 truncate">{trk.album}</div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            {trk.mp3 && (
+                              <button
+                                type="button"
+                                onClick={(e) => togglePreview(trk, e)}
+                                className={cn(
+                                  'p-2 rounded-lg border text-xs transition-colors cursor-pointer',
+                                  isPreviewing
+                                    ? 'bg-earth-gold text-black border-earth-gold'
+                                    : 'bg-white/5 hover:bg-white/15 border-white/10 text-earth-gold'
+                                )}
+                                title={isPreviewing ? 'Stop voorbeeld' : 'Voorbeluisteren'}
+                              >
+                                {isPreviewing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                              </button>
+                            )}
+                            {isPicked && (
+                              <span className="px-2 py-0.5 rounded-full bg-earth-gold text-black text-[10px] font-bold">
+                                Gekozen
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
