@@ -63,7 +63,13 @@ export const FileManager: React.FC<FileManagerProps> = ({
   onSelect,
   onClose,
 }) => {
-  const [currentPath, setCurrentPath] = useState<string>('');
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('lionbooks_filemanager_last_path') || '';
+    } catch {
+      return '';
+    }
+  });
   const [breadcrumbs, setBreadcrumbs] = useState<Breadcrumb[]>([{ name: 'Hoofdmap', path: '' }]);
   const [folders, setFolders] = useState<StorageItem[]>([]);
   const [files, setFiles] = useState<StorageItem[]>([]);
@@ -92,8 +98,19 @@ export const FileManager: React.FC<FileManagerProps> = ({
       if (res.ok) {
         setFolders(data.folders || []);
         setFiles(data.files || []);
-        setCurrentPath(data.currentPath || '');
+        const resolvedPath = data.currentPath || '';
+        setCurrentPath(resolvedPath);
+        try {
+          sessionStorage.setItem('lionbooks_filemanager_last_path', resolvedPath);
+        } catch {}
         setBreadcrumbs(data.breadcrumbs || [{ name: 'Hoofdmap', path: '' }]);
+      } else if (path !== '') {
+        // Fallback naar Hoofdmap als de laatst bezochte map niet meer bestaat
+        try {
+          sessionStorage.removeItem('lionbooks_filemanager_last_path');
+        } catch {}
+        fetchDirectory('');
+        return;
       } else {
         setUploadFeedback({ type: 'error', text: data.error || 'Kon map niet laden.' });
       }
@@ -105,7 +122,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
   };
 
   useEffect(() => {
-    fetchDirectory('');
+    fetchDirectory(currentPath);
   }, []);
 
   const handleNavigate = (path: string) => {
