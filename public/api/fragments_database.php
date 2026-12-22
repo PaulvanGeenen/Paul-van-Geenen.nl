@@ -135,39 +135,41 @@ function resolveMusicUrlForTrack(PDO $pdo, ?string $trackId, ?string $fallbackUr
 }
 
 function resolveReflectionUrlForTrack(PDO $pdo, ?string $trackId, ?string $musicUrl): ?string {
-    $foldername = null;
+    $candidates = [];
+    if ($musicUrl && preg_match('#/@music/([^/]+)/#i', $musicUrl, $m)) {
+        $candidates[] = rawurldecode($m[1]);
+    }
     if ($trackId && trim($trackId) !== '') {
         try {
             $stmt = $pdo->prepare("SELECT foldername FROM tracks WHERE CAST(id AS CHAR) = ? LIMIT 1");
             $stmt->execute([trim($trackId)]);
             $trk = $stmt->fetch();
             if ($trk && !empty($trk['foldername'])) {
-                $foldername = $trk['foldername'];
+                $fn = preg_replace('#^/?@music/#i', '', trim($trk['foldername']));
+                $fn = trim($fn, '/');
+                if ($fn !== '' && !in_array($fn, $candidates, true)) {
+                    $candidates[] = $fn;
+                }
             }
         } catch (Throwable $e) {}
     }
-    if (!$foldername && $musicUrl && preg_match('#/@music/([^/]+)/#i', $musicUrl, $m)) {
-        $foldername = rawurldecode($m[1]);
-    }
-    if (!$foldername) {
-        return null;
-    }
 
-    $dirPath = dirname(__DIR__) . '/@music/' . $foldername;
-    if (!is_dir($dirPath)) {
-        return null;
-    }
-
-    foreach ((@scandir($dirPath) ?: []) as $f) {
-        if ($f === '.' || $f === '..') continue;
-        $fl = strtolower($f);
-        if (
-            preg_match('/\.(mp3|m4a|wav|ogg|aac)$/i', $f) &&
-            (strpos($fl, 'reflectie') !== false ||
-             strpos($fl, 'reflection') !== false ||
-             strpos($fl, 'reglectie') !== false)
-        ) {
-            return '/@music/' . rawurlencode($foldername) . '/' . rawurlencode($f);
+    foreach ($candidates as $foldername) {
+        $dirPath = dirname(__DIR__) . '/@music/' . $foldername;
+        if (!is_dir($dirPath)) {
+            continue;
+        }
+        foreach ((@scandir($dirPath) ?: []) as $f) {
+            if ($f === '.' || $f === '..') continue;
+            $fl = strtolower($f);
+            if (
+                preg_match('/\.(mp3|m4a|wav|ogg|aac)$/i', $f) &&
+                (strpos($fl, 'reflectie') !== false ||
+                 strpos($fl, 'reflection') !== false ||
+                 strpos($fl, 'reglectie') !== false)
+            ) {
+                return '/@music/' . rawurlencode($foldername) . '/' . rawurlencode($f);
+            }
         }
     }
     return null;
