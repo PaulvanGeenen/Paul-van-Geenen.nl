@@ -1345,6 +1345,20 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           pointer-events: none;
         }
 
+        @keyframes gentleMusicGlow {
+          0%, 100% {
+            box-shadow: 0 0 6px rgba(224, 189, 130, 0.22), 0 0 0 1px rgba(224, 189, 130, 0.42);
+            background-color: rgba(224, 189, 130, 0.12);
+          }
+          50% {
+            box-shadow: 0 0 18px rgba(224, 189, 130, 0.65), 0 0 34px rgba(224, 189, 130, 0.28), 0 0 0 1px rgba(224, 189, 130, 0.85);
+            background-color: rgba(224, 189, 130, 0.26);
+          }
+        }
+        .music-gentle-glow {
+          animation: gentleMusicGlow 3.6s ease-in-out infinite;
+        }
+
         /* Subtle spine crease inside open pages */
         .inkijk-page.--left::after {
           content: '';
@@ -1441,10 +1455,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   <button
                     type="button"
                     onClick={toggleFragmentMusic}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                       isMusicPlaying
-                        ? 'bg-[#9A6B4C] text-white border-[#9A6B4C] shadow-sm'
-                        : 'bg-[#9A6B4C]/12 border-[#9A6B4C]/35 hover:bg-[#9A6B4C]/22'
+                        ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                        : 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
                     }`}
                     title={
                       isMusicPlaying
@@ -1453,7 +1467,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     }
                   >
                     {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
-                    <span className="hidden lg:inline">
+                    <span className="hidden sm:inline">
                       {isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}
                     </span>
                   </button>
