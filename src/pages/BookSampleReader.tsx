@@ -607,7 +607,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     const availH = stageSize
       ? Math.max(320, stageSize.h - (isSmall ? 12 : 28))
       : Math.max(320, viewport.h - (isSmall ? 150 : 185));
-    const aspect = 0.68;
+    const aspect = isFragmentMode ? 9 / 16 : 0.68;
 
     if (isPortraitViewport) {
       const w = Math.floor(Math.min(availW, availH * aspect, 560));
@@ -745,6 +745,18 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         const inner = document.createElement('div');
         inner.className = isFragmentMode ? 'epub-fullbleed epub-fullbleed--contain' : 'epub-fullbleed';
         inner.innerHTML = pg.html;
+        if (isFragmentMode) {
+          const origImg = inner.querySelector('img');
+          if (origImg?.getAttribute('src')) {
+            const bgImg = document.createElement('img');
+            bgImg.src = origImg.getAttribute('src') || '';
+            bgImg.alt = '';
+            bgImg.setAttribute('aria-hidden', 'true');
+            bgImg.className = 'epub-fullbleed-bg';
+            bgImg.draggable = false;
+            inner.insertBefore(bgImg, inner.firstChild);
+          }
+        }
         inner.querySelectorAll('img').forEach((im) => {
           im.draggable = false;
         });
@@ -1177,6 +1189,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         }
 
         .epub-fullbleed {
+          position: relative;
           width: 100%;
           height: 100%;
           display: flex;
@@ -1188,13 +1201,26 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         .epub-fullbleed > div,
         .epub-fullbleed .fullpage-image,
         .epub-fullbleed .image-full {
+          position: relative;
+          z-index: 2;
           width: 100%;
           height: 100%;
           display: flex;
           align-items: center;
           justify-content: center;
         }
-        .epub-fullbleed img {
+        .epub-fullbleed img.epub-fullbleed-bg {
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          filter: blur(26px) brightness(0.55);
+          transform: scale(1.12);
+          pointer-events: none;
+        }
+        .epub-fullbleed img:not(.epub-fullbleed-bg) {
           width: 100%;
           height: 100%;
           object-fit: cover;
@@ -1206,7 +1232,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         .epub-fullbleed--contain {
           background: #0c0a09;
         }
-        .epub-fullbleed--contain img {
+        .epub-fullbleed--contain img:not(.epub-fullbleed-bg) {
           max-width: 100%;
           max-height: 100%;
           width: 100%;
