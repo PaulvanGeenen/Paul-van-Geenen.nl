@@ -759,35 +759,41 @@ export function ShareLinkStudio() {
         params.set('play', 'repeat');
       }
     } else {
-      // full_album or album_from_track
-      // Note: encodeURIComponent(%20) instead of '+' so WhatsApp/Facebook link detection never breaks on '+'
-      const extraParts: string[] = [`album=${encodeURIComponent(selectedAlbum.title)}`];
+      // full_album or album_from_track -> schone URL zonder '?', '%20' of '&' zodat Facebook & socials hem altijd klikbaar maken
+      const albumSlug = selectedAlbum.title
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || String(selectedAlbum.id);
+
+      const pathSegs: string[] = ['album', albumSlug];
       if (scope === 'album_from_track' && selectedTrack) {
-        extraParts.push(`start=${encodeURIComponent(String(selectedTrack.id))}`);
-        if (ogCardMode === 'track') {
-          extraParts.push('og=track');
-        }
+        pathSegs.push(`start-${selectedTrack.id}`);
       }
       if (afterPlay === 'album_once') {
-        extraParts.push('play=once');
+        pathSegs.push('once');
       }
       if (mediaPref === 'audio_only') {
-        extraParts.push('media=audio');
-      } else if (mediaPref === 'video_preferred' && albumVideoTracks.length > 0) {
-        // Explicit media=video guarantees video playback across all devices
-        extraParts.push('media=video');
+        pathSegs.push('audio');
       }
       if (subtitlePref !== 'auto') {
-        extraParts.push(`sub=${subtitlePref}`);
+        pathSegs.push(`sub-${subtitlePref}`);
       }
       if (accessPass === 'guid_24h' && selectedAlbum.guid_24h) {
-        extraParts.push(`guid=${encodeURIComponent(selectedAlbum.guid_24h.trim())}`);
+        pathSegs.push(`pass-${selectedAlbum.guid_24h.trim()}`);
       } else if (accessPass === 'guid_unlimited' && selectedAlbum.guid_unlimited) {
-        extraParts.push(`guid=${encodeURIComponent(selectedAlbum.guid_unlimited.trim())}`);
+        pathSegs.push(`pass-${selectedAlbum.guid_unlimited.trim()}`);
       }
-      const shareUrlBuilt = `${baseUrl}?${extraParts.join('&')}`;
+
+      const querySuffix =
+        scope === 'album_from_track' && selectedTrack && ogCardMode === 'track' ? '?og=track' : '';
+      const cleanPath = `/${pathSegs.join('/')}${querySuffix}`;
+      const shareUrlBuilt = `${baseOrigin}${cleanPath}`;
       const localPreviewOrigin = typeof window !== 'undefined' ? window.location.origin : baseOrigin;
-      const visitorPreviewBuilt = `${localPreviewOrigin}/music?${[...extraParts, 'as_visitor=1'].join('&')}`;
+      const visitorPreviewBuilt = `${localPreviewOrigin}/${pathSegs.join('/')}${
+        querySuffix ? `${querySuffix}&as_visitor=1` : '?as_visitor=1'
+      }`;
 
       // Compute Social OG Card Preview (matches og_render.php logic)
       const showTrackOg = scope === 'album_from_track' && ogCardMode === 'track' && selectedTrack;

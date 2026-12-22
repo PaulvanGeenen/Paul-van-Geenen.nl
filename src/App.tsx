@@ -171,6 +171,7 @@ function LayoutWrapper({ children }: LayoutWrapperProps) {
   // or is a dynamic second-slash identifier that is not an existing site page.
   const isRedirectPage = 
     pathname.toLowerCase().startsWith('/music') ||
+    pathname.toLowerCase().startsWith('/album') ||
     pathname.toLowerCase().startsWith('/inkijkexemplaar') ||
     pathname.toLowerCase().startsWith('/fragment/') ||
     pathname.toLowerCase().startsWith('/video-play') ||
@@ -233,6 +234,7 @@ export default function App() {
                 <Route path="/beheer/qr-studio" element={<QRStudio />} />
                 <Route path="/music" element={<Music />} />
                 <Route path="/music/*" element={<Music />} />
+                <Route path="/album/*" element={<Music />} />
                 <Route path="/@music" element={<Music />} />
                 <Route path="/@music/*" element={<Music />} />
                 <Route path="/:qrCode" element={<QRRedirect />} />

@@ -547,6 +547,52 @@ const checkHasDirectVideoRequest = (): boolean => {
   return false;
 };
 
+const slugifyAlbumTitle = (title: string): string =>
+  title
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+const parseAlbumPathRoute = (): {
+  albumParam: string | null;
+  mediaParam: string | null;
+  playParam: string | null;
+  startParam: string | null;
+  subParam: string | null;
+  guidParam: string | null;
+} => {
+  if (typeof window === 'undefined') {
+    return { albumParam: null, mediaParam: null, playParam: null, startParam: null, subParam: null, guidParam: null };
+  }
+  try {
+    const segments = window.location.pathname
+      .split('/')
+      .filter(Boolean)
+      .map((s) => decodeURIComponent(s).trim());
+    if (segments[0]?.toLowerCase() !== 'album' || !segments[1]) {
+      return { albumParam: null, mediaParam: null, playParam: null, startParam: null, subParam: null, guidParam: null };
+    }
+    let mediaParam: string | null = null;
+    let playParam: string | null = null;
+    let startParam: string | null = null;
+    let subParam: string | null = null;
+    let guidParam: string | null = null;
+    for (const seg of segments.slice(2)) {
+      const low = seg.toLowerCase();
+      if (low === 'audio' || low === 'video') mediaParam = low;
+      else if (low === 'once' || low === 'all' || low === 'repeat') playParam = low;
+      else if (low.startsWith('start-')) startParam = seg.slice(6);
+      else if (low.startsWith('sub-')) subParam = low.slice(4);
+      else if (low.startsWith('pass-')) guidParam = seg.slice(5);
+    }
+    return { albumParam: segments[1], mediaParam, playParam, startParam, subParam, guidParam };
+  } catch {
+    return { albumParam: null, mediaParam: null, playParam: null, startParam: null, subParam: null, guidParam: null };
+  }
+};
+
 const checkHasDirectTrackRequest = (): boolean => {
   if (typeof window === 'undefined') return false;
   try {
@@ -554,6 +600,7 @@ const checkHasDirectTrackRequest = (): boolean => {
     if (urlParams.get('v') || urlParams.get('track')) return true;
     const rawPathname = window.location.pathname;
     const segments = rawPathname.split('/').filter(Boolean).map(s => decodeURIComponent(s).toLowerCase().trim());
+    if (segments[0] === 'album') return false;
     const musicSegIdx = segments.findIndex(s => s === 'music' || s === '@music');
     const pathArgs = musicSegIdx !== -1 ? segments.slice(musicSegIdx + 1) : segments;
     if (pathArgs.length > 0) return true;
@@ -566,6 +613,7 @@ const checkHasDirectAlbumRequest = (): boolean => {
   try {
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('album')) return true;
+    if (parseAlbumPathRoute().albumParam) return true;
   } catch (e) {}
   return false;
 };
@@ -630,11 +678,13 @@ export function Music() {
   const [selectedFormat, setSelectedFormat] = useState<'mp3' | 'audiobook' | 'reflection' | 'video'>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search);
-      if (p.get('media') === 'audio') return 'mp3';
-      if (p.get('media') === 'audiobook' || p.get('format') === 'audiobook') return 'audiobook';
-      if (p.get('media') === 'reflection' || p.get('format') === 'reflection') return 'reflection';
-      // Bij een gedeeld album (?album=...) krijgt video standaard voorrang zodra een nummer een video heeft (tenzij media=audio)
-      if (p.get('album')) return 'video';
+      const albRoute = parseAlbumPathRoute();
+      const effMedia = (p.get('media') || albRoute.mediaParam || '').toLowerCase();
+      if (effMedia === 'audio') return 'mp3';
+      if (effMedia === 'audiobook' || p.get('format') === 'audiobook') return 'audiobook';
+      if (effMedia === 'reflection' || p.get('format') === 'reflection') return 'reflection';
+      // Bij een gedeeld album (?album=... of /album/...) krijgt video standaard voorrang zodra een nummer een video heeft (tenzij media=audio)
+      if (p.get('album') || albRoute.albumParam) return 'video';
     }
     if (checkHasDirectVideoRequest()) return 'video';
     return 'mp3';
@@ -767,8 +817,10 @@ export function Music() {
   const SHOW_TEST_BUTTON = false;
   const [showTestModal, setShowTestModal] = useState<boolean>(false);
 
-  // Subtitle preferences: automatisch aan in NL/BE in het grootste font ('xl'), uit buiten NL/BE (of geforceerd via ?sub=nl|en|off)
-  const initialUrlSub = typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('sub') || '').toLowerCase() : '';
+  // Subtitle preferences: automatisch aan in NL/BE in het grootste font ('xl'), uit buiten NL/BE (of geforceerd via ?sub=nl|en|off of /sub-nl)
+  const initialUrlSub = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('sub') || parseAlbumPathRoute().subParam || '').toLowerCase()
+    : '';
   const manualSubtitleOverrideRef = useRef<boolean>(initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'off' || initialUrlSub === '0');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(() => {
     if (initialUrlSub === 'off' || initialUrlSub === '0') return false;
@@ -1307,12 +1359,15 @@ export function Music() {
         setTracks(visibleTracks);
         if (visibleAlbums.length > 0) {
           setAlbums(visibleAlbums);
-          const urlAlbumParam = new URLSearchParams(window.location.search).get('album')?.trim();
+          const urlAlbumParam =
+            new URLSearchParams(window.location.search).get('album')?.trim() ||
+            parseAlbumPathRoute().albumParam;
           const matchedUrlAlbum = urlAlbumParam
             ? visibleAlbums.find(
                 (a) =>
                   String(a.id) === urlAlbumParam ||
                   a.title.toLowerCase() === urlAlbumParam.toLowerCase() ||
+                  slugifyAlbumTitle(a.title) === slugifyAlbumTitle(urlAlbumParam) ||
                   a.title.toLowerCase().includes(urlAlbumParam.toLowerCase())
               )
             : null;
@@ -1439,7 +1494,8 @@ export function Music() {
   };
 
   const getAlbumShareUrl = (album: Album) => {
-    return `https://lionbooks.nl/music?album=${encodeURIComponent(album.title)}`;
+    const slug = slugifyAlbumTitle(album.title || String(album.id));
+    return `https://lionbooks.nl/album/${slug}`;
   };
 
   // Handle incoming share URLs (encrypted ?v=... codes, legacy ?track=...&format=..., and path parameters)
@@ -1452,16 +1508,17 @@ export function Music() {
     if (initialSharedHandledRef.current) return;
 
     const urlParams = new URLSearchParams(window.location.search);
+    const albPathRoute = parseAlbumPathRoute();
     const encryptedVParam = urlParams.get('v');
     const trackParam = urlParams.get('track');
     const formatParam = urlParams.get('format') as 'mp3' | 'audiobook' | 'reflection' | 'video' | null;
-    const mediaParam = (urlParams.get('media') || '').toLowerCase();
-    const playParam = (urlParams.get('play') || '').toLowerCase();
-    const startParam = urlParams.get('start');
-    const guidParamGlobal = urlParams.get('guid') || urlParams.get('code');
+    const mediaParam = (urlParams.get('media') || albPathRoute.mediaParam || '').toLowerCase();
+    const playParam = (urlParams.get('play') || albPathRoute.playParam || '').toLowerCase();
+    const startParam = urlParams.get('start') || albPathRoute.startParam;
+    const guidParamGlobal = urlParams.get('guid') || urlParams.get('code') || albPathRoute.guidParam;
 
     // Indien de link een geldige luisterpas (GUID) bevat naast een album of track, activeer deze direct op de achtergrond (zonder te her-vergrendelen)
-    if (guidParamGlobal && albums.length > 0 && (urlParams.get('album') || encryptedVParam || trackParam)) {
+    if (guidParamGlobal && albums.length > 0 && (urlParams.get('album') || albPathRoute.albumParam || encryptedVParam || trackParam)) {
       applyBookGuidCode(guidParamGlobal, albums, true);
     }
 
@@ -1674,9 +1731,9 @@ export function Music() {
         launchSharedPlayback();
       }
     } else {
-      // Check if direct album URL parameter was specified (?album=...) or standalone GUID parameter (?guid=...)
-      const albumParam = urlParams.get('album');
-      const guidParam = urlParams.get('guid') || urlParams.get('code');
+      // Check if direct album URL parameter was specified (?album=... or /album/<slug>) or standalone GUID parameter (?guid=...)
+      const albumParam = urlParams.get('album') || albPathRoute.albumParam;
+      const guidParam = urlParams.get('guid') || urlParams.get('code') || albPathRoute.guidParam;
       if (guidParam && !albumParam && albums.length > 0) {
         const res = applyBookGuidCode(guidParam, albums);
         if (res.action !== 'invalid') {
@@ -1698,6 +1755,7 @@ export function Music() {
           a =>
             String(a.id).toLowerCase() === decodedAlb.toLowerCase() ||
             a.title.toLowerCase() === decodedAlb.toLowerCase() ||
+            slugifyAlbumTitle(a.title) === slugifyAlbumTitle(decodedAlb) ||
             a.title.toLowerCase().includes(decodedAlb.toLowerCase())
         );
         const targetAlbumTitle = found ? found.title : decodedAlb;
@@ -3056,13 +3114,14 @@ export function Music() {
     if (targetTrack && window.history && window.history.replaceState) {
       try {
         const curSearch = new URLSearchParams(window.location.search);
-        // Overschrijf NOOIT een album-URL (?album=...) of bezoekerspreview met een losse 1-nummer (?v=...) URL!
-        if (!isDirectAlbumRequested.current && !curSearch.has('album') && !isVisitorPreviewUrl()) {
+        const curPath = window.location.pathname.toLowerCase();
+        // Overschrijf NOOIT een album-URL (?album=... of /album/...) of bezoekerspreview met een losse 1-nummer (?v=...) URL!
+        if (!isDirectAlbumRequested.current && !curSearch.has('album') && !curPath.startsWith('/album') && !isVisitorPreviewUrl()) {
           if (isDirectTrackRequested.current || loopMode !== 'all') {
             const cleanPath = getCleanSharePath(targetTrack, newSelectedFormat);
             window.history.replaceState({}, '', cleanPath);
           } else if (targetTrack.album) {
-            window.history.replaceState({}, '', `/music?album=${encodeURIComponent(targetTrack.album)}`);
+            window.history.replaceState({}, '', `/album/${slugifyAlbumTitle(targetTrack.album)}`);
           }
         }
       } catch (e) {}

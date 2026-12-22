@@ -564,11 +564,22 @@ if (str_starts_with($path, '/logboek')) {
 }
 
 // ==============================================================================
-// 2. SOUNDTRACK / MUZIEKSPELER (/music, /music?v=..., /music?album=...)
+// 2. SOUNDTRACK / MUZIEKSPELER (/music, /music?v=..., /music?album=..., /album/<slug>)
 // ==============================================================================
-elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
+elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music') || str_starts_with($path, '/album')) {
     $trackIdentifier = null;
-    if (!empty($_GET['v'])) {
+    $albumParamFromPath = null;
+    if (str_starts_with($path, '/album')) {
+        $albSegs = array_values(array_filter(explode('/', trim($path, '/'))));
+        if (count($albSegs) >= 2) {
+            $albumParamFromPath = rawurldecode($albSegs[1]);
+            foreach (array_slice($albSegs, 2) as $extraSeg) {
+                if (preg_match('/^start-(.+)$/i', $extraSeg, $mStart) && (($_GET['og'] ?? '') === 'track')) {
+                    $trackIdentifier = trim($mStart[1]);
+                }
+            }
+        }
+    } elseif (!empty($_GET['v'])) {
         $trackIdentifier = decodeMusicV((string)$_GET['v']);
     } elseif (!empty($_GET['track'])) {
         $trackIdentifier = trim((string)$_GET['track']);
@@ -645,8 +656,8 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
                 $handled = true;
             }
         } catch (Throwable $e) {}
-    } elseif ($pdo && !empty($_GET['album'])) {
-        $albumParam = trim((string)$_GET['album']);
+    } elseif ($pdo && (!empty($_GET['album']) || $albumParamFromPath !== null)) {
+        $albumParam = trim((string)($_GET['album'] ?? $albumParamFromPath ?? ''));
         try {
             $stmtAlb = $pdo->prepare("
                 SELECT id, title, artist, description, cover
@@ -656,6 +667,17 @@ elseif (str_starts_with($path, '/music') || str_starts_with($path, '/@music')) {
             ");
             $stmtAlb->execute([$albumParam, $albumParam, '%' . $albumParam . '%']);
             $alb = $stmtAlb->fetch();
+            if (!$alb && $albumParam !== '') {
+                // Slug fallback: e.g. 'ode-ad-ecclesiam-meam' -> 'Ode ad ecclesiam meam'
+                $normSlug = fn(string $s) => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s)), '-');
+                $targetSlug = $normSlug($albumParam);
+                foreach ($pdo->query("SELECT id, title, artist, description, cover FROM albums")->fetchAll() as $candAlb) {
+                    if ($normSlug((string)$candAlb['title']) === $targetSlug) {
+                        $alb = $candAlb;
+                        break;
+                    }
+                }
+            }
             if ($alb) {
                 $albumTitle = trim((string)$alb['title']);
                 $albOrigin = $canonicalOrigin;
