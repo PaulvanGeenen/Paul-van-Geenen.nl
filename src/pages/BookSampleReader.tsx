@@ -712,7 +712,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
       if (pg.kind === 'cover' || pg.kind === 'fpi') {
         const inner = document.createElement('div');
-        inner.className = 'epub-fullbleed';
+        inner.className = isFragmentMode ? 'epub-fullbleed epub-fullbleed--contain' : 'epub-fullbleed';
         inner.innerHTML = pg.html;
         inner.querySelectorAll('img').forEach((im) => {
           im.draggable = false;
@@ -1161,6 +1161,12 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           pointer-events: none;
           user-select: none;
           -webkit-user-drag: none;
+        }
+        .epub-fullbleed--contain {
+          background: #0c0a09;
+        }
+        .epub-fullbleed--contain img {
+          object-fit: contain;
         }
 
         .epub-page-content {
