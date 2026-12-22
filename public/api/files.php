@@ -316,8 +316,24 @@ if ($action === 'mkdir') {
 
 // 4. BESTAND(EN) UPLOADEN
 if ($action === 'upload') {
-    $targetRelPath = trim((string)($_POST['path'] ?? ''));
-    $targetDir = resolveSafePath($targetRelPath, $storageRoot);
+    $targetRelPath = trim(str_replace('\\', '/', (string)($_POST['path'] ?? '')), '/');
+    $isMusicUpload = isMusicVirtualPath($targetRelPath);
+
+    if ($isMusicUpload) {
+        if (!$musicRoot || !is_dir($musicRoot)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'De @music-map bestaat niet.']);
+            exit;
+        }
+        $subRel = ltrim(substr($targetRelPath, 6), '/');
+        $activeRoot = $musicRoot;
+        $urlPrefix = '/@music/';
+        $targetDir = resolveSafePath($subRel, $activeRoot);
+    } else {
+        $activeRoot = $storageRoot;
+        $urlPrefix = '/storage/';
+        $targetDir = resolveSafePath($targetRelPath, $activeRoot);
+    }
 
     if (!$targetDir || !is_dir($targetDir)) {
         http_response_code(400);
@@ -381,25 +397,28 @@ if ($action === 'upload') {
         }
 
         $base = pathinfo($origName, PATHINFO_FILENAME);
-        $baseSafe = preg_replace('/[^\p{L}\p{N}\s\-_.]/u', '', $base);
-        $baseSafe = trim(str_replace(' ', '_', $baseSafe)) ?: 'bestand';
+        $baseSafe = preg_replace('/[^\p{L}\p{N}\s\-_.()]/u', '', $base);
+        $baseSafe = $isMusicUpload
+            ? (trim(preg_replace('/\s+/', ' ', $baseSafe)) ?: 'bestand')
+            : (trim(str_replace(' ', '_', $baseSafe)) ?: 'bestand');
         $finalName = $baseSafe . '.' . $ext;
 
         $destPath = $targetDir . '/' . $finalName;
-        if (file_exists($destPath)) {
+        if (file_exists($destPath) && !$isMusicUpload) {
             $finalName = $baseSafe . '_' . date('Ymd_His') . '_' . mt_rand(10, 99) . '.' . $ext;
             $destPath = $targetDir . '/' . $finalName;
         }
 
         if (move_uploaded_file($f['tmp_name'], $destPath)) {
-            $rel = ltrim(str_replace($storageRoot, '', $destPath), '/\\');
-            $rel = str_replace('\\', '/', $rel);
+            $subRelPath = ltrim(str_replace($activeRoot, '', $destPath), '/\\');
+            $subRelPath = str_replace('\\', '/', $subRelPath);
+            $rel = $isMusicUpload ? ('@music/' . $subRelPath) : $subRelPath;
             $saved[] = [
                 'name' => $finalName,
                 'path' => $rel,
                 'size' => $f['size'],
                 'sizeFormatted' => formatBytes($f['size']),
-                'url' => $siteUrl . '/storage/' . implode('/', array_map('rawurlencode', explode('/', $rel))),
+                'url' => $siteUrl . $urlPrefix . implode('/', array_map('rawurlencode', explode('/', $subRelPath))),
             ];
         } else {
             $errors[] = "Kon {$origName} niet opslaan op de server.";
