@@ -134,6 +134,45 @@ function resolveMusicUrlForTrack(PDO $pdo, ?string $trackId, ?string $fallbackUr
     return null;
 }
 
+function resolveReflectionUrlForTrack(PDO $pdo, ?string $trackId, ?string $musicUrl): ?string {
+    $foldername = null;
+    if ($trackId && trim($trackId) !== '') {
+        try {
+            $stmt = $pdo->prepare("SELECT foldername FROM tracks WHERE CAST(id AS CHAR) = ? LIMIT 1");
+            $stmt->execute([trim($trackId)]);
+            $trk = $stmt->fetch();
+            if ($trk && !empty($trk['foldername'])) {
+                $foldername = $trk['foldername'];
+            }
+        } catch (Throwable $e) {}
+    }
+    if (!$foldername && $musicUrl && preg_match('#/@music/([^/]+)/#i', $musicUrl, $m)) {
+        $foldername = rawurldecode($m[1]);
+    }
+    if (!$foldername) {
+        return null;
+    }
+
+    $dirPath = dirname(__DIR__) . '/@music/' . $foldername;
+    if (!is_dir($dirPath)) {
+        return null;
+    }
+
+    foreach ((@scandir($dirPath) ?: []) as $f) {
+        if ($f === '.' || $f === '..') continue;
+        $fl = strtolower($f);
+        if (
+            preg_match('/\.(mp3|m4a|wav|ogg|aac)$/i', $f) &&
+            (strpos($fl, 'reflectie') !== false ||
+             strpos($fl, 'reflection') !== false ||
+             strpos($fl, 'reglectie') !== false)
+        ) {
+            return '/@music/' . rawurlencode($foldername) . '/' . rawurlencode($f);
+        }
+    }
+    return null;
+}
+
 // ==============================================================================
 // 1. OPENBARE LIJST (is_public = 1)
 // ==============================================================================
@@ -177,6 +216,11 @@ if ($action === 'get_fragment') {
     }
 
     $frag['music_track_url'] = resolveMusicUrlForTrack(
+        $pdo,
+        $frag['music_track_id'] ?? null,
+        $frag['music_track_url'] ?? null
+    );
+    $frag['reflection_track_url'] = resolveReflectionUrlForTrack(
         $pdo,
         $frag['music_track_id'] ?? null,
         $frag['music_track_url'] ?? null

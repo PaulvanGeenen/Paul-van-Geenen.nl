@@ -13,6 +13,7 @@ export interface CustomFragmentRecord {
   music_track_id?: string | null;
   music_track_title?: string | null;
   music_track_url?: string | null;
+  reflection_track_url?: string | null;
   is_public?: number | boolean;
   read_count?: number;
   created_at?: string;

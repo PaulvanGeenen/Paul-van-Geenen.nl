@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Type,
   Music,
+  Mic,
   Pause,
 } from 'lucide-react';
 import { BOOKS } from '../data/books';
@@ -392,10 +393,13 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const [fragmentLoading, setFragmentLoading] = useState<boolean>(isFragmentMode);
   const [fragmentNotFound, setFragmentNotFound] = useState<boolean>(false);
 
-  // Optional background music playback (explicit button click required)
+  // Optional background music & reflection playback (explicit button click required, mutually exclusive)
   const fragmentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const fragmentReflectionRef = useRef<HTMLAudioElement | null>(null);
   const musicFadeRef = useRef<number | null>(null);
+  const reflectionFadeRef = useRef<number | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
+  const [isReflectionPlaying, setIsReflectionPlaying] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isFragmentMode || !slug) return;
@@ -437,76 +441,132 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     };
   }, [isFragmentMode, slug]);
 
+  const stopFade = (fadeRef: React.MutableRefObject<number | null>) => {
+    if (fadeRef.current !== null) {
+      window.clearInterval(fadeRef.current);
+      fadeRef.current = null;
+    }
+  };
+
   useEffect(() => {
     return () => {
-      if (musicFadeRef.current !== null) {
-        window.clearInterval(musicFadeRef.current);
-        musicFadeRef.current = null;
-      }
-      if (fragmentAudioRef.current) {
-        try {
-          fragmentAudioRef.current.pause();
-          fragmentAudioRef.current.currentTime = 0;
-        } catch {}
+      stopFade(musicFadeRef);
+      stopFade(reflectionFadeRef);
+      for (const ref of [fragmentAudioRef, fragmentReflectionRef]) {
+        if (ref.current) {
+          try {
+            ref.current.pause();
+            ref.current.currentTime = 0;
+          } catch {}
+        }
       }
     };
   }, []);
 
-  const stopMusicFade = () => {
-    if (musicFadeRef.current !== null) {
-      window.clearInterval(musicFadeRef.current);
-      musicFadeRef.current = null;
-    }
-  };
-
   const fadeAudioVolume = (
     audio: HTMLAudioElement,
+    fadeRef: React.MutableRefObject<number | null>,
     fromVol: number,
     toVol: number,
     durationMs: number,
     onDone?: () => void
   ) => {
-    stopMusicFade();
+    stopFade(fadeRef);
     const startTime = performance.now();
     audio.volume = Math.max(0, Math.min(1, fromVol));
-    musicFadeRef.current = window.setInterval(() => {
+    fadeRef.current = window.setInterval(() => {
       const elapsed = performance.now() - startTime;
       const t = Math.min(1, elapsed / durationMs);
       // Smooth ease-in-out curve
       const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       audio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * eased));
       if (t >= 1) {
-        stopMusicFade();
+        stopFade(fadeRef);
         audio.volume = Math.max(0, Math.min(1, toVol));
         onDone?.();
       }
     }, 25);
   };
 
-  const toggleFragmentMusic = () => {
-    const audio = fragmentAudioRef.current;
-    if (!audio || !fragmentData?.music_track_url) return;
-    const targetVolume = 0.65;
-
-    if (isMusicPlaying) {
-      setIsMusicPlaying(false);
-      fadeAudioVolume(audio, audio.volume || targetVolume, 0, 700, () => {
+  const toggleAudioChannel = (
+    audio: HTMLAudioElement | null,
+    fadeRef: React.MutableRefObject<number | null>,
+    isPlaying: boolean,
+    setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>,
+    targetVolume: number,
+    otherAudio: HTMLAudioElement | null,
+    otherFadeRef: React.MutableRefObject<number | null>,
+    isOtherPlaying: boolean,
+    setOtherPlaying: React.Dispatch<React.SetStateAction<boolean>>,
+    otherTargetVolume: number
+  ) => {
+    if (!audio) return;
+    if (isPlaying) {
+      setIsPlaying(false);
+      fadeAudioVolume(audio, fadeRef, audio.volume || targetVolume, 0, 700, () => {
         audio.pause();
       });
     } else {
+      // Never play music and reflection at the same time: smoothly fade out the other channel
+      if (otherAudio && (isOtherPlaying || !otherAudio.paused)) {
+        setOtherPlaying(false);
+        fadeAudioVolume(
+          otherAudio,
+          otherFadeRef,
+          otherAudio.volume || otherTargetVolume,
+          0,
+          700,
+          () => {
+            otherAudio.pause();
+          }
+        );
+      }
+
       const isResuming = audio.currentTime > 0.1;
-      stopMusicFade();
+      stopFade(fadeRef);
       audio.volume = isResuming ? 0 : targetVolume;
       audio
         .play()
         .then(() => {
-          setIsMusicPlaying(true);
+          setIsPlaying(true);
           if (isResuming) {
-            fadeAudioVolume(audio, 0, targetVolume, 700);
+            fadeAudioVolume(audio, fadeRef, 0, targetVolume, 700);
           }
         })
-        .catch(() => setIsMusicPlaying(false));
+        .catch(() => setIsPlaying(false));
     }
+  };
+
+  const toggleFragmentMusic = () => {
+    if (!fragmentData?.music_track_url) return;
+    toggleAudioChannel(
+      fragmentAudioRef.current,
+      musicFadeRef,
+      isMusicPlaying,
+      setIsMusicPlaying,
+      0.65,
+      fragmentReflectionRef.current,
+      reflectionFadeRef,
+      isReflectionPlaying,
+      setIsReflectionPlaying,
+      0.75
+    );
+  };
+
+  const toggleFragmentReflection = () => {
+    if (!fragmentData?.reflection_track_url) return;
+    toggleAudioChannel(
+      fragmentReflectionRef.current,
+      reflectionFadeRef,
+      isReflectionPlaying,
+      setIsReflectionPlaying,
+      0.75,
+      fragmentAudioRef.current,
+      musicFadeRef,
+      isMusicPlaying,
+      setIsMusicPlaying,
+      0.65
+    );
   };
 
   const book =
@@ -1727,6 +1787,42 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
                     <span className="hidden sm:inline">
                       {isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}
+                    </span>
+                  </button>
+                </>
+              )}
+              {isFragmentMode && fragmentData?.reflection_track_url && (
+                <>
+                  <audio
+                    ref={fragmentReflectionRef}
+                    src={fragmentData.reflection_track_url}
+                    preload="none"
+                    onEnded={(e) => {
+                      e.currentTarget.currentTime = 0;
+                      setIsReflectionPlaying(false);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleFragmentReflection}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                      isReflectionPlaying
+                        ? theme === 'night'
+                          ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                          : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                        : theme === 'night'
+                          ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                          : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                    }`}
+                    title={
+                      isReflectionPlaying
+                        ? 'Pauzeer reflectie'
+                        : 'Luister naar de gesproken reflectie'
+                    }
+                  >
+                    {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="hidden sm:inline">
+                      {isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}
                     </span>
                   </button>
                 </>
