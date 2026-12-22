@@ -268,9 +268,14 @@ export function FragmentsManager() {
     }, 10);
   };
 
+  const [previewCacheBust, setPreviewCacheBust] = useState<number>(() => Date.now());
+  const withPreviewCacheBust = (url: string) =>
+    url.includes('?') ? `${url}&v=${previewCacheBust}` : `${url}?v=${previewCacheBust}`;
+
   const handlePickerSelect = (items: StorageItem[]) => {
     const picked = items[0];
     if (picked?.url) {
+      setPreviewCacheBust(Date.now());
       if (pickerTarget === 'cover') {
         setForm((prev) => ({ ...prev, cover_image: picked.url }));
       } else if (pickerTarget === 'end') {
@@ -472,7 +477,7 @@ export function FragmentsManager() {
             {form.cover_image && (
               <div className="relative w-24 h-32 rounded-lg overflow-hidden border border-white/15 bg-black">
                 <img
-                  src={form.cover_image}
+                  src={withPreviewCacheBust(form.cover_image)}
                   alt="Voorblad"
                   className="w-full h-full object-cover"
                   referrerPolicy="no-referrer"
@@ -515,7 +520,7 @@ export function FragmentsManager() {
             {form.end_image && (
               <div className="relative w-24 h-32 rounded-lg overflow-hidden border border-white/15 bg-black">
                 <img
-                  src={form.end_image}
+                  src={withPreviewCacheBust(form.end_image)}
                   alt="Eind-illustratie"
                   className="w-full h-full object-cover"
                   referrerPolicy="no-referrer"

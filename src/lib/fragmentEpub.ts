@@ -112,8 +112,11 @@ export function buildFragmentEpubSections(frag: CustomFragmentRecord): FragmentE
   const subtitle = (frag.subtitle || '').trim();
   const author = (frag.author || 'Paul van Geenen').trim() || 'Paul van Geenen';
   const publisher = (frag.publisher || 'Lion Books').trim() || 'Lion Books';
-  const coverUrl = (frag.cover_image || '').trim();
-  const endUrl = (frag.end_image || '').trim();
+  const versionTag = frag.updated_at ? encodeURIComponent(frag.updated_at) : '';
+  const withVersion = (url: string) =>
+    url && versionTag ? `${url}${url.includes('?') ? '&' : '?'}v=${versionTag}` : url;
+  const coverUrl = withVersion((frag.cover_image || '').trim());
+  const endUrl = withVersion((frag.end_image || '').trim());
   const year = new Date().getFullYear();
 
   // 1. Voorblad (indien meegegeven) + blanco binnenzijde zodat de Titelpagina altijd RECHTS staat (pagina 3)
