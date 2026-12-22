@@ -30,6 +30,12 @@ if (!$storageRoot) {
     }
     $storageRoot = realpath($dir);
 }
+$musicRoot = realpath(__DIR__ . '/../@music') ?: null;
+
+function isMusicVirtualPath(string $relPath): bool {
+    $norm = trim(str_replace('\\', '/', $relPath), '/');
+    return $norm === '@music' || str_starts_with($norm, '@music/');
+}
 
 // Zorg dat de standaard hoofdmappen altijd aanwezig zijn
 $defaultFolders = ['Boek Fotos', 'Social Media Fotos', 'Gedeelde Documenten'];
@@ -85,7 +91,12 @@ $action = $_GET['action'] ?? ($_POST['action'] ?? 'list');
 // 1. DOWNLOAD BESTAND
 if ($action === 'download') {
     $relPath = trim((string)($_GET['path'] ?? ''));
-    $fullPath = resolveSafePath($relPath, $storageRoot);
+    if (isMusicVirtualPath($relPath) && $musicRoot) {
+        $subRel = ltrim(substr(trim(str_replace('\\', '/', $relPath), '/'), 6), '/');
+        $fullPath = resolveSafePath($subRel, $musicRoot);
+    } else {
+        $fullPath = resolveSafePath($relPath, $storageRoot);
+    }
     if (!$fullPath || !is_file($fullPath) || !file_exists($fullPath)) {
         header("Content-Type: application/json; charset=UTF-8");
         http_response_code(404);
@@ -109,8 +120,24 @@ header("Content-Type: application/json; charset=UTF-8");
 
 // 2. OVERZICHT MAP / BESTANDEN
 if ($action === 'list') {
-    $relPath = trim((string)($_GET['path'] ?? ''));
-    $targetDir = resolveSafePath($relPath, $storageRoot);
+    $relPath = trim(str_replace('\\', '/', (string)($_GET['path'] ?? '')), '/');
+    $isMusicView = isMusicVirtualPath($relPath);
+
+    if ($isMusicView) {
+        if (!$musicRoot || !is_dir($musicRoot)) {
+            http_response_code(404);
+            echo json_encode(['error' => 'De @music-map is niet gevonden.']);
+            exit;
+        }
+        $subRel = ltrim(substr($relPath, 6), '/');
+        $activeRoot = $musicRoot;
+        $urlPrefix = '/@music/';
+        $targetDir = resolveSafePath($subRel, $activeRoot);
+    } else {
+        $activeRoot = $storageRoot;
+        $urlPrefix = '/storage/';
+        $targetDir = resolveSafePath($relPath, $activeRoot);
+    }
 
     if (!$targetDir || !is_dir($targetDir)) {
         if ($relPath === '') {
@@ -138,15 +165,16 @@ if ($action === 'list') {
         foreach ($rawItems as $item) {
             if ($item === '.' || $item === '..' || str_starts_with($item, '.')) continue;
             $itemFullPath = $targetDir . '/' . $item;
-            $itemRelPath = ltrim(str_replace($storageRoot, '', $itemFullPath), '/\\');
-            $itemRelPath = str_replace('\\', '/', $itemRelPath);
+            $itemSubRel = ltrim(str_replace($activeRoot, '', $itemFullPath), '/\\');
+            $itemSubRel = str_replace('\\', '/', $itemSubRel);
+            $itemRelPath = $isMusicView ? ('@music/' . $itemSubRel) : $itemSubRel;
 
             $isDir = is_dir($itemFullPath);
             $size = $isDir ? 0 : (@filesize($itemFullPath) ?: 0);
             $modified = @filemtime($itemFullPath) ?: time();
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
 
-            $isProtected = in_array($itemRelPath, $protectedRoots, true);
+            $isProtected = $isMusicView || in_array($itemRelPath, $protectedRoots, true);
 
             $type = 'other';
             if ($isDir) {
@@ -174,7 +202,7 @@ if ($action === 'list') {
                 'sizeFormatted' => $isDir ? '-' : formatBytes($size),
                 'modified' => date('c', $modified),
                 'modifiedFormatted' => date('d-m-Y H:i', $modified),
-                'url' => $isDir ? null : ($siteUrl . '/storage/' . implode('/', array_map('rawurlencode', explode('/', $itemRelPath)))),
+                'url' => $isDir ? null : ($siteUrl . $urlPrefix . implode('/', array_map('rawurlencode', explode('/', $itemSubRel)))),
             ];
 
             if ($isDir) {
@@ -195,6 +223,32 @@ if ($action === 'list') {
 
     usort($folders, fn($a, $b) => strcasecmp($a['name'], $b['name']));
     usort($files, fn($a, $b) => strcasecmp($a['name'], $b['name']));
+
+    // Toon virtuele @music-map in de Hoofdmap zodat afbeeldingen uit @music en submappen gekozen kunnen worden
+    if ($relPath === '' && $musicRoot && is_dir($musicRoot)) {
+        $mSub = @scandir($musicRoot);
+        $mCount = 0;
+        if ($mSub !== false) {
+            foreach ($mSub as $s) {
+                if ($s !== '.' && $s !== '..' && !str_starts_with($s, '.')) $mCount++;
+            }
+        }
+        $mModified = @filemtime($musicRoot) ?: time();
+        array_unshift($folders, [
+            'name' => '@music',
+            'path' => '@music',
+            'isDir' => true,
+            'isProtected' => true,
+            'type' => 'folder',
+            'extension' => '',
+            'size' => 0,
+            'sizeFormatted' => '-',
+            'modified' => date('c', $mModified),
+            'modifiedFormatted' => date('d-m-Y H:i', $mModified),
+            'url' => null,
+            'itemCount' => $mCount,
+        ]);
+    }
 
     $breadcrumbs = [['name' => 'Hoofdmap', 'path' => '']];
     if ($relPath !== '') {
