@@ -412,7 +412,11 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const [isReflectionPlaying, setIsReflectionPlaying] = useState<boolean>(false);
   const [isAlbumPlaying, setIsAlbumPlaying] = useState<boolean>(false);
   const [isAlbumViewOpen, setIsAlbumViewOpen] = useState<boolean>(false);
+  const [isAlbumCompleted, setIsAlbumCompleted] = useState<boolean>(false);
   const [albumTrackIndex, setAlbumTrackIndex] = useState<number>(0);
+  const [displayedAlbumImageUrl, setDisplayedAlbumImageUrl] = useState<string>('');
+  const [isAlbumImageFading, setIsAlbumImageFading] = useState<boolean>(false);
+  const albumImageTimerRef = useRef<number | null>(null);
   const [albumProgress, setAlbumProgress] = useState<{ current: number; duration: number }>({
     current: 0,
     duration: 0,
@@ -534,6 +538,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       stopFade(musicFadeRef);
       stopFade(reflectionFadeRef);
       stopFade(albumFadeRef);
+      if (albumImageTimerRef.current !== null) {
+        window.clearTimeout(albumImageTimerRef.current);
+        albumImageTimerRef.current = null;
+      }
       for (const ref of [fragmentAudioRef, fragmentReflectionRef, albumAudioRef]) {
         if (ref.current) {
           try {
@@ -678,11 +686,40 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const albumTracks = fragmentData?.album_tracks || [];
   const currentAlbumTrack = albumTracks[albumTrackIndex] || albumTracks[0];
 
+  useEffect(() => {
+    if (!displayedAlbumImageUrl && (currentAlbumTrack?.cover_url || fragmentData?.album_cover_url)) {
+      setDisplayedAlbumImageUrl(currentAlbumTrack?.cover_url || fragmentData?.album_cover_url || '');
+    }
+  }, [currentAlbumTrack?.cover_url, fragmentData?.album_cover_url, displayedAlbumImageUrl]);
+
+  const transitionAlbumImageTo = (nextUrl: string | null | undefined) => {
+    const cleanNext = nextUrl || '';
+    if (albumImageTimerRef.current !== null) {
+      window.clearTimeout(albumImageTimerRef.current);
+      albumImageTimerRef.current = null;
+    }
+    if (!cleanNext || cleanNext === displayedAlbumImageUrl) {
+      setDisplayedAlbumImageUrl(cleanNext);
+      setIsAlbumImageFading(false);
+      return;
+    }
+    setIsAlbumImageFading(true);
+    albumImageTimerRef.current = window.setTimeout(() => {
+      setDisplayedAlbumImageUrl(cleanNext);
+      // Allow browser a frame to swap src before fading back in
+      window.requestAnimationFrame(() => {
+        setIsAlbumImageFading(false);
+      });
+    }, 450);
+  };
+
   const startAlbumTrackAtIndex = (idx: number) => {
     const targetTrack = albumTracks[idx];
     const audio = albumAudioRef.current;
     if (!targetTrack || !audio) return;
     fadeOutOtherChannels('album');
+    setIsAlbumCompleted(false);
+    transitionAlbumImageTo(targetTrack.cover_url || fragmentData?.album_cover_url);
 
     const switchAndPlay = () => {
       albumListenRef.current = { registered: false, recordId: null, completed: false };
@@ -701,7 +738,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     };
 
     if (!audio.paused && audio.volume > 0.02) {
-      fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 350, () => {
+      fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 450, () => {
         audio.pause();
         switchAndPlay();
       });
@@ -715,7 +752,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     setIsAlbumViewOpen(true);
     if (!isAlbumPlaying) {
       const audio = albumAudioRef.current;
-      if (audio && audio.currentTime > 0.1 && audio.src) {
+      if (!isAlbumCompleted && audio && audio.currentTime > 0.1 && audio.src) {
         fadeOutOtherChannels('album');
         stopFade(albumFadeRef);
         audio.volume = 0;
@@ -727,7 +764,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           })
           .catch(() => setIsAlbumPlaying(false));
       } else {
-        startAlbumTrackAtIndex(albumTrackIndex || 0);
+        startAlbumTrackAtIndex(isAlbumCompleted ? 0 : (albumTrackIndex || 0));
       }
     }
   };
@@ -740,12 +777,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       fadeAudioVolume(audio, albumFadeRef, audio.volume || 0.7, 0, 700, () => {
         audio.pause();
       });
+    } else if (isAlbumCompleted || !audio.src) {
+      startAlbumTrackAtIndex(isAlbumCompleted ? 0 : (albumTrackIndex || 0));
     } else {
       fadeOutOtherChannels('album');
-      if (!audio.src) {
-        startAlbumTrackAtIndex(albumTrackIndex || 0);
-        return;
-      }
       stopFade(albumFadeRef);
       audio.volume = 0;
       audio
@@ -1964,6 +1999,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 } else {
                   el.currentTime = 0;
                   setIsAlbumPlaying(false);
+                  setIsAlbumCompleted(true);
+                  transitionAlbumImageTo(
+                    fragmentData?.album_cover_url || currentAlbumTrack?.cover_url
+                  );
                 }
               }}
             />
@@ -2588,13 +2627,18 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 isAlbumViewOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
-              {/* Background Track Image (cross-fades smoothly) */}
-              {(currentAlbumTrack?.cover_url || fragmentData?.album_cover_url) && (
+              {/* Background Track / Album Cover Image (smooth fade-out & fade-in) */}
+              {displayedAlbumImageUrl && (
                 <img
-                  key={currentAlbumTrack?.cover_url || fragmentData?.album_cover_url}
-                  src={currentAlbumTrack?.cover_url || fragmentData?.album_cover_url || ''}
-                  alt={currentAlbumTrack?.title || fragmentData?.music_album_title || 'Album'}
-                  className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
+                  src={displayedAlbumImageUrl}
+                  alt={
+                    isAlbumCompleted
+                      ? fragmentData?.music_album_title || 'Album'
+                      : currentAlbumTrack?.title || fragmentData?.music_album_title || 'Album'
+                  }
+                  className={`absolute inset-0 w-full h-full transition-opacity duration-500 ${
+                    isAlbumCompleted ? 'object-cover blur-2xl scale-110 brightness-50' : 'object-cover'
+                  } ${isAlbumImageFading ? 'opacity-0' : 'opacity-100'}`}
                 />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/75" />
@@ -2620,44 +2664,71 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 </div>
               </div>
 
+              {/* Center Album Cover when album finishes */}
+              {isAlbumCompleted && (fragmentData?.album_cover_url || displayedAlbumImageUrl) && (
+                <div
+                  className={`relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-4 transition-opacity duration-700 ${
+                    isAlbumImageFading ? 'opacity-0' : 'opacity-100'
+                  }`}
+                >
+                  <img
+                    src={fragmentData?.album_cover_url || displayedAlbumImageUrl}
+                    alt={fragmentData?.music_album_title || 'Album cover'}
+                    className="w-48 h-48 sm:w-64 sm:h-64 rounded-2xl object-cover shadow-[0_24px_60px_rgba(0,0,0,0.85)] border border-[#e0bd82]/35"
+                  />
+                  <div className="space-y-1">
+                    <div className="text-[11px] uppercase tracking-[0.2em] text-[#e0bd82] font-semibold">
+                      Einde van het album
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-serif font-bold text-white">
+                      {fragmentData?.music_album_title}
+                    </h2>
+                  </div>
+                </div>
+              )}
+
               {/* Bottom Player Controls */}
               <div className="relative z-10 px-4 sm:px-8 pb-6 sm:pb-8 pt-4 max-w-2xl w-full mx-auto space-y-4">
-                <div className="text-center space-y-1">
-                  <div className="text-[11px] uppercase tracking-widest text-white/65">
-                    Nummer {albumTrackIndex + 1} van {albumTracks.length}
+                {!isAlbumCompleted && (
+                  <div className="text-center space-y-1">
+                    <div className="text-[11px] uppercase tracking-widest text-white/65">
+                      Nummer {albumTrackIndex + 1} van {albumTracks.length}
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-serif font-bold text-white drop-shadow">
+                      {currentAlbumTrack?.title}
+                    </h2>
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-serif font-bold text-white drop-shadow">
-                    {currentAlbumTrack?.title}
-                  </h2>
-                </div>
+                )}
 
                 {/* Progress bar */}
-                <div className="space-y-1.5">
-                  <input
-                    type="range"
-                    min={0}
-                    max={albumProgress.duration || 100}
-                    value={Math.min(albumProgress.current, albumProgress.duration || 100)}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (albumAudioRef.current) {
-                        albumAudioRef.current.currentTime = val;
-                        setAlbumProgress((p) => ({ ...p, current: val }));
-                      }
-                    }}
-                    className="w-full h-1.5 accent-[#e0bd82] cursor-pointer"
-                  />
-                  <div className="flex justify-between text-[11px] text-white/65 font-mono">
-                    <span>{formatAudioTime(albumProgress.current)}</span>
-                    <span>{formatAudioTime(albumProgress.duration)}</span>
+                {!isAlbumCompleted && (
+                  <div className="space-y-1.5">
+                    <input
+                      type="range"
+                      min={0}
+                      max={albumProgress.duration || 100}
+                      value={Math.min(albumProgress.current, albumProgress.duration || 100)}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        if (albumAudioRef.current) {
+                          albumAudioRef.current.currentTime = val;
+                          setAlbumProgress((p) => ({ ...p, current: val }));
+                        }
+                      }}
+                      className="w-full h-1.5 accent-[#e0bd82] cursor-pointer"
+                    />
+                    <div className="flex justify-between text-[11px] text-white/65 font-mono">
+                      <span>{formatAudioTime(albumProgress.current)}</span>
+                      <span>{formatAudioTime(albumProgress.duration)}</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Controls */}
                 <div className="flex items-center justify-center gap-5">
                   <button
                     type="button"
-                    disabled={albumTrackIndex === 0}
+                    disabled={albumTrackIndex === 0 && !isAlbumCompleted}
                     onClick={() => startAlbumTrackAtIndex(Math.max(0, albumTrackIndex - 1))}
                     className="p-3 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white transition-all cursor-pointer"
                     aria-label="Vorig nummer"
@@ -2676,7 +2747,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
                   <button
                     type="button"
-                    disabled={albumTrackIndex >= albumTracks.length - 1}
+                    disabled={albumTrackIndex >= albumTracks.length - 1 || isAlbumCompleted}
                     onClick={() =>
                       startAlbumTrackAtIndex(Math.min(albumTracks.length - 1, albumTrackIndex + 1))
                     }
