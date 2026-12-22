@@ -44,7 +44,7 @@ interface PaginatedPage {
   pageNumber: number;
   sectionIndex: number;
   sectionTitle: string;
-  kind: 'cover' | 'fpi' | 'blank' | 'centered' | 'text';
+  kind: 'cover' | 'fpi' | 'blank' | 'centered' | 'copyright' | 'text';
   html: string;
 }
 
@@ -319,6 +319,14 @@ function paginateEpubSections(
       if (sec.type === 'titlepage' || sec.index === 1 || sec.index === 5) {
         // Title Page & centered splash pages look best cleanly centered on 1 page
         pushPage(sec, 'centered', sec.html);
+        continue;
+      }
+      if (
+        sec.id === 'frag-copyright' ||
+        (sec.type === 'frontmatter' && sec.html.includes('class="copyrights"'))
+      ) {
+        // Copyright / colofon page: small font, aligned at the bottom
+        pushPage(sec, 'copyright', sec.html);
         continue;
       }
 
@@ -766,6 +774,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         inner.className =
           pg.kind === 'centered'
             ? 'epub-page-content epub-page-centered'
+            : pg.kind === 'copyright'
+            ? 'epub-page-content epub-page-copyright'
             : 'epub-page-content';
         inner.style.padding = `${padTop}px ${padX}px ${padBottom}px ${padX}px`;
         inner.style.fontSize = `${fontSize}px`;
@@ -1256,6 +1266,33 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           align-items: center;
           justify-content: center;
           text-align: center;
+        }
+
+        .epub-page-copyright {
+          display: flex;
+          flex-direction: column;
+          justify-content: flex-end;
+          text-align: left;
+        }
+
+        .epub-page-copyright .copyrights {
+          font-size: 0.72em;
+          line-height: 1.5;
+          opacity: 0.82;
+        }
+
+        .epub-page-copyright .copyrights p {
+          margin: 0 0 0.65em 0;
+        }
+
+        .epub-page-copyright .copyrights p:last-child {
+          margin-bottom: 0;
+        }
+
+        .epub-page-copyright .copyrights a {
+          color: inherit;
+          text-decoration: underline;
+          text-underline-offset: 2px;
         }
 
         .epub-page-content h1 {
