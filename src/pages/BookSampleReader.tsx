@@ -394,6 +394,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
   // Optional background music playback (explicit button click required)
   const fragmentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const musicFadeRef = useRef<number | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
 
   useEffect(() => {
@@ -438,6 +439,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
   useEffect(() => {
     return () => {
+      if (musicFadeRef.current !== null) {
+        window.clearInterval(musicFadeRef.current);
+        musicFadeRef.current = null;
+      }
       if (fragmentAudioRef.current) {
         try {
           fragmentAudioRef.current.pause();
@@ -447,17 +452,59 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     };
   }, []);
 
+  const stopMusicFade = () => {
+    if (musicFadeRef.current !== null) {
+      window.clearInterval(musicFadeRef.current);
+      musicFadeRef.current = null;
+    }
+  };
+
+  const fadeAudioVolume = (
+    audio: HTMLAudioElement,
+    fromVol: number,
+    toVol: number,
+    durationMs: number,
+    onDone?: () => void
+  ) => {
+    stopMusicFade();
+    const startTime = performance.now();
+    audio.volume = Math.max(0, Math.min(1, fromVol));
+    musicFadeRef.current = window.setInterval(() => {
+      const elapsed = performance.now() - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Smooth ease-in-out curve
+      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      audio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * eased));
+      if (t >= 1) {
+        stopMusicFade();
+        audio.volume = Math.max(0, Math.min(1, toVol));
+        onDone?.();
+      }
+    }, 25);
+  };
+
   const toggleFragmentMusic = () => {
     const audio = fragmentAudioRef.current;
     if (!audio || !fragmentData?.music_track_url) return;
+    const targetVolume = 0.65;
+
     if (isMusicPlaying) {
-      audio.pause();
       setIsMusicPlaying(false);
+      fadeAudioVolume(audio, audio.volume || targetVolume, 0, 700, () => {
+        audio.pause();
+      });
     } else {
-      audio.volume = 0.65;
+      const isResuming = audio.currentTime > 0.1;
+      stopMusicFade();
+      audio.volume = isResuming ? 0 : targetVolume;
       audio
         .play()
-        .then(() => setIsMusicPlaying(true))
+        .then(() => {
+          setIsMusicPlaying(true);
+          if (isResuming) {
+            fadeAudioVolume(audio, 0, targetVolume, 700);
+          }
+        })
         .catch(() => setIsMusicPlaying(false));
     }
   };
