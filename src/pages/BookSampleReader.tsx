@@ -1152,6 +1152,16 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           align-items: center;
           justify-content: center;
           background: #111;
+          overflow: hidden;
+        }
+        .epub-fullbleed > div,
+        .epub-fullbleed .fullpage-image,
+        .epub-fullbleed .image-full {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
         .epub-fullbleed img {
           width: 100%;
@@ -1166,6 +1176,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           background: #0c0a09;
         }
         .epub-fullbleed--contain img {
+          max-width: 100%;
+          max-height: 100%;
+          width: 100%;
+          height: 100%;
           object-fit: contain;
         }
 
