@@ -1390,6 +1390,20 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           animation: gentleMusicGlow 3.6s ease-in-out infinite;
         }
 
+        @keyframes gentleMusicGlowLight {
+          0%, 100% {
+            box-shadow: 0 0 6px rgba(154, 107, 76, 0.25), 0 0 0 1px rgba(154, 107, 76, 0.55);
+            background-color: rgba(154, 107, 76, 0.12);
+          }
+          50% {
+            box-shadow: 0 0 16px rgba(180, 118, 46, 0.6), 0 0 28px rgba(212, 160, 84, 0.35), 0 0 0 1.5px rgba(154, 107, 76, 0.9);
+            background-color: rgba(212, 160, 84, 0.28);
+          }
+        }
+        .music-gentle-glow-light {
+          animation: gentleMusicGlowLight 3.6s ease-in-out infinite;
+        }
+
         /* Subtle spine crease inside open pages */
         .inkijk-page.--left::after {
           content: '';
@@ -1488,8 +1502,12 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     onClick={toggleFragmentMusic}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
                       isMusicPlaying
-                        ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
-                        : 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
+                        ? theme === 'night'
+                          ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                          : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                        : theme === 'night'
+                          ? 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
+                          : 'music-gentle-glow-light border-[#9A6B4C]/75 text-[#4a2e18] hover:brightness-95'
                     }`}
                     title={
                       isMusicPlaying
