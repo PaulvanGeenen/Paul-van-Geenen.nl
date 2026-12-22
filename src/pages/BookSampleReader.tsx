@@ -415,7 +415,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const [isAlbumCompleted, setIsAlbumCompleted] = useState<boolean>(false);
   const [albumTrackIndex, setAlbumTrackIndex] = useState<number>(0);
   const [displayedAlbumImageUrl, setDisplayedAlbumImageUrl] = useState<string>('');
-  const [isAlbumImageFading, setIsAlbumImageFading] = useState<boolean>(false);
+  const [prevAlbumImageUrl, setPrevAlbumImageUrl] = useState<string>('');
+  const [isTopAlbumImageVisible, setIsTopAlbumImageVisible] = useState<boolean>(true);
   const albumImageTimerRef = useRef<number | null>(null);
   const [albumProgress, setAlbumProgress] = useState<{ current: number; duration: number }>({
     current: 0,
@@ -689,6 +690,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   useEffect(() => {
     if (!displayedAlbumImageUrl && (currentAlbumTrack?.cover_url || fragmentData?.album_cover_url)) {
       setDisplayedAlbumImageUrl(currentAlbumTrack?.cover_url || fragmentData?.album_cover_url || '');
+      setIsTopAlbumImageVisible(true);
     }
   }, [currentAlbumTrack?.cover_url, fragmentData?.album_cover_url, displayedAlbumImageUrl]);
 
@@ -700,17 +702,16 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     }
     if (!cleanNext || cleanNext === displayedAlbumImageUrl) {
       setDisplayedAlbumImageUrl(cleanNext);
-      setIsAlbumImageFading(false);
+      setIsTopAlbumImageVisible(true);
       return;
     }
-    setIsAlbumImageFading(true);
+    // Keep previous image at opacity 100% underneath while new image dissolves in on top
+    setPrevAlbumImageUrl(displayedAlbumImageUrl);
+    setIsTopAlbumImageVisible(false);
+    setDisplayedAlbumImageUrl(cleanNext);
     albumImageTimerRef.current = window.setTimeout(() => {
-      setDisplayedAlbumImageUrl(cleanNext);
-      // Allow browser a frame to swap src before fading back in
-      window.requestAnimationFrame(() => {
-        setIsAlbumImageFading(false);
-      });
-    }, 450);
+      setIsTopAlbumImageVisible(true);
+    }, 30);
   };
 
   const startAlbumTrackAtIndex = (idx: number) => {
@@ -2627,18 +2628,28 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 isAlbumViewOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
-              {/* Background Track / Album Cover Image (smooth fade-out & fade-in) */}
+              {/* Background Track / Album Cover Image (true 2-layer cross-dissolve, never dips to black) */}
+              {prevAlbumImageUrl && (
+                <img
+                  src={prevAlbumImageUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 w-full h-full object-cover opacity-100"
+                />
+              )}
               {displayedAlbumImageUrl && (
                 <img
+                  key={displayedAlbumImageUrl}
                   src={displayedAlbumImageUrl}
+                  onLoad={() => setIsTopAlbumImageVisible(true)}
                   alt={
                     isAlbumCompleted
                       ? fragmentData?.music_album_title || 'Album'
                       : currentAlbumTrack?.title || fragmentData?.music_album_title || 'Album'
                   }
-                  className={`absolute inset-0 w-full h-full transition-opacity duration-500 ${
+                  className={`absolute inset-0 w-full h-full transition-opacity duration-700 ${
                     isAlbumCompleted ? 'object-cover blur-2xl scale-110 brightness-50' : 'object-cover'
-                  } ${isAlbumImageFading ? 'opacity-0' : 'opacity-100'}`}
+                  } ${isTopAlbumImageVisible ? 'opacity-100' : 'opacity-0'}`}
                 />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/75" />
@@ -2668,7 +2679,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               {isAlbumCompleted && (fragmentData?.album_cover_url || displayedAlbumImageUrl) && (
                 <div
                   className={`relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center gap-4 transition-opacity duration-700 ${
-                    isAlbumImageFading ? 'opacity-0' : 'opacity-100'
+                    isTopAlbumImageVisible ? 'opacity-100' : 'opacity-0'
                   }`}
                 >
                   <img
