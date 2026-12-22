@@ -533,7 +533,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
                           <div className="aspect-square w-full bg-black/60 relative overflow-hidden flex items-center justify-center">
                             {file.type === 'image' && file.url ? (
                               <img
-                                src={file.url}
+                                src={`${file.url}?v=${encodeURIComponent(file.modified)}`}
                                 alt={file.name}
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                 loading="lazy"
@@ -647,7 +647,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
                             )}
                             <div className="w-9 h-9 rounded-xl bg-black/60 border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
                               {file.type === 'image' && file.url ? (
-                                <img src={file.url} alt="" className="w-full h-full object-cover" />
+                                <img src={`${file.url}?v=${encodeURIComponent(file.modified)}`} alt="" className="w-full h-full object-cover" />
                               ) : (
                                 getItemIcon(file)
                               )}
@@ -832,7 +832,7 @@ export const FileManager: React.FC<FileManagerProps> = ({
               <X size={18} /> Sluiten
             </button>
             <img
-              src={previewImage.url}
+              src={`${previewImage.url}?v=${encodeURIComponent(previewImage.modified)}`}
               alt={previewImage.name}
               className="max-w-full max-h-[75vh] object-contain rounded-2xl border border-white/15 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
