@@ -125,7 +125,7 @@ function AdminAmbientSuppressor() {
   const { setIsAdminRoute } = useAudio();
   useEffect(() => {
     const p = pathname.toLowerCase();
-    setIsAdminRoute(p.startsWith('/beheer') || p.startsWith('/inkijkexemplaar') || p.startsWith('/video-play'));
+    setIsAdminRoute(p.startsWith('/beheer') || p.startsWith('/inkijkexemplaar') || p.startsWith('/fragment/') || p.startsWith('/video-play'));
   }, [pathname, setIsAdminRoute]);
   return null;
 }
@@ -172,6 +172,7 @@ function LayoutWrapper({ children }: LayoutWrapperProps) {
   const isRedirectPage = 
     pathname.toLowerCase().startsWith('/music') ||
     pathname.toLowerCase().startsWith('/inkijkexemplaar') ||
+    pathname.toLowerCase().startsWith('/fragment/') ||
     pathname.toLowerCase().startsWith('/video-play') ||
     pathname.startsWith('/qr/') || 
     pathname.startsWith('/qrcode/') || 
@@ -218,6 +219,7 @@ export default function App() {
                 <Route path="/boeken" element={<Books />} />
                 <Route path="/boeken/:slug" element={<BookDetail />} />
                 <Route path="/inkijkexemplaar/:slug" element={<BookSampleReader />} />
+                <Route path="/fragment/:slug" element={<BookSampleReader mode="fragment" />} />
                 <Route path="/video-play" element={<QrVideoPlayer />} />
                 <Route path="/de-echo" element={<Echo />} />
                 <Route path="/fragmenten" element={<Fragments />} />

@@ -19,11 +19,14 @@ import {
   Check,
   MessageCircle,
   Type,
+  Music,
+  Pause,
 } from 'lucide-react';
 import { BOOKS } from '../data/books';
 import inkijkEpubData from '../data/inkijk-de-geboorte-van-de-leeuw.json';
 import { isOwnAnalyticsIgnored, getUserGeoLocation } from '../lib/analytics';
 import { transipPost } from '../lib/transip';
+import { buildFragmentEpubSections, CustomFragmentRecord } from '../lib/fragmentEpub';
 
 type ReaderTheme = 'day' | 'sepia' | 'night';
 type ReaderFont = 'serif' | 'garamond' | 'sans';
@@ -309,8 +312,8 @@ function paginateEpubSections(
         pushPage(sec, 'fpi', sec.html);
         continue;
       }
-      if (sec.index === 1 || sec.index === 5) {
-        // Title Page & Ginger's proloog QR page look best cleanly centered on 1 page
+      if (sec.type === 'titlepage' || sec.index === 1 || sec.index === 5) {
+        // Title Page & centered splash pages look best cleanly centered on 1 page
         pushPage(sec, 'centered', sec.html);
         continue;
       }
@@ -358,15 +361,95 @@ function paginateEpubSections(
   return { pages, sectionStartPages };
 }
 
-export function BookSampleReader() {
+export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragment' }) {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+
+  const isFragmentMode = mode === 'fragment';
+  const [fragmentData, setFragmentData] = useState<CustomFragmentRecord | null>(null);
+  const [fragmentLoading, setFragmentLoading] = useState<boolean>(isFragmentMode);
+  const [fragmentNotFound, setFragmentNotFound] = useState<boolean>(false);
+
+  // Optional background music playback (explicit button click required)
+  const fragmentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isFragmentMode || !slug) return;
+    let cancelled = false;
+    setFragmentLoading(true);
+    setFragmentNotFound(false);
+
+    fetch(`/api/fragments_database.php?action=get_fragment&slug=${encodeURIComponent(slug)}`, {
+      cache: 'no-store',
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.success && data.fragment) {
+          setFragmentData(data.fragment);
+          // Count open (once per load, skip bots)
+          const ua = navigator.userAgent || '';
+          const isBot = /bot|crawler|spider|facebookexternalhit|whatsapp|lighthouse/i.test(ua);
+          if (!isBot && !isOwnAnalyticsIgnored()) {
+            fetch('/api/fragments_database.php?action=record_open', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ slug }),
+            }).catch(() => {});
+          }
+        } else {
+          setFragmentNotFound(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setFragmentNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) setFragmentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFragmentMode, slug]);
+
+  useEffect(() => {
+    return () => {
+      if (fragmentAudioRef.current) {
+        try {
+          fragmentAudioRef.current.pause();
+          fragmentAudioRef.current.currentTime = 0;
+        } catch {}
+      }
+    };
+  }, []);
+
+  const toggleFragmentMusic = () => {
+    const audio = fragmentAudioRef.current;
+    if (!audio || !fragmentData?.music_track_url) return;
+    if (isMusicPlaying) {
+      audio.pause();
+      setIsMusicPlaying(false);
+    } else {
+      audio.volume = 0.65;
+      audio
+        .play()
+        .then(() => setIsMusicPlaying(true))
+        .catch(() => setIsMusicPlaying(false));
+    }
+  };
 
   const book =
     BOOKS.find((b) => b.slug === slug) ??
     BOOKS.find((b) => b.slug === 'de-geboorte-van-de-leeuw');
 
-  const sections = inkijkEpubData.sections as EpubSection[];
+  const sections: EpubSection[] = useMemo(() => {
+    if (isFragmentMode) {
+      return fragmentData ? buildFragmentEpubSections(fragmentData) : [];
+    }
+    return inkijkEpubData.sections as EpubSection[];
+  }, [isFragmentMode, fragmentData]);
 
   // Viewport size & orientation (portrait = 1 page, landscape = 2 pages)
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
@@ -449,10 +532,16 @@ export function BookSampleReader() {
     };
   }, []);
 
-  const shareSlug = book?.slug ?? 'de-geboorte-van-de-leeuw';
-  const shareUrl = `https://paulvangeenen.nl/inkijkexemplaar/${shareSlug}`;
-  const shareTitle = `Inkijkexemplaar — ${book?.title ?? 'De Geboorte van de Leeuw'}`;
-  const shareText = `Lees het inkijkexemplaar van "${book?.title ?? 'De Geboorte van de Leeuw'}" van Paul van Geenen:`;
+  const shareSlug = isFragmentMode ? (fragmentData?.slug || slug || '') : (book?.slug ?? 'de-geboorte-van-de-leeuw');
+  const shareUrl = isFragmentMode
+    ? `https://lionbooks.nl/fragment/${encodeURIComponent(shareSlug)}`
+    : `https://paulvangeenen.nl/inkijkexemplaar/${shareSlug}`;
+  const shareTitle = isFragmentMode
+    ? (fragmentData?.title || 'Fragment — Paul van Geenen')
+    : `Inkijkexemplaar — ${book?.title ?? 'De Geboorte van de Leeuw'}`;
+  const shareText = isFragmentMode
+    ? `Lees "${fragmentData?.title || 'dit fragment'}" van ${fragmentData?.author || 'Paul van Geenen'}:`
+    : `Lees het inkijkexemplaar van "${book?.title ?? 'De Geboorte van de Leeuw'}" van Paul van Geenen:`;
 
   // Update viewport dimensions on resize / orientationchange (debounced gently)
   useEffect(() => {
@@ -564,8 +653,8 @@ export function BookSampleReader() {
         const sessionId = sessionStorage.getItem('boeken_analytics_session_id') || '';
         await transipPost('inkijk_view', {
           sessionId,
-          bookSlug: book?.slug ?? 'de-geboorte-van-de-leeuw',
-          bookTitle: book?.title ?? 'De Geboorte van de Leeuw',
+          bookSlug: isFragmentMode ? `fragment:${fragmentData?.slug || slug || ''}` : (book?.slug ?? 'de-geboorte-van-de-leeuw'),
+          bookTitle: isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw'),
           city: geo.city || 'Onbekend',
           country: geo.country || 'Nederland',
           lat: geo.lat ?? null,
@@ -580,7 +669,7 @@ export function BookSampleReader() {
     return () => {
       window.clearTimeout(timer);
     };
-  }, [book?.slug, book?.title]);
+  }, [isFragmentMode, fragmentData?.slug, fragmentData?.title, slug, book?.slug, book?.title]);
 
   // Block Ctrl+S / Ctrl+P / Cmd+S / Cmd+P to protect sample content
   useEffect(() => {
@@ -998,6 +1087,33 @@ export function BookSampleReader() {
 
   const isAtSampleEnd = isSpread ? rightPage >= totalPages : currentPage >= totalPages;
 
+  if (isFragmentMode && fragmentLoading) {
+    return (
+      <div className="min-h-screen w-full bg-[#161311] text-stone-200 flex flex-col items-center justify-center gap-3 p-6">
+        <div className="w-10 h-10 border-4 border-[#e0bd82]/25 border-t-[#e0bd82] rounded-full animate-spin" />
+        <p className="font-serif text-sm text-stone-300">Boekje openen...</p>
+      </div>
+    );
+  }
+
+  if (isFragmentMode && fragmentNotFound) {
+    return (
+      <div className="min-h-screen w-full bg-[#161311] text-stone-200 flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <BookOpen className="w-10 h-10 text-[#e0bd82]/70" />
+        <h1 className="font-serif text-2xl font-bold text-white">Fragment niet gevonden</h1>
+        <p className="text-sm text-stone-400 max-w-md">
+          Dit fragment bestaat niet meer of het webadres is onvolledig.
+        </p>
+        <Link
+          to="/fragmenten"
+          className="px-5 py-2.5 rounded-full bg-[#e0bd82] text-black font-bold text-xs hover:bg-[#ebd09f] transition-colors"
+        >
+          Ga naar Fragmenten
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div
       ref={containerRef}
@@ -1270,15 +1386,45 @@ export function BookSampleReader() {
             {/* Center title */}
             <div className="flex flex-col items-center text-center min-w-0 px-2">
               <span className="text-xs sm:text-sm font-serif font-semibold truncate max-w-[165px] sm:max-w-[340px]">
-                {book?.title ?? 'De Geboorte van de Leeuw'}
+                {isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
               </span>
               <span className="text-[10px] tracking-wide opacity-65">
-                Inkijkexemplaar • {pageLabel}
+                {isFragmentMode ? (fragmentData?.subtitle || 'Fragment') : 'Inkijkexemplaar'} • {pageLabel}
               </span>
             </div>
 
-            {/* Right controls: A- / A+, AA (Font & Theme), Deel, Fullscreen */}
+            {/* Right controls: Muziekknop (optioneel), A- / A+, AA (Font & Theme), Deel, Fullscreen */}
             <div className="flex items-center gap-1 sm:gap-2">
+              {isFragmentMode && fragmentData?.music_track_url && (
+                <>
+                  <audio
+                    ref={fragmentAudioRef}
+                    src={fragmentData.music_track_url}
+                    loop
+                    preload="none"
+                    onEnded={() => setIsMusicPlaying(false)}
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleFragmentMusic}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                      isMusicPlaying
+                        ? 'bg-[#9A6B4C] text-white border-[#9A6B4C] shadow-sm'
+                        : 'bg-[#9A6B4C]/12 border-[#9A6B4C]/35 hover:bg-[#9A6B4C]/22'
+                    }`}
+                    title={
+                      isMusicPlaying
+                        ? `Pauzeer muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
+                        : `Speel bijbehorende muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
+                    }
+                  >
+                    {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
+                    <span className="hidden lg:inline">
+                      {isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}
+                    </span>
+                  </button>
+                </>
+              )}
               <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-current/15 px-1 py-0.5">
                 <button
                   type="button"
@@ -1566,15 +1712,33 @@ export function BookSampleReader() {
           {/* End-of-sample subtle footer banner */}
           {isAtSampleEnd && (
             <div className="px-4 py-2 bg-earth-clay/15 border-t border-earth-clay/25 flex flex-wrap items-center justify-center gap-3 text-xs">
-              <span className="font-medium">
-                Einde van het inkijkexemplaar — verder lezen vanaf hoofdstuk 4 (<em>Warm Porselein</em>) in het volledige boek.
-              </span>
-              <Link
-                to={`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`}
-                className="font-semibold text-earth-clay hover:underline"
-              >
-                Terug naar boekinformatie →
-              </Link>
+              {isFragmentMode ? (
+                <>
+                  <span className="font-medium">
+                    {fragmentData?.subtitle
+                      ? `${fragmentData.title} — ${fragmentData.subtitle}`
+                      : `Einde van "${fragmentData?.title || 'dit fragment'}"`}
+                  </span>
+                  <Link
+                    to="/boeken"
+                    className="font-semibold text-earth-clay hover:underline"
+                  >
+                    Bekijk alle boeken van Paul van Geenen →
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">
+                    Einde van het inkijkexemplaar — verder lezen vanaf hoofdstuk 4 (<em>Warm Porselein</em>) in het volledige boek.
+                  </span>
+                  <Link
+                    to={`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`}
+                    className="font-semibold text-earth-clay hover:underline"
+                  >
+                    Terug naar boekinformatie →
+                  </Link>
+                </>
+              )}
             </div>
           )}
 
@@ -1615,19 +1779,19 @@ export function BookSampleReader() {
                 {/* Book preview card */}
                 <div className="mt-4 p-3 rounded-xl bg-white/[0.04] border border-white/10 flex items-center gap-3.5">
                   <img
-                    src={COVER_IMAGE_URL}
-                    alt={book?.title ?? 'De Geboorte van de Leeuw'}
+                    src={isFragmentMode ? (fragmentData?.cover_image || '/images/lion-books-og.jpg') : COVER_IMAGE_URL}
+                    alt={isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
                     className="w-12 h-16 rounded-md object-cover shadow-md border border-white/15 shrink-0"
                   />
                   <div className="min-w-0">
                     <span className="block text-[10px] font-semibold uppercase tracking-widest text-[#e0bd82]">
-                      Inkijkexemplaar • Proloog + H1 t/m H3
+                      {isFragmentMode ? (fragmentData?.subtitle || 'Fragment') : 'Inkijkexemplaar • Proloog + H1 t/m H3'}
                     </span>
                     <span className="block font-serif font-semibold text-sm text-white truncate mt-0.5">
-                      {book?.title ?? 'De Geboorte van de Leeuw'}
+                      {isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
                     </span>
                     <span className="block text-xs text-stone-400">
-                      Paul van Geenen • Lion Books Publishing
+                      {isFragmentMode ? (fragmentData?.author || 'Paul van Geenen') : 'Paul van Geenen'} • Lion Books Publishing
                     </span>
                   </div>
                 </div>

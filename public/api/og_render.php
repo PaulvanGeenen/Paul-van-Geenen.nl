@@ -992,6 +992,61 @@ elseif ($path === '/fragmenten') {
 }
 
 // ==============================================================================
+// 8B. LOSSE FRAGMENTEN IN EBOOK-READER (/fragment/<slug>)
+// ==============================================================================
+elseif (str_starts_with($path, '/fragment/')) {
+    $segs = array_values(array_filter(explode('/', trim($path, '/'))));
+    $fragSlug = $segs[1] ?? '';
+    $canonicalUrl = "{$canonicalOrigin}/fragment/" . rawurlencode($fragSlug);
+    $ogTitle = 'Fragment | Paul van Geenen — Lion Books Publishing';
+    $ogDesc = 'Lees dit verhaalfragment van Paul van Geenen in de digitale boeklezer van Lion Books Publishing.';
+    $ogImage = "{$canonicalOrigin}/images/lion-books-og.jpg";
+    $semanticHtml = '<h1>Fragment</h1><p>' . esc($ogDesc) . '</p>' . buildNavFooterHtml($canonicalOrigin);
+    $jsonLd = null;
+
+    if ($pdo && $fragSlug !== '') {
+        try {
+            $stmtF = $pdo->prepare("SELECT title, subtitle, author, teaser, cover_image, body_text FROM fragments WHERE LOWER(slug) = LOWER(?) LIMIT 1");
+            $stmtF->execute([$fragSlug]);
+            $frag = $stmtF->fetch();
+            if ($frag) {
+                $fTitle = trim((string)($frag['title'] ?? ''));
+                $fSub = trim((string)($frag['subtitle'] ?? ''));
+                $fAuthor = trim((string)($frag['author'] ?? 'Paul van Geenen')) ?: 'Paul van Geenen';
+                $fTeaser = trim((string)($frag['teaser'] ?? ''));
+                if ($fTeaser === '') {
+                    $cleanBody = trim(preg_replace('/\s+/', ' ', strip_tags((string)($frag['body_text'] ?? ''))));
+                    $fTeaser = mb_substr($cleanBody, 0, 175) . (mb_strlen($cleanBody) > 175 ? '...' : '');
+                }
+                $ogTitle = $fSub !== '' ? "{$fTitle} — {$fSub}" : "{$fTitle} — {$fAuthor}";
+                $ogDesc = $fTeaser !== '' ? $fTeaser : $ogDesc;
+                $coverImg = trim((string)($frag['cover_image'] ?? ''));
+                if ($coverImg !== '') {
+                    $ogImage = str_starts_with($coverImg, 'http') ? $coverImg : ($canonicalOrigin . encodeUrlPath($coverImg));
+                }
+                $jsonLd = [
+                    '@context' => 'https://schema.org',
+                    '@type' => 'Article',
+                    'headline' => $fTitle,
+                    'description' => $ogDesc,
+                    'author' => ['@type' => 'Person', 'name' => $fAuthor],
+                    'publisher' => $publisherSchema,
+                    'image' => $ogImage,
+                    'url' => $canonicalUrl,
+                ];
+                $semanticHtml = '<h1>' . esc($fTitle) . '</h1>'
+                    . ($fSub !== '' ? '<p><em>' . esc($fSub) . '</em></p>' : '')
+                    . '<p>' . esc($ogDesc) . '</p>'
+                    . buildNavFooterHtml($canonicalOrigin);
+            }
+        } catch (Throwable $e) {}
+    }
+
+    $html = applyOgMeta($html, $ogTitle, $ogDesc, $ogImage, $canonicalOrigin . $reqUri, 'Lion Books Publishing');
+    $html = injectSeo($html, $canonicalUrl, $jsonLd, $semanticHtml, 'article');
+}
+
+// ==============================================================================
 // 9. OVER MIJ (/over-mij)
 // ==============================================================================
 elseif ($path === '/over-mij') {

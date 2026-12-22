@@ -297,6 +297,18 @@ export function Fragments() {
   const [videoError, setVideoError] = useState(false);
 
   const [videoLoaded, setVideoLoaded] = useState(false);
+  const [publicFragments, setPublicFragments] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetch('/api/fragments_database.php?action=list_public', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.fragments)) {
+          setPublicFragments(data.fragments);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (heroVideoRef.current) {
@@ -403,6 +415,60 @@ export function Fragments() {
         </div>
 
         {/* Fragments List */}
+        {publicFragments.length > 0 && (
+          <div className="mb-32 space-y-10">
+            <div className="text-center space-y-2">
+              <span className="text-earth-clay font-bold tracking-[0.2em] uppercase text-xs block">
+                Losse teksten &amp; verhalen
+              </span>
+              <h2 className="text-3xl md:text-4xl font-serif font-bold text-earth-dark">
+                Te lezen in de eBook-reader
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {publicFragments.map((frag) => (
+                <Link
+                  key={frag.id || frag.slug}
+                  to={`/fragment/${encodeURIComponent(frag.slug)}`}
+                  className="group bg-white rounded-3xl overflow-hidden border border-earth-clay/15 shadow-sm hover:shadow-xl transition-all flex flex-col"
+                >
+                  {frag.cover_image && (
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-stone-100">
+                      <img
+                        src={frag.cover_image}
+                        alt={frag.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
+                  )}
+                  <div className="p-6 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      {frag.subtitle && (
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-earth-clay block">
+                          {frag.subtitle}
+                        </span>
+                      )}
+                      <h3 className="text-2xl font-serif font-bold text-earth-dark group-hover:text-earth-clay transition-colors">
+                        {frag.title}
+                      </h3>
+                      {frag.teaser && (
+                        <p className="text-sm text-gray-600 line-clamp-3 leading-relaxed">
+                          {frag.teaser}
+                        </p>
+                      )}
+                    </div>
+                    <span className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-earth-clay">
+                      <BookOpen className="w-4 h-4" />
+                      Lees als eBook →
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-48">
           {BOOK_FRAGMENTS.map((book, index) => (
             <VideoFragment 
