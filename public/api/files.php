@@ -174,7 +174,7 @@ if ($action === 'list') {
             $modified = @filemtime($itemFullPath) ?: time();
             $ext = strtolower(pathinfo($item, PATHINFO_EXTENSION));
 
-            $isProtected = $isMusicView || in_array($itemRelPath, $protectedRoots, true);
+            $isProtected = ($isMusicView && $isDir) || in_array($itemRelPath, $protectedRoots, true);
 
             $type = 'other';
             if ($isDir) {
@@ -435,10 +435,37 @@ if ($action === 'upload') {
 
 // 5. VERWIJDEREN (BESTAND OF MAP)
 if ($action === 'delete') {
-    $targetRelPath = trim((string)($_POST['path'] ?? ''));
+    $targetRelPath = trim(str_replace('\\', '/', (string)($_POST['path'] ?? '')), '/');
     if ($targetRelPath === '') {
         http_response_code(400);
         echo json_encode(['error' => 'Hoofdmap kan niet worden verwijderd.']);
+        exit;
+    }
+
+    if (isMusicVirtualPath($targetRelPath)) {
+        if (!$musicRoot || !is_dir($musicRoot)) {
+            http_response_code(404);
+            echo json_encode(['error' => 'De @music-map is niet gevonden.']);
+            exit;
+        }
+        $subRel = ltrim(substr($targetRelPath, 6), '/');
+        $target = resolveSafePath($subRel, $musicRoot);
+        if (!$target || !file_exists($target)) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Bestand niet gevonden.']);
+            exit;
+        }
+        if (is_dir($target)) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Mappen in @music zijn beveiligd tegen verwijdering.']);
+            exit;
+        }
+        if (@unlink($target)) {
+            echo json_encode(['success' => true, 'path' => $targetRelPath]);
+        } else {
+            http_response_code(500);
+            echo json_encode(['error' => 'Kon bestand niet verwijderen.']);
+        }
         exit;
     }
 

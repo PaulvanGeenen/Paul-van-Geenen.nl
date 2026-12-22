@@ -201,6 +201,8 @@ export const FileManager: React.FC<FileManagerProps> = ({
       const res = await fetch('/api/files.php', { method: 'POST', body: formData });
       const data = await res.json();
       if (res.ok && data.success) {
+        const deletedPath = isDeletingItem.path;
+        setSelectedItems((prev) => prev.filter((item) => item.path !== deletedPath));
         setUploadFeedback({ type: 'success', text: `"${isDeletingItem.name}" verwijderd!` });
         setIsDeletingItem(null);
         fetchDirectory(currentPath);
@@ -565,15 +567,30 @@ export const FileManager: React.FC<FileManagerProps> = ({
                             )}
 
                             {mode === 'picker' && (
-                              <div className="absolute top-2 left-2 z-10">
-                                {isSelected ? (
-                                  <div className="w-6 h-6 rounded-lg bg-earth-gold text-black flex items-center justify-center shadow-lg font-bold">
-                                    <Check size={14} className="stroke-[3]" />
-                                  </div>
-                                ) : (
-                                  <div className="w-6 h-6 rounded-lg bg-black/60 border border-white/30 hover:border-white flex items-center justify-center text-white/50" />
+                              <>
+                                <div className="absolute top-2 left-2 z-10">
+                                  {isSelected ? (
+                                    <div className="w-6 h-6 rounded-lg bg-earth-gold text-black flex items-center justify-center shadow-lg font-bold">
+                                      <Check size={14} className="stroke-[3]" />
+                                    </div>
+                                  ) : (
+                                    <div className="w-6 h-6 rounded-lg bg-black/60 border border-white/30 hover:border-white flex items-center justify-center text-white/50" />
+                                  )}
+                                </div>
+                                {!file.isProtected && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setIsDeletingItem(file);
+                                    }}
+                                    className="absolute top-2 right-2 z-10 p-1.5 rounded-lg bg-black/70 hover:bg-red-500/80 text-white/80 hover:text-white border border-white/15 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-all cursor-pointer"
+                                    title="Bestand verwijderen"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
                                 )}
-                              </div>
+                              </>
                             )}
 
                             {mode === 'manager' && (
