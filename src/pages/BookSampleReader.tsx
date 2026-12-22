@@ -1653,9 +1653,11 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   <audio
                     ref={fragmentAudioRef}
                     src={fragmentData.music_track_url}
-                    loop
                     preload="none"
-                    onEnded={() => setIsMusicPlaying(false)}
+                    onEnded={(e) => {
+                      e.currentTarget.currentTime = 0;
+                      setIsMusicPlaying(false);
+                    }}
                   />
                   <button
                     type="button"
