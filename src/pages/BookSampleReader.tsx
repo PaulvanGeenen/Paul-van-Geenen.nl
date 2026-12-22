@@ -82,7 +82,8 @@ function paginateEpubSections(
   pageH: number,
   fontSize: number,
   fontFamilyCss: string,
-  isWideFpi: boolean = false
+  isWideFpi: boolean = false,
+  isPortraitViewport: boolean = false
 ): { pages: PaginatedPage[]; sectionStartPages: Record<number, number> } {
   const pages: PaginatedPage[] = [];
   const sectionStartPages: Record<number, number> = {};
@@ -313,7 +314,7 @@ function paginateEpubSections(
       if (sec.type === 'fpi') {
         if (isWideFpi) {
           const nextPageNum = pages.length + 1;
-          if (nextPageNum % 2 === 1) {
+          if (!isPortraitViewport && nextPageNum % 2 === 1) {
             pushPage(sec, 'blank', '');
           }
           pushPage(sec, 'fpi-left', sec.html);
@@ -324,7 +325,10 @@ function paginateEpubSections(
         continue;
       }
       if (sec.type === 'blank') {
-        pushPage(sec, 'blank', '');
+        // Blank verso page is only needed in 2-page landscape spread mode
+        if (!isPortraitViewport) {
+          pushPage(sec, 'blank', '');
+        }
         continue;
       }
       if (sec.type === 'titlepage' || sec.index === 1 || sec.index === 5) {
@@ -852,9 +856,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       pageH,
       fontSize,
       FONT_FAMILIES[fontFamily].css,
-      isWideFpi
+      isWideFpi,
+      isPortraitViewport
     );
-  }, [sections, pageW, pageH, fontSize, fontFamily, measureTick, isWideFpi]);
+  }, [sections, pageW, pageH, fontSize, fontFamily, measureTick, isWideFpi, isPortraitViewport]);
 
   const totalPages = Math.max(1, pages.length);
 
