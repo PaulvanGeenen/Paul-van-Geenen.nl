@@ -63,6 +63,8 @@ const EMPTY_FORM: CustomFragmentRecord = {
   music_track_id: '',
   music_track_title: '',
   music_track_url: '',
+  music_album_id: '',
+  music_album_title: '',
   is_public: 0,
 };
 
@@ -83,6 +85,7 @@ export function FragmentsManager() {
 
   // Muziek-kiezer popup (Stap 1: Album -> Stap 2: Nummer)
   const [showMusicModal, setShowMusicModal] = useState<boolean>(false);
+  const [showAlbumModal, setShowAlbumModal] = useState<boolean>(false);
   const [modalSelectedAlbumKey, setModalSelectedAlbumKey] = useState<string>('');
   const [musicSearch, setMusicSearch] = useState<string>('');
   const [previewTrackId, setPreviewTrackId] = useState<string | null>(null);
@@ -643,6 +646,55 @@ export function FragmentsManager() {
                 </button>
               )}
             </div>
+
+            {/* Optioneel muziekalbum koppelen (knop in boeknavigatie) */}
+            <div className="pt-3 space-y-2">
+              <label className="text-xs font-bold text-earth-light/70 uppercase tracking-wider flex items-center gap-1.5">
+                <Disc3 className="w-3.5 h-3.5 text-earth-gold" />
+                <span>Optioneel muziekalbum (knop in boeknavigatie)</span>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAlbumModal(true)}
+                  className="flex-1 bg-[#101010] hover:bg-white/[0.04] border border-white/15 hover:border-earth-gold/50 rounded-xl px-4 py-3 text-left flex items-center justify-between gap-3 transition-all cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Disc3 className="w-4 h-4 text-earth-gold shrink-0" />
+                    {form.music_album_id ? (
+                      <span className="text-xs sm:text-sm text-white font-medium truncate">
+                        {form.music_album_title || `Album #${form.music_album_id}`}
+                      </span>
+                    ) : (
+                      <span className="text-xs sm:text-sm text-earth-light/60">
+                        Kies muziekalbum...
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-bold text-earth-gold shrink-0">
+                    {form.music_album_id ? 'Wijzigen' : 'Kiezen'}
+                  </span>
+                </button>
+
+                {form.music_album_id && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        music_album_id: '',
+                        music_album_title: '',
+                      })
+                    }
+                    className="p-3 rounded-xl bg-black/40 hover:bg-red-500/15 border border-white/15 hover:border-red-500/40 text-earth-light/60 hover:text-red-300 transition-colors cursor-pointer"
+                    title="Album ontkoppelen"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -865,6 +917,85 @@ export function FragmentsManager() {
               onSelect={handlePickerSelect}
               onClose={() => setPickerTarget(null)}
             />
+          </div>
+        </div>
+      )}
+
+      {/* ALBUM-KIEZER POPUP VOOR BOEKNAVIGATIE */}
+      {showAlbumModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setShowAlbumModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[82vh] bg-[#161310] border border-earth-gold/35 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <Disc3 className="w-5 h-5 text-earth-gold" />
+                <div>
+                  <h3 className="text-sm font-bold text-white">Kies muziekalbum bij dit verhaal</h3>
+                  <p className="text-[11px] text-earth-light/55">
+                    Er verschijnt dan een album-knop in het navigatiescherm van het boek.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAlbumModal(false)}
+                className="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {albums.map((alb) => {
+                const isSelected = form.music_album_id === alb.id;
+                const count = tracks.filter(
+                  (t) =>
+                    (t.albumId && t.albumId === alb.id) ||
+                    (t.album && t.album.toLowerCase() === alb.title.toLowerCase())
+                ).length;
+                return (
+                  <button
+                    key={alb.id}
+                    type="button"
+                    onClick={() => {
+                      setForm({
+                        ...form,
+                        music_album_id: alb.id,
+                        music_album_title: alb.title,
+                      });
+                      setShowAlbumModal(false);
+                    }}
+                    className={cn(
+                      'flex items-center gap-3 p-3 rounded-xl border text-left transition-all cursor-pointer',
+                      isSelected
+                        ? 'bg-earth-gold/20 border-earth-gold text-white'
+                        : 'bg-black/35 border-white/10 hover:border-white/25 text-earth-light/85'
+                    )}
+                  >
+                    {alb.cover ? (
+                      <img
+                        src={alb.cover}
+                        alt={alb.title}
+                        className="w-11 h-11 rounded-lg object-cover shrink-0 border border-white/10"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-lg bg-white/5 flex items-center justify-center shrink-0">
+                        <Disc3 className="w-5 h-5 text-earth-gold/60" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold truncate">{alb.title}</div>
+                      <div className="text-[11px] text-earth-light/55">{count} nummers</div>
+                    </div>
+                    {isSelected && <Check className="w-4 h-4 text-earth-gold shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

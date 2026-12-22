@@ -71,6 +71,8 @@ try {
             music_track_id VARCHAR(100) DEFAULT NULL,
             music_track_title VARCHAR(255) DEFAULT NULL,
             music_track_url VARCHAR(500) DEFAULT NULL,
+            music_album_id VARCHAR(100) DEFAULT NULL,
+            music_album_title VARCHAR(255) DEFAULT NULL,
             is_public TINYINT(1) NOT NULL DEFAULT 0,
             read_count INT NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -81,6 +83,19 @@ try {
     http_response_code(500);
     echo json_encode(["success" => false, "error" => "Tabel aanmaken mislukt: " . $e->getMessage()]);
     exit;
+}
+
+// Voeg album-kolommen toe aan bestaande fragments-tabel indien nodig
+foreach ([
+    'music_album_id' => "ALTER TABLE fragments ADD COLUMN music_album_id VARCHAR(100) DEFAULT NULL AFTER music_track_url",
+    'music_album_title' => "ALTER TABLE fragments ADD COLUMN music_album_title VARCHAR(255) DEFAULT NULL AFTER music_album_id",
+] as $colName => $alterSql) {
+    try {
+        $colChk = $pdo->query("SHOW COLUMNS FROM fragments LIKE '{$colName}'")->fetch();
+        if (!$colChk) {
+            $pdo->exec($alterSql);
+        }
+    } catch (Throwable $e) {}
 }
 
 $input = json_decode(file_get_contents("php://input"), true) ?? [];
@@ -175,12 +190,104 @@ function resolveReflectionUrlForTrack(PDO $pdo, ?string $trackId, ?string $music
     return null;
 }
 
+function resolveAlbumTracks(PDO $pdo, ?string $albumId, ?string $albumTitle): array {
+    $tracksOut = [];
+    $albumCoverUrl = null;
+    $idTrim = trim((string)$albumId);
+    $titleTrim = trim((string)$albumTitle);
+    if ($idTrim === '' && $titleTrim === '') {
+        return ['album_cover_url' => null, 'album_tracks' => []];
+    }
+
+    try {
+        $alb = null;
+        if ($idTrim !== '') {
+            $stmtA = $pdo->prepare("SELECT id, title, cover FROM albums WHERE CAST(id AS CHAR) = ? LIMIT 1");
+            $stmtA->execute([$idTrim]);
+            $alb = $stmtA->fetch();
+        }
+        if (!$alb && $titleTrim !== '') {
+            $stmtA = $pdo->prepare("SELECT id, title, cover FROM albums WHERE LOWER(title) = LOWER(?) LIMIT 1");
+            $stmtA->execute([$titleTrim]);
+            $alb = $stmtA->fetch();
+        }
+        if (!$alb) {
+            return ['album_cover_url' => null, 'album_tracks' => []];
+        }
+
+        $albId = $alb['id'];
+        $albTitle = (string)($alb['title'] ?? $titleTrim);
+        $rawAlbCover = trim((string)($alb['cover'] ?? ''));
+        if ($rawAlbCover !== '') {
+            $albumCoverUrl = $rawAlbCover;
+        }
+
+        $stmtT = $pdo->prepare("SELECT id, title, foldername FROM tracks WHERE album_id = ? ORDER BY track_order ASC, id ASC");
+        $stmtT->execute([$albId]);
+        $rows = $stmtT->fetchAll();
+
+        $baseDir = dirname(__DIR__) . '/@music';
+        foreach ($rows as $trk) {
+            $folder = trim((string)($trk['foldername'] ?? ''));
+            if ($folder === '') continue;
+            $dirPath = $baseDir . '/' . $folder;
+            $mp3Url = null;
+            $landscapeImg = null;
+            $defaultImg = null;
+
+            if (is_dir($dirPath)) {
+                foreach ((@scandir($dirPath) ?: []) as $f) {
+                    if ($f === '.' || $f === '..') continue;
+                    $fl = strtolower($f);
+                    $encoded = '/@music/' . rawurlencode($folder) . '/' . rawurlencode($f);
+                    if (
+                        !$mp3Url &&
+                        preg_match('/\.mp3$/i', $f) &&
+                        strpos($fl, 'audiobook') === false &&
+                        strpos($fl, 'audioboek') === false &&
+                        strpos($fl, 'reflectie') === false &&
+                        strpos($fl, 'reflection') === false &&
+                        strpos($fl, 'reglectie') === false
+                    ) {
+                        $mp3Url = $encoded;
+                    } elseif (preg_match('/\.(jpg|jpeg|png|webp)$/i', $f)) {
+                        if (strpos($fl, 'landscape') !== false) {
+                            $landscapeImg = $encoded;
+                        } elseif (strpos($fl, 'portrait') === false && !$defaultImg) {
+                            $defaultImg = $encoded;
+                        }
+                    }
+                }
+            }
+
+            if (!$mp3Url) {
+                $mp3Url = '/@music/' . rawurlencode($folder) . '/' . rawurlencode((string)$trk['title']) . '.mp3';
+            }
+            $coverUrl = $landscapeImg ?: ($defaultImg ?: $albumCoverUrl);
+            if (!$albumCoverUrl && $coverUrl) {
+                $albumCoverUrl = $coverUrl;
+            }
+
+            $tracksOut[] = [
+                'id' => (string)$trk['id'],
+                'title' => (string)$trk['title'],
+                'album' => $albTitle,
+                'foldername' => $folder,
+                'mp3_url' => $mp3Url,
+                'cover_url' => $coverUrl,
+            ];
+        }
+    } catch (Throwable $e) {}
+
+    return ['album_cover_url' => $albumCoverUrl, 'album_tracks' => $tracksOut];
+}
+
 // ==============================================================================
 // 1. OPENBARE LIJST (is_public = 1)
 // ==============================================================================
 if ($action === 'list_public') {
     $stmt = $pdo->query("
-        SELECT id, slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, music_track_id, music_track_title, is_public, read_count, created_at, updated_at
+        SELECT id, slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, music_track_id, music_track_title, music_album_id, music_album_title, is_public, read_count, created_at, updated_at
         FROM fragments
         WHERE is_public = 1
         ORDER BY created_at DESC, id DESC
@@ -227,6 +334,13 @@ if ($action === 'get_fragment') {
         $frag['music_track_id'] ?? null,
         $frag['music_track_url'] ?? null
     );
+    $albumData = resolveAlbumTracks(
+        $pdo,
+        $frag['music_album_id'] ?? null,
+        $frag['music_album_title'] ?? null
+    );
+    $frag['album_cover_url'] = $albumData['album_cover_url'];
+    $frag['album_tracks'] = $albumData['album_tracks'];
 
     echo json_encode(["success" => true, "fragment" => $frag], JSON_UNESCAPED_SLASHES);
     exit;
@@ -276,6 +390,8 @@ if ($action === 'save_fragment') {
     $music_track_id = isset($input['music_track_id']) && trim((string)$input['music_track_id']) !== '' ? trim((string)$input['music_track_id']) : null;
     $music_track_title = isset($input['music_track_title']) && trim((string)$input['music_track_title']) !== '' ? trim((string)$input['music_track_title']) : null;
     $music_track_url = isset($input['music_track_url']) && trim((string)$input['music_track_url']) !== '' ? trim((string)$input['music_track_url']) : null;
+    $music_album_id = isset($input['music_album_id']) && trim((string)$input['music_album_id']) !== '' ? trim((string)$input['music_album_id']) : null;
+    $music_album_title = isset($input['music_album_title']) && trim((string)$input['music_album_title']) !== '' ? trim((string)$input['music_album_title']) : null;
     $is_public = (!empty($input['is_public']) && $input['is_public'] !== '0' && $input['is_public'] !== false) ? 1 : 0;
 
     if ($title === '' || trim($body_text) === '') {
@@ -301,24 +417,27 @@ if ($action === 'save_fragment') {
             UPDATE fragments
             SET slug = ?, title = ?, subtitle = ?, chapter_title = ?, author = ?, publisher = ?,
                 teaser = ?, cover_image = ?, end_image = ?, body_text = ?,
-                music_track_id = ?, music_track_title = ?, music_track_url = ?, is_public = ?
+                music_track_id = ?, music_track_title = ?, music_track_url = ?,
+                music_album_id = ?, music_album_title = ?, is_public = ?
             WHERE id = ?
         ");
         $stmt->execute([
             $slug, $title, $subtitle, $chapter_title, $author, $publisher,
             $teaser, $cover_image, $end_image, $body_text,
-            $music_track_id, $music_track_title, $music_track_url, $is_public, $id
+            $music_track_id, $music_track_title, $music_track_url,
+            $music_album_id, $music_album_title, $is_public, $id
         ]);
         echo json_encode(["success" => true, "id" => $id, "slug" => $slug, "message" => "Fragment bijgewerkt!"]);
     } else {
         $stmt = $pdo->prepare("
-            INSERT INTO fragments (slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, body_text, music_track_id, music_track_title, music_track_url, is_public)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO fragments (slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, body_text, music_track_id, music_track_title, music_track_url, music_album_id, music_album_title, is_public)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $slug, $title, $subtitle, $chapter_title, $author, $publisher,
             $teaser, $cover_image, $end_image, $body_text,
-            $music_track_id, $music_track_title, $music_track_url, $is_public
+            $music_track_id, $music_track_title, $music_track_url,
+            $music_album_id, $music_album_title, $is_public
         ]);
         echo json_encode(["success" => true, "id" => (int)$pdo->lastInsertId(), "slug" => $slug, "message" => "Fragment opgeslagen!"]);
     }

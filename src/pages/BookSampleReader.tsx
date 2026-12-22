@@ -21,7 +21,11 @@ import {
   Type,
   Music,
   Mic,
+  Disc3,
   Pause,
+  Play,
+  SkipBack,
+  SkipForward,
 } from 'lucide-react';
 import { BOOKS } from '../data/books';
 import inkijkEpubData from '../data/inkijk-de-geboorte-van-de-leeuw.json';
@@ -397,19 +401,33 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const [fragmentLoading, setFragmentLoading] = useState<boolean>(isFragmentMode);
   const [fragmentNotFound, setFragmentNotFound] = useState<boolean>(false);
 
-  // Optional background music & reflection playback (explicit button click required, mutually exclusive)
+  // Optional background music, reflection & album playback (mutually exclusive, always with fade)
   const fragmentAudioRef = useRef<HTMLAudioElement | null>(null);
   const fragmentReflectionRef = useRef<HTMLAudioElement | null>(null);
+  const albumAudioRef = useRef<HTMLAudioElement | null>(null);
   const musicFadeRef = useRef<number | null>(null);
   const reflectionFadeRef = useRef<number | null>(null);
+  const albumFadeRef = useRef<number | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const [isReflectionPlaying, setIsReflectionPlaying] = useState<boolean>(false);
+  const [isAlbumPlaying, setIsAlbumPlaying] = useState<boolean>(false);
+  const [isAlbumViewOpen, setIsAlbumViewOpen] = useState<boolean>(false);
+  const [albumTrackIndex, setAlbumTrackIndex] = useState<number>(0);
+  const [albumProgress, setAlbumProgress] = useState<{ current: number; duration: number }>({
+    current: 0,
+    duration: 0,
+  });
   const musicListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
     registered: false,
     recordId: null,
     completed: false,
   });
   const reflectionListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
+    registered: false,
+    recordId: null,
+    completed: false,
+  });
+  const albumListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
     registered: false,
     recordId: null,
     completed: false,
@@ -515,7 +533,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     return () => {
       stopFade(musicFadeRef);
       stopFade(reflectionFadeRef);
-      for (const ref of [fragmentAudioRef, fragmentReflectionRef]) {
+      stopFade(albumFadeRef);
+      for (const ref of [fragmentAudioRef, fragmentReflectionRef, albumAudioRef]) {
         if (ref.current) {
           try {
             ref.current.pause();
@@ -551,17 +570,60 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     }, 25);
   };
 
+  const fadeOutOtherChannels = (except: 'music' | 'reflection' | 'album') => {
+    const channels: Array<{
+      key: 'music' | 'reflection' | 'album';
+      audio: HTMLAudioElement | null;
+      fadeRef: React.MutableRefObject<number | null>;
+      isPlaying: boolean;
+      setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>;
+      targetVolume: number;
+    }> = [
+      {
+        key: 'music',
+        audio: fragmentAudioRef.current,
+        fadeRef: musicFadeRef,
+        isPlaying: isMusicPlaying,
+        setIsPlaying: setIsMusicPlaying,
+        targetVolume: 0.65,
+      },
+      {
+        key: 'reflection',
+        audio: fragmentReflectionRef.current,
+        fadeRef: reflectionFadeRef,
+        isPlaying: isReflectionPlaying,
+        setIsPlaying: setIsReflectionPlaying,
+        targetVolume: 0.75,
+      },
+      {
+        key: 'album',
+        audio: albumAudioRef.current,
+        fadeRef: albumFadeRef,
+        isPlaying: isAlbumPlaying,
+        setIsPlaying: setIsAlbumPlaying,
+        targetVolume: 0.7,
+      },
+    ];
+
+    for (const ch of channels) {
+      if (ch.key === except) continue;
+      if (ch.audio && (ch.isPlaying || !ch.audio.paused)) {
+        ch.setIsPlaying(false);
+        const a = ch.audio;
+        fadeAudioVolume(a, ch.fadeRef, a.volume || ch.targetVolume, 0, 700, () => {
+          a.pause();
+        });
+      }
+    }
+  };
+
   const toggleAudioChannel = (
+    key: 'music' | 'reflection',
     audio: HTMLAudioElement | null,
     fadeRef: React.MutableRefObject<number | null>,
     isPlaying: boolean,
     setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>,
-    targetVolume: number,
-    otherAudio: HTMLAudioElement | null,
-    otherFadeRef: React.MutableRefObject<number | null>,
-    isOtherPlaying: boolean,
-    setOtherPlaying: React.Dispatch<React.SetStateAction<boolean>>,
-    otherTargetVolume: number
+    targetVolume: number
   ) => {
     if (!audio) return;
     if (isPlaying) {
@@ -570,35 +632,20 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         audio.pause();
       });
     } else {
-      // Never play music and reflection at the same time: smoothly fade out the other channel
-      if (otherAudio && (isOtherPlaying || !otherAudio.paused)) {
-        setOtherPlaying(false);
-        fadeAudioVolume(
-          otherAudio,
-          otherFadeRef,
-          otherAudio.volume || otherTargetVolume,
-          0,
-          700,
-          () => {
-            otherAudio.pause();
-          }
-        );
-      }
+      fadeOutOtherChannels(key);
 
       const isResuming = audio.currentTime > 0.1;
       if (!isResuming) {
-        const ref = audio === fragmentAudioRef.current ? musicListenRef : reflectionListenRef;
+        const ref = key === 'music' ? musicListenRef : reflectionListenRef;
         ref.current = { registered: false, recordId: null, completed: false };
       }
       stopFade(fadeRef);
-      audio.volume = isResuming ? 0 : targetVolume;
+      audio.volume = 0;
       audio
         .play()
         .then(() => {
           setIsPlaying(true);
-          if (isResuming) {
-            fadeAudioVolume(audio, fadeRef, 0, targetVolume, 700);
-          }
+          fadeAudioVolume(audio, fadeRef, 0, targetVolume, isResuming ? 700 : 450);
         })
         .catch(() => setIsPlaying(false));
     }
@@ -607,11 +654,19 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const toggleFragmentMusic = () => {
     if (!fragmentData?.music_track_url) return;
     toggleAudioChannel(
+      'music',
       fragmentAudioRef.current,
       musicFadeRef,
       isMusicPlaying,
       setIsMusicPlaying,
-      0.65,
+      0.65
+    );
+  };
+
+  const toggleFragmentReflection = () => {
+    if (!fragmentData?.reflection_track_url) return;
+    toggleAudioChannel(
+      'reflection',
       fragmentReflectionRef.current,
       reflectionFadeRef,
       isReflectionPlaying,
@@ -620,20 +675,94 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     );
   };
 
-  const toggleFragmentReflection = () => {
-    if (!fragmentData?.reflection_track_url) return;
-    toggleAudioChannel(
-      fragmentReflectionRef.current,
-      reflectionFadeRef,
-      isReflectionPlaying,
-      setIsReflectionPlaying,
-      0.75,
-      fragmentAudioRef.current,
-      musicFadeRef,
-      isMusicPlaying,
-      setIsMusicPlaying,
-      0.65
-    );
+  const albumTracks = fragmentData?.album_tracks || [];
+  const currentAlbumTrack = albumTracks[albumTrackIndex] || albumTracks[0];
+
+  const startAlbumTrackAtIndex = (idx: number) => {
+    const targetTrack = albumTracks[idx];
+    const audio = albumAudioRef.current;
+    if (!targetTrack || !audio) return;
+    fadeOutOtherChannels('album');
+
+    const switchAndPlay = () => {
+      albumListenRef.current = { registered: false, recordId: null, completed: false };
+      setAlbumTrackIndex(idx);
+      setAlbumProgress({ current: 0, duration: 0 });
+      audio.src = targetTrack.mp3_url;
+      audio.load();
+      audio.volume = 0;
+      audio
+        .play()
+        .then(() => {
+          setIsAlbumPlaying(true);
+          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 650);
+        })
+        .catch(() => setIsAlbumPlaying(false));
+    };
+
+    if (!audio.paused && audio.volume > 0.02) {
+      fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 350, () => {
+        audio.pause();
+        switchAndPlay();
+      });
+    } else {
+      switchAndPlay();
+    }
+  };
+
+  const openAlbumExperience = () => {
+    if (albumTracks.length === 0) return;
+    setIsAlbumViewOpen(true);
+    if (!isAlbumPlaying) {
+      const audio = albumAudioRef.current;
+      if (audio && audio.currentTime > 0.1 && audio.src) {
+        fadeOutOtherChannels('album');
+        stopFade(albumFadeRef);
+        audio.volume = 0;
+        audio
+          .play()
+          .then(() => {
+            setIsAlbumPlaying(true);
+            fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 700);
+          })
+          .catch(() => setIsAlbumPlaying(false));
+      } else {
+        startAlbumTrackAtIndex(albumTrackIndex || 0);
+      }
+    }
+  };
+
+  const toggleAlbumPlayPause = () => {
+    const audio = albumAudioRef.current;
+    if (!audio || albumTracks.length === 0) return;
+    if (isAlbumPlaying) {
+      setIsAlbumPlaying(false);
+      fadeAudioVolume(audio, albumFadeRef, audio.volume || 0.7, 0, 700, () => {
+        audio.pause();
+      });
+    } else {
+      fadeOutOtherChannels('album');
+      if (!audio.src) {
+        startAlbumTrackAtIndex(albumTrackIndex || 0);
+        return;
+      }
+      stopFade(albumFadeRef);
+      audio.volume = 0;
+      audio
+        .play()
+        .then(() => {
+          setIsAlbumPlaying(true);
+          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 700);
+        })
+        .catch(() => setIsAlbumPlaying(false));
+    }
+  };
+
+  const formatAudioTime = (sec: number) => {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
   const book =
@@ -1778,6 +1907,74 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         <div
           className={`relative flex-1 flex flex-col sm:rounded-[22px] overflow-hidden transition-colors duration-300 ${screenBgClass}`}
         >
+          {/* Persistent Album Audio Element (keeps playing seamlessly across Book <-> Album views) */}
+          {isFragmentMode && albumTracks.length > 0 && (
+            <audio
+              ref={albumAudioRef}
+              src={currentAlbumTrack?.mp3_url}
+              preload="none"
+              onTimeUpdate={(e) => {
+                const el = e.currentTarget;
+                setAlbumProgress({ current: el.currentTime || 0, duration: el.duration || 0 });
+                if (!albumListenRef.current.registered && el.currentTime >= 10 && currentAlbumTrack) {
+                  albumListenRef.current.registered = true;
+                  recordMusicPlay(
+                    {
+                      id: currentAlbumTrack.id,
+                      title: currentAlbumTrack.title,
+                      album: currentAlbumTrack.album,
+                      folderName: currentAlbumTrack.foldername,
+                    },
+                    'mp3',
+                    null,
+                    false,
+                    Math.floor(el.currentTime)
+                  )
+                    .then((recId) => {
+                      if (recId) albumListenRef.current.recordId = recId;
+                    })
+                    .catch(() => {});
+                }
+              }}
+              onEnded={(e) => {
+                const el = e.currentTarget;
+                const dur = Math.floor(el.duration || el.currentTime || 0);
+                if (!albumListenRef.current.completed && currentAlbumTrack) {
+                  albumListenRef.current.completed = true;
+                  if (albumListenRef.current.recordId) {
+                    updateMusicPlay(albumListenRef.current.recordId, true, dur).catch(() => {});
+                  } else if (!albumListenRef.current.registered && dur > 0) {
+                    albumListenRef.current.registered = true;
+                    recordMusicPlay(
+                      {
+                        id: currentAlbumTrack.id,
+                        title: currentAlbumTrack.title,
+                        album: currentAlbumTrack.album,
+                        folderName: currentAlbumTrack.foldername,
+                      },
+                      'mp3',
+                      null,
+                      true,
+                      dur
+                    ).catch(() => {});
+                  }
+                }
+                if (albumTrackIndex + 1 < albumTracks.length) {
+                  startAlbumTrackAtIndex(albumTrackIndex + 1);
+                } else {
+                  el.currentTime = 0;
+                  setIsAlbumPlaying(false);
+                }
+              }}
+            />
+          )}
+
+          {/* Book Reader GUI (fades out smoothly when Album view is active) */}
+          <div
+            className={`relative flex-1 flex flex-col min-h-0 transition-opacity duration-700 ${
+              isAlbumViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            }`}
+          >
           {/* Top Apple Books Style Reader Toolbar */}
           <header
             className={`relative z-30 flex items-center justify-between px-3 sm:px-5 py-2.5 border-b backdrop-blur-md transition-colors duration-300 ${toolbarClass}`}
@@ -1890,6 +2087,31 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     </span>
                   </button>
                 </>
+              )}
+              {isFragmentMode && albumTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={openAlbumExperience}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                    isAlbumPlaying
+                      ? theme === 'night'
+                        ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                        : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                      : theme === 'night'
+                        ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                        : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                  }`}
+                  title={
+                    isAlbumPlaying
+                      ? `Open albumspeler (${fragmentData?.music_album_title || 'Album'})`
+                      : `Speel album: ${fragmentData?.music_album_title || 'Muziekalbum'}`
+                  }
+                >
+                  <Disc3 className={`w-3.5 h-3.5 shrink-0 ${isAlbumPlaying ? 'animate-spin' : ''}`} style={isAlbumPlaying ? { animationDuration: '6s' } : undefined} />
+                  <span className="hidden sm:inline">
+                    {isAlbumPlaying ? 'Album speelt' : 'Speel album'}
+                  </span>
+                </button>
               )}
               <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-current/15 px-1 py-0.5">
                 <button
@@ -2357,6 +2579,116 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               <ChevronRight className="w-4 h-4" />
             </button>
           </footer>
+          </div>
+
+          {/* Fullscreen Album View Overlay (fades in smoothly over Book GUI) */}
+          {isFragmentMode && albumTracks.length > 0 && (
+            <div
+              className={`absolute inset-0 z-40 flex flex-col justify-between bg-[#0c0a09] text-white transition-opacity duration-700 ${
+                isAlbumViewOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              {/* Background Track Image (cross-fades smoothly) */}
+              {(currentAlbumTrack?.cover_url || fragmentData?.album_cover_url) && (
+                <img
+                  key={currentAlbumTrack?.cover_url || fragmentData?.album_cover_url}
+                  src={currentAlbumTrack?.cover_url || fragmentData?.album_cover_url || ''}
+                  alt={currentAlbumTrack?.title || fragmentData?.music_album_title || 'Album'}
+                  className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/75" />
+
+              {/* Top bar: Terug naar boek */}
+              <div className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-4">
+                <button
+                  type="button"
+                  onClick={() => setIsAlbumViewOpen(false)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-black/55 hover:bg-black/75 border border-white/20 text-xs sm:text-sm font-semibold text-white backdrop-blur-md transition-all cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Terug naar het boek</span>
+                </button>
+
+                <div className="text-right">
+                  <div className="text-[10px] uppercase tracking-[0.2em] text-[#e0bd82] font-semibold">
+                    Soundtrack Album
+                  </div>
+                  <div className="text-xs sm:text-sm font-serif font-semibold text-white/95">
+                    {fragmentData?.music_album_title}
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Player Controls */}
+              <div className="relative z-10 px-4 sm:px-8 pb-6 sm:pb-8 pt-4 max-w-2xl w-full mx-auto space-y-4">
+                <div className="text-center space-y-1">
+                  <div className="text-[11px] uppercase tracking-widest text-white/65">
+                    Nummer {albumTrackIndex + 1} van {albumTracks.length}
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-serif font-bold text-white drop-shadow">
+                    {currentAlbumTrack?.title}
+                  </h2>
+                </div>
+
+                {/* Progress bar */}
+                <div className="space-y-1.5">
+                  <input
+                    type="range"
+                    min={0}
+                    max={albumProgress.duration || 100}
+                    value={Math.min(albumProgress.current, albumProgress.duration || 100)}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (albumAudioRef.current) {
+                        albumAudioRef.current.currentTime = val;
+                        setAlbumProgress((p) => ({ ...p, current: val }));
+                      }
+                    }}
+                    className="w-full h-1.5 accent-[#e0bd82] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[11px] text-white/65 font-mono">
+                    <span>{formatAudioTime(albumProgress.current)}</span>
+                    <span>{formatAudioTime(albumProgress.duration)}</span>
+                  </div>
+                </div>
+
+                {/* Controls */}
+                <div className="flex items-center justify-center gap-5">
+                  <button
+                    type="button"
+                    disabled={albumTrackIndex === 0}
+                    onClick={() => startAlbumTrackAtIndex(Math.max(0, albumTrackIndex - 1))}
+                    className="p-3 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white transition-all cursor-pointer"
+                    aria-label="Vorig nummer"
+                  >
+                    <SkipBack className="w-5 h-5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleAlbumPlayPause}
+                    className="p-4 rounded-full bg-[#e0bd82] hover:bg-[#edd09c] text-stone-950 shadow-[0_0_24px_rgba(224,189,130,0.45)] transition-all cursor-pointer"
+                    aria-label={isAlbumPlaying ? 'Pauzeer album' : 'Speel album'}
+                  >
+                    {isAlbumPlaying ? <Pause className="w-6 h-6" /> : <Play className="w-6 h-6 ml-0.5" />}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={albumTrackIndex >= albumTracks.length - 1}
+                    onClick={() =>
+                      startAlbumTrackAtIndex(Math.min(albumTracks.length - 1, albumTrackIndex + 1))
+                    }
+                    className="p-3 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white transition-all cursor-pointer"
+                    aria-label="Volgend nummer"
+                  >
+                    <SkipForward className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
