@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { BOOKS } from '../data/books';
 import inkijkEpubData from '../data/inkijk-de-geboorte-van-de-leeuw.json';
-import { isOwnAnalyticsIgnored, getUserGeoLocation } from '../lib/analytics';
+import { isOwnAnalyticsIgnored, getUserGeoLocation, recordMusicPlay, updateMusicPlay } from '../lib/analytics';
 import { transipPost } from '../lib/transip';
 import { buildFragmentEpubSections, CustomFragmentRecord } from '../lib/fragmentEpub';
 
@@ -400,6 +400,65 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const reflectionFadeRef = useRef<number | null>(null);
   const [isMusicPlaying, setIsMusicPlaying] = useState<boolean>(false);
   const [isReflectionPlaying, setIsReflectionPlaying] = useState<boolean>(false);
+  const musicListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
+    registered: false,
+    recordId: null,
+    completed: false,
+  });
+  const reflectionListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
+    registered: false,
+    recordId: null,
+    completed: false,
+  });
+
+  const getFragmentTrackMeta = () => {
+    const raw = (fragmentData?.music_track_title || fragmentData?.title || 'Fragment muziek').trim();
+    const m = raw.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+    const title = m ? m[1].trim() : raw;
+    const album = m ? m[2].trim() : 'Fragmenten';
+    const urlMatch = fragmentData?.music_track_url?.match(/\/@music\/([^/]+)\//i);
+    const folderName = urlMatch ? decodeURIComponent(urlMatch[1]) : undefined;
+    return {
+      id: fragmentData?.music_track_id || folderName || fragmentData?.slug || 'fragment',
+      title,
+      album,
+      folderName,
+    };
+  };
+
+  const handleChannelTimeUpdate = (
+    audio: HTMLAudioElement,
+    format: 'mp3' | 'reflection',
+    listenRef: React.MutableRefObject<{ registered: boolean; recordId: string | number | null; completed: boolean }>
+  ) => {
+    if (listenRef.current.registered || audio.currentTime < 10) return;
+    listenRef.current.registered = true;
+    recordMusicPlay(getFragmentTrackMeta(), format, null, false, Math.floor(audio.currentTime))
+      .then((recId) => {
+        if (recId) listenRef.current.recordId = recId;
+      })
+      .catch(() => {});
+  };
+
+  const handleChannelEnded = (
+    audio: HTMLAudioElement,
+    format: 'mp3' | 'reflection',
+    listenRef: React.MutableRefObject<{ registered: boolean; recordId: string | number | null; completed: boolean }>,
+    setIsPlaying: React.Dispatch<React.SetStateAction<boolean>>
+  ) => {
+    const dur = Math.floor(audio.duration || audio.currentTime || 0);
+    if (!listenRef.current.completed) {
+      listenRef.current.completed = true;
+      if (listenRef.current.recordId) {
+        updateMusicPlay(listenRef.current.recordId, true, dur).catch(() => {});
+      } else if (!listenRef.current.registered && dur > 0) {
+        listenRef.current.registered = true;
+        recordMusicPlay(getFragmentTrackMeta(), format, null, true, dur).catch(() => {});
+      }
+    }
+    audio.currentTime = 0;
+    setIsPlaying(false);
+  };
 
   useEffect(() => {
     if (!isFragmentMode || !slug) return;
@@ -523,6 +582,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       }
 
       const isResuming = audio.currentTime > 0.1;
+      if (!isResuming) {
+        const ref = audio === fragmentAudioRef.current ? musicListenRef : reflectionListenRef;
+        ref.current = { registered: false, recordId: null, completed: false };
+      }
       stopFade(fadeRef);
       audio.volume = isResuming ? 0 : targetVolume;
       audio
@@ -1761,10 +1824,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     ref={fragmentAudioRef}
                     src={fragmentData.music_track_url}
                     preload="none"
-                    onEnded={(e) => {
-                      e.currentTarget.currentTime = 0;
-                      setIsMusicPlaying(false);
-                    }}
+                    onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'mp3', musicListenRef)}
+                    onEnded={(e) => handleChannelEnded(e.currentTarget, 'mp3', musicListenRef, setIsMusicPlaying)}
                   />
                   <button
                     type="button"
@@ -1797,10 +1858,8 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     ref={fragmentReflectionRef}
                     src={fragmentData.reflection_track_url}
                     preload="none"
-                    onEnded={(e) => {
-                      e.currentTarget.currentTime = 0;
-                      setIsReflectionPlaying(false);
-                    }}
+                    onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'reflection', reflectionListenRef)}
+                    onEnded={(e) => handleChannelEnded(e.currentTarget, 'reflection', reflectionListenRef, setIsReflectionPlaying)}
                   />
                   <button
                     type="button"
