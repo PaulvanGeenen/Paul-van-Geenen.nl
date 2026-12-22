@@ -462,12 +462,43 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       : { w: 1200, h: 800 }
   );
 
-  // Typography & Reader controls
-  const [fontSize, setFontSize] = useState<number>(() =>
-    typeof window !== 'undefined' && window.innerWidth < 640 ? 15 : 16
-  );
-  const [fontFamily, setFontFamily] = useState<ReaderFont>('serif');
-  const [theme, setTheme] = useState<ReaderTheme>('day');
+  // Typography & Reader controls (persisted in localStorage across all eBooks & fragments)
+  const [fontSize, setFontSize] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = Number(localStorage.getItem('lionbooks_ebook_font_size'));
+        if (Number.isFinite(saved) && saved >= 13 && saved <= 24) return saved;
+      } catch {}
+      if (window.innerWidth < 640) return 15;
+    }
+    return 16;
+  });
+  const [fontFamily, setFontFamily] = useState<ReaderFont>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('lionbooks_ebook_font_family');
+        if (saved === 'serif' || saved === 'garamond' || saved === 'sans') return saved;
+      } catch {}
+    }
+    return 'serif';
+  });
+  const [theme, setTheme] = useState<ReaderTheme>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('lionbooks_ebook_theme');
+        if (saved === 'day' || saved === 'sepia' || saved === 'night') return saved;
+      } catch {}
+    }
+    return 'day';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('lionbooks_ebook_font_size', String(fontSize));
+      localStorage.setItem('lionbooks_ebook_font_family', fontFamily);
+      localStorage.setItem('lionbooks_ebook_theme', theme);
+    } catch {}
+  }, [fontSize, fontFamily, theme]);
 
   const [currentPage, setCurrentPage] = useState<number>(1);
   const progressRef = useRef<{ sectionIndex: number; offsetRatio: number }>({
