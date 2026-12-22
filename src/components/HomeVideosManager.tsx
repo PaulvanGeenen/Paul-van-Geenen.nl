@@ -14,6 +14,7 @@ import {
   Loader2,
   Eye,
   EyeOff,
+  Download,
 } from 'lucide-react';
 
 export interface HomeVideoItem {
@@ -168,6 +169,17 @@ function VideoThumbCard({
             )}
             <span>{video.enabled ? 'Zichtbaar' : 'Verborgen'}</span>
           </button>
+
+          {/* Download button */}
+          <a
+            href={fullSrc}
+            download={video.filename}
+            onClick={(e) => e.stopPropagation()}
+            className="p-1.5 rounded-lg bg-earth-gold/15 hover:bg-earth-gold/25 text-earth-gold border border-earth-gold/30 transition-colors cursor-pointer"
+            title={`Download ${video.filename}`}
+          >
+            <Download className="w-3.5 h-3.5" />
+          </a>
 
           {/* Delete button */}
           <button
@@ -608,13 +620,24 @@ export function HomeVideosManager() {
                   {formatSize(previewVideo.size)} • {previewVideo.enabled ? 'Zichtbaar op homepage' : 'Uitgeschakeld'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewVideo(null)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/10"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <a
+                  href={`${MEDIA_ORIGIN}${previewVideo.url}`}
+                  download={previewVideo.filename}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-earth-gold/15 hover:bg-earth-gold/25 text-earth-gold border border-earth-gold/30 text-xs font-bold transition-colors"
+                  title={`Download ${previewVideo.filename}`}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewVideo(null)}
+                  className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-white/10"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
             <div className="bg-black flex items-center justify-center max-h-[75vh]">
               <video
