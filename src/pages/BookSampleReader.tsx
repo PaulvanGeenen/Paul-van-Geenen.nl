@@ -425,6 +425,11 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     current: 0,
     duration: 0,
   });
+  const [reflectionProgress, setReflectionProgress] = useState<{ current: number; duration: number }>({
+    current: 0,
+    duration: 0,
+  });
+  const [isReflectionBarVisible, setIsReflectionBarVisible] = useState<boolean>(false);
   const musicListenRef = useRef<{ registered: boolean; recordId: string | number | null; completed: boolean }>({
     registered: false,
     recordId: null,
@@ -677,6 +682,9 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
   const toggleFragmentReflection = () => {
     if (!fragmentData?.reflection_track_url) return;
+    if (!isReflectionPlaying) {
+      setIsReflectionBarVisible(true);
+    }
     toggleAudioChannel(
       'reflection',
       fragmentReflectionRef.current,
@@ -685,6 +693,24 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       setIsReflectionPlaying,
       0.75
     );
+  };
+
+  const closeReflectionBar = () => {
+    const audio = fragmentReflectionRef.current;
+    setIsReflectionBarVisible(false);
+    if (!audio) return;
+    if (isReflectionPlaying) {
+      setIsReflectionPlaying(false);
+      fadeAudioVolume(audio, reflectionFadeRef, audio.volume || 0.75, 0, 700, () => {
+        audio.pause();
+        audio.currentTime = 0;
+        setReflectionProgress((p) => ({ ...p, current: 0 }));
+      });
+    } else {
+      audio.pause();
+      audio.currentTime = 0;
+      setReflectionProgress((p) => ({ ...p, current: 0 }));
+    }
   };
 
   const albumTracks = fragmentData?.album_tracks || [];
@@ -2084,8 +2110,25 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               ref={fragmentReflectionRef}
               src={fragmentData.reflection_track_url}
               preload="none"
-              onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'reflection', reflectionListenRef)}
-              onEnded={(e) => handleChannelEnded(e.currentTarget, 'reflection', reflectionListenRef, setIsReflectionPlaying)}
+              onLoadedMetadata={(e) => {
+                const dur = e.currentTarget.duration || 0;
+                if (isFinite(dur) && dur > 0) {
+                  setReflectionProgress((p) => ({ ...p, duration: dur }));
+                }
+              }}
+              onTimeUpdate={(e) => {
+                const el = e.currentTarget;
+                setReflectionProgress({
+                  current: el.currentTime || 0,
+                  duration: isFinite(el.duration) ? el.duration : 0,
+                });
+                handleChannelTimeUpdate(el, 'reflection', reflectionListenRef);
+              }}
+              onEnded={(e) => {
+                setReflectionProgress((p) => ({ ...p, current: 0 }));
+                setIsReflectionBarVisible(false);
+                handleChannelEnded(e.currentTarget, 'reflection', reflectionListenRef, setIsReflectionPlaying);
+              }}
             />
           )}
 
@@ -2714,6 +2757,73 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Reflection Timeline Bar (docked neatly above bottom scrubber without crowding top nav) */}
+          {isFragmentMode && fragmentData?.reflection_track_url && isReflectionBarVisible && (
+            <div
+              className={`relative z-30 px-3 sm:px-8 py-2 border-t backdrop-blur-md flex items-center gap-2.5 sm:gap-3.5 ${toolbarClass}`}
+            >
+              <button
+                type="button"
+                onClick={toggleFragmentReflection}
+                className={`p-1.5 rounded-full shrink-0 transition-all cursor-pointer border ${
+                  isReflectionPlaying
+                    ? theme === 'night'
+                      ? 'bg-[#c69755] text-stone-950 border-[#e0bd82]'
+                      : 'bg-[#9A6B4C] text-white border-[#7c5338]'
+                    : theme === 'night'
+                      ? 'border-[#e0bd82]/60 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                      : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                }`}
+                aria-label={isReflectionPlaying ? 'Pauzeer reflectie' : 'Speel reflectie'}
+              >
+                {isReflectionPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+              </button>
+
+              <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-semibold opacity-85">
+                <Mic className="w-3.5 h-3.5 text-[#c69755]" />
+                <span>Reflectie</span>
+              </div>
+
+              <span className="text-[11px] font-mono opacity-75 shrink-0 tabular-nums">
+                {formatAudioTime(reflectionProgress.current)}
+              </span>
+
+              <input
+                type="range"
+                min={0}
+                max={reflectionProgress.duration > 0 ? reflectionProgress.duration : 100}
+                step={0.5}
+                value={Math.min(
+                  reflectionProgress.current,
+                  reflectionProgress.duration > 0 ? reflectionProgress.duration : 100
+                )}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (fragmentReflectionRef.current) {
+                    fragmentReflectionRef.current.currentTime = val;
+                    setReflectionProgress((p) => ({ ...p, current: val }));
+                  }
+                }}
+                className="flex-1 h-1.5 accent-[#c69755] cursor-pointer"
+                aria-label="Reflectie tijdlijn"
+              />
+
+              <span className="text-[11px] font-mono opacity-75 shrink-0 tabular-nums">
+                {formatAudioTime(reflectionProgress.duration)}
+              </span>
+
+              <button
+                type="button"
+                onClick={closeReflectionBar}
+                className="p-1 rounded-lg opacity-60 hover:opacity-100 hover:bg-black/10 transition-opacity shrink-0 cursor-pointer"
+                title="Sluit reflectie-tijdlijn"
+                aria-label="Sluit reflectie-tijdlijn"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
           )}
 
