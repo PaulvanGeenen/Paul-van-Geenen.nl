@@ -2098,9 +2098,15 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => navigate(`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`)}
+                onClick={() => {
+                  if (isFragmentMode) {
+                    window.location.href = 'https://paulvangeenen.nl/';
+                  } else {
+                    navigate(`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`);
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                title="Terug naar boekpagina"
+                title={isFragmentMode ? 'Naar paulvangeenen.nl' : 'Terug naar boekpagina'}
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span className="hidden sm:inline">Terug</span>
