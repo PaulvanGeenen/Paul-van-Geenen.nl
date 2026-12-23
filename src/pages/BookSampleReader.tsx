@@ -705,13 +705,13 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       setIsTopAlbumImageVisible(true);
       return;
     }
-    // Keep previous image at opacity 100% underneath while new image dissolves in on top
+    // Keep previous image at opacity 100% underneath while new image slowly dissolves in on top
     setPrevAlbumImageUrl(displayedAlbumImageUrl);
     setIsTopAlbumImageVisible(false);
     setDisplayedAlbumImageUrl(cleanNext);
     albumImageTimerRef.current = window.setTimeout(() => {
       setIsTopAlbumImageVisible(true);
-    }, 30);
+    }, 80);
   };
 
   const startAlbumTrackAtIndex = (idx: number) => {
@@ -733,13 +733,13 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         .play()
         .then(() => {
           setIsAlbumPlaying(true);
-          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 650);
+          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 1400);
         })
         .catch(() => setIsAlbumPlaying(false));
     };
 
     if (!audio.paused && audio.volume > 0.02) {
-      fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 450, () => {
+      fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 900, () => {
         audio.pause();
         switchAndPlay();
       });
@@ -761,7 +761,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           .play()
           .then(() => {
             setIsAlbumPlaying(true);
-            fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 700);
+            fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 1400);
           })
           .catch(() => setIsAlbumPlaying(false));
       } else {
@@ -775,7 +775,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     if (!audio || albumTracks.length === 0) return;
     if (isAlbumPlaying) {
       setIsAlbumPlaying(false);
-      fadeAudioVolume(audio, albumFadeRef, audio.volume || 0.7, 0, 700, () => {
+      fadeAudioVolume(audio, albumFadeRef, audio.volume || 0.7, 0, 1200, () => {
         audio.pause();
       });
     } else if (isAlbumCompleted || !audio.src) {
@@ -788,7 +788,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         .play()
         .then(() => {
           setIsAlbumPlaying(true);
-          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 700);
+          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 1400);
         })
         .catch(() => setIsAlbumPlaying(false));
     }
@@ -1943,11 +1943,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         <div
           className={`relative flex-1 flex flex-col sm:rounded-[22px] overflow-hidden transition-colors duration-300 ${screenBgClass}`}
         >
-          {/* Persistent Album Audio Element (keeps playing seamlessly across Book <-> Album views) */}
+          {/* Persistent Album Audio Element (src managed imperatively so React re-renders never interrupt auto-advance) */}
           {isFragmentMode && albumTracks.length > 0 && (
             <audio
               ref={albumAudioRef}
-              src={currentAlbumTrack?.mp3_url}
               preload="none"
               onTimeUpdate={(e) => {
                 const el = e.currentTarget;
@@ -2011,7 +2010,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
 
           {/* Book Reader GUI (fades out smoothly when Album view is active) */}
           <div
-            className={`relative flex-1 flex flex-col min-h-0 transition-opacity duration-700 ${
+            className={`relative flex-1 flex flex-col min-h-0 transition-opacity duration-[1200ms] ease-in-out ${
               isAlbumViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
             }`}
           >
@@ -2624,7 +2623,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
           {/* Fullscreen Album View Overlay (fades in smoothly over Book GUI) */}
           {isFragmentMode && albumTracks.length > 0 && (
             <div
-              className={`absolute inset-0 z-40 flex flex-col justify-between bg-[#0c0a09] text-white transition-opacity duration-700 ${
+              className={`absolute inset-0 z-40 flex flex-col justify-between bg-[#0c0a09] text-white transition-opacity duration-[1200ms] ease-in-out ${
                 isAlbumViewOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
@@ -2641,13 +2640,15 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 <img
                   key={displayedAlbumImageUrl}
                   src={displayedAlbumImageUrl}
-                  onLoad={() => setIsTopAlbumImageVisible(true)}
+                  onLoad={() => {
+                    window.requestAnimationFrame(() => setIsTopAlbumImageVisible(true));
+                  }}
                   alt={
                     isAlbumCompleted
                       ? fragmentData?.music_album_title || 'Album'
                       : currentAlbumTrack?.title || fragmentData?.music_album_title || 'Album'
                   }
-                  className={`absolute inset-0 w-full h-full transition-opacity duration-700 ${
+                  className={`absolute inset-0 w-full h-full transition-opacity duration-[2000ms] ease-in-out ${
                     isAlbumCompleted ? 'object-cover blur-2xl scale-110 brightness-50' : 'object-cover'
                   } ${isTopAlbumImageVisible ? 'opacity-100' : 'opacity-0'}`}
                 />
