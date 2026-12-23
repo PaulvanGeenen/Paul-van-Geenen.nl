@@ -2741,13 +2741,15 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   alt=""
                   aria-hidden="true"
                   style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
-                  className={`absolute inset-0 w-full h-full transition-opacity duration-[1800ms] ease-in-out ${
+                  className={`absolute inset-0 w-full h-full ${
+                    albumLayerAVisible
+                      ? 'opacity-100 transition-opacity duration-[1800ms] ease-in-out'
+                      : 'opacity-0 transition-none'
+                  } ${
                     isAlbumCompleted && activeAlbumLayer === 'A'
                       ? 'object-cover blur-2xl scale-110 brightness-50'
                       : 'object-cover'
-                  } ${activeAlbumLayer === 'A' ? 'z-[2]' : 'z-[1]'} ${
-                    albumLayerAVisible ? 'opacity-100' : 'opacity-0'
-                  }`}
+                  } ${activeAlbumLayer === 'A' ? 'z-[2]' : 'z-[1]'}`}
                 />
               )}
               {albumLayerBUrl && (
@@ -2757,13 +2759,15 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   alt=""
                   aria-hidden="true"
                   style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
-                  className={`absolute inset-0 w-full h-full transition-opacity duration-[1800ms] ease-in-out ${
+                  className={`absolute inset-0 w-full h-full ${
+                    albumLayerBVisible
+                      ? 'opacity-100 transition-opacity duration-[1800ms] ease-in-out'
+                      : 'opacity-0 transition-none'
+                  } ${
                     isAlbumCompleted && activeAlbumLayer === 'B'
                       ? 'object-cover blur-2xl scale-110 brightness-50'
                       : 'object-cover'
-                  } ${activeAlbumLayer === 'B' ? 'z-[2]' : 'z-[1]'} ${
-                    albumLayerBVisible ? 'opacity-100' : 'opacity-0'
-                  }`}
+                  } ${activeAlbumLayer === 'B' ? 'z-[2]' : 'z-[1]'}`}
                 />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/75" />
