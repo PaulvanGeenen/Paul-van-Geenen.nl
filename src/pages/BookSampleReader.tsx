@@ -714,6 +714,11 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     }, 80);
   };
 
+  const isAppleTouchDevice =
+    typeof navigator !== 'undefined' &&
+    (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+      (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent)));
+
   const startAlbumTrackAtIndex = (idx: number) => {
     const targetTrack = albumTracks[idx];
     const audio = albumAudioRef.current;
@@ -727,18 +732,19 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       setAlbumTrackIndex(idx);
       setAlbumProgress({ current: 0, duration: 0 });
       audio.src = targetTrack.mp3_url;
-      audio.load();
-      audio.volume = 0;
+      audio.volume = isAppleTouchDevice ? 1 : 0;
       audio
         .play()
         .then(() => {
           setIsAlbumPlaying(true);
-          fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 1400);
+          if (!isAppleTouchDevice) {
+            fadeAudioVolume(audio, albumFadeRef, 0, 0.7, 1400);
+          }
         })
         .catch(() => setIsAlbumPlaying(false));
     };
 
-    if (!audio.paused && audio.volume > 0.02) {
+    if (!isAppleTouchDevice && !audio.paused && audio.volume > 0.02) {
       fadeAudioVolume(audio, albumFadeRef, audio.volume, 0, 900, () => {
         audio.pause();
         switchAndPlay();
@@ -1974,6 +1980,10 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               onEnded={(e) => {
                 const el = e.currentTarget;
                 const dur = Math.floor(el.duration || el.currentTime || 0);
+                // Guard against spurious WebKit/iPadOS ended events before the track has actually played
+                if (!el.duration || !isFinite(el.duration) || el.currentTime < Math.min(2, el.duration * 0.5)) {
+                  return;
+                }
                 if (!albumListenRef.current.completed && currentAlbumTrack) {
                   albumListenRef.current.completed = true;
                   if (albumListenRef.current.recordId) {
