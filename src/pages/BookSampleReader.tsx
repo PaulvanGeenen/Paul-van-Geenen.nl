@@ -419,7 +419,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   const [albumLayerBUrl, setAlbumLayerBUrl] = useState<string>('');
   const [albumLayerAVisible, setAlbumLayerAVisible] = useState<boolean>(true);
   const [albumLayerBVisible, setAlbumLayerBVisible] = useState<boolean>(false);
-  const pendingAlbumLayerRef = useRef<'A' | 'B' | null>(null);
+  const pendingAlbumUrlRef = useRef<string>('');
   const albumImageTimerRef = useRef<number | null>(null);
   const [albumProgress, setAlbumProgress] = useState<{ current: number; duration: number }>({
     current: 0,
@@ -701,8 +701,6 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
   }, [currentAlbumTrack?.cover_url, fragmentData?.album_cover_url, albumLayerAUrl, albumLayerBUrl]);
 
   const revealPendingLayer = (layer: 'A' | 'B') => {
-    if (pendingAlbumLayerRef.current !== layer) return;
-    pendingAlbumLayerRef.current = null;
     if (albumImageTimerRef.current !== null) {
       window.clearTimeout(albumImageTimerRef.current);
       albumImageTimerRef.current = null;
@@ -729,22 +727,36 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       albumImageTimerRef.current = null;
     }
 
+    pendingAlbumUrlRef.current = cleanNext;
     const nextLayer: 'A' | 'B' = activeAlbumLayer === 'A' ? 'B' : 'A';
-    pendingAlbumLayerRef.current = nextLayer;
-    setActiveAlbumLayer(nextLayer);
 
-    if (nextLayer === 'A') {
-      setAlbumLayerAVisible(false);
-      setAlbumLayerAUrl(cleanNext);
-    } else {
-      setAlbumLayerBVisible(false);
-      setAlbumLayerBUrl(cleanNext);
-    }
-
-    // Fallback in case image is cached and onLoad fires before RAF or is skipped
-    albumImageTimerRef.current = window.setTimeout(() => {
+    // Preload and decode the new image completely before swapping it onto the hidden layer,
+    // so an existing <img> never flashes the previous track's bitmap while loading.
+    const preloader = new Image();
+    const commitSwap = () => {
+      if (pendingAlbumUrlRef.current !== cleanNext) return;
+      setActiveAlbumLayer(nextLayer);
+      if (nextLayer === 'A') {
+        setAlbumLayerAVisible(false);
+        setAlbumLayerAUrl(cleanNext);
+      } else {
+        setAlbumLayerBVisible(false);
+        setAlbumLayerBUrl(cleanNext);
+      }
       revealPendingLayer(nextLayer);
-    }, 120);
+    };
+    preloader.onload = () => {
+      if (typeof preloader.decode === 'function') {
+        preloader.decode().then(commitSwap).catch(commitSwap);
+      } else {
+        commitSwap();
+      }
+    };
+    preloader.onerror = commitSwap;
+    preloader.src = cleanNext;
+    if (preloader.complete && preloader.naturalWidth > 0) {
+      commitSwap();
+    }
   };
 
   const isAppleTouchDevice =
@@ -2754,7 +2766,6 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               {albumLayerAUrl && (
                 <img
                   src={albumLayerAUrl}
-                  onLoad={() => revealPendingLayer('A')}
                   alt=""
                   aria-hidden="true"
                   style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
@@ -2772,7 +2783,6 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               {albumLayerBUrl && (
                 <img
                   src={albumLayerBUrl}
-                  onLoad={() => revealPendingLayer('B')}
                   alt=""
                   aria-hidden="true"
                   style={{ willChange: 'opacity', transform: 'translateZ(0)' }}
