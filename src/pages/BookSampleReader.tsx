@@ -2514,25 +2514,42 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               isPortraitViewport ? 'touch-none select-none' : ''
             }`}
           >
-            {/* Left / Right page-curl arrows */}
+            {/* Left / Right page-curl arrows (always clear and accessible on all devices) */}
             <button
               type="button"
               onClick={goPrev}
               disabled={!canGoPrev}
               aria-label="Vorige pagina"
-              className="hidden sm:flex absolute left-3 md:left-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full items-center justify-center bg-black/10 hover:bg-black/20 backdrop-blur-sm transition-all disabled:opacity-0 disabled:pointer-events-none"
+              className={`flex absolute left-2 sm:left-4 md:left-5 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-12 sm:h-12 rounded-full items-center justify-center backdrop-blur-md transition-all cursor-pointer disabled:opacity-0 disabled:pointer-events-none hover:scale-105 ${
+                theme === 'night'
+                  ? 'bg-[#26201a]/90 hover:bg-[#352c22] border border-[#e0bd82]/55 text-[#f3dfb8] shadow-[0_6px_22px_rgba(0,0,0,0.65)]'
+                  : 'bg-white/90 hover:bg-white border border-[#9A6B4C]/45 text-[#4a2e18] shadow-[0_6px_20px_rgba(0,0,0,0.18)]'
+              }`}
             >
-              <ChevronLeft className="w-5 h-5" />
+              <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
 
             <button
               type="button"
               onClick={goNext}
               disabled={!canGoNext}
-              aria-label="Volgende pagina"
-              className="hidden sm:flex absolute right-3 md:right-5 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full items-center justify-center bg-black/10 hover:bg-black/20 backdrop-blur-sm transition-all disabled:opacity-0 disabled:pointer-events-none"
+              aria-label={currentPage === 1 ? 'Open boek en lees verder' : 'Volgende pagina'}
+              className={`flex absolute z-20 items-center justify-center backdrop-blur-md transition-all cursor-pointer disabled:opacity-0 disabled:pointer-events-none hover:scale-105 ${
+                currentPage === 1
+                  ? `bottom-4 right-4 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:right-5 px-4 py-2.5 sm:px-5 sm:py-3 rounded-full gap-1.5 font-semibold text-xs sm:text-sm ${
+                      theme === 'night'
+                        ? 'music-gentle-glow bg-[#2b2218]/95 border border-[#e0bd82]/80 text-[#f7e7c6] shadow-[0_8px_28px_rgba(0,0,0,0.7)]'
+                        : 'music-gentle-glow-light bg-white/95 border border-[#9A6B4C]/75 text-[#4a2e18] shadow-[0_8px_24px_rgba(0,0,0,0.2)]'
+                    }`
+                  : `right-2 sm:right-4 md:right-5 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-12 sm:h-12 rounded-full ${
+                      theme === 'night'
+                        ? 'bg-[#26201a]/90 hover:bg-[#352c22] border border-[#e0bd82]/55 text-[#f3dfb8] shadow-[0_6px_22px_rgba(0,0,0,0.65)]'
+                        : 'bg-white/90 hover:bg-white border border-[#9A6B4C]/45 text-[#4a2e18] shadow-[0_6px_20px_rgba(0,0,0,0.18)]'
+                    }`
+              }`}
             >
-              <ChevronRight className="w-5 h-5" />
+              {currentPage === 1 && <span>Open boek</span>}
+              <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
 
             {/* StPageFlip Host */}
