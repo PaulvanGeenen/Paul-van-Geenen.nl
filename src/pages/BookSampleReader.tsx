@@ -2024,16 +2024,37 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
               isAlbumViewOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
             }`}
           >
+          {/* Persistent Fragment Audio & Reflection Elements */}
+          {isFragmentMode && fragmentData?.music_track_url && (
+            <audio
+              ref={fragmentAudioRef}
+              src={fragmentData.music_track_url}
+              preload="none"
+              onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'mp3', musicListenRef)}
+              onEnded={(e) => handleChannelEnded(e.currentTarget, 'mp3', musicListenRef, setIsMusicPlaying)}
+            />
+          )}
+          {isFragmentMode && fragmentData?.reflection_track_url && (
+            <audio
+              ref={fragmentReflectionRef}
+              src={fragmentData.reflection_track_url}
+              preload="none"
+              onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'reflection', reflectionListenRef)}
+              onEnded={(e) => handleChannelEnded(e.currentTarget, 'reflection', reflectionListenRef, setIsReflectionPlaying)}
+            />
+          )}
+
           {/* Top Apple Books Style Reader Toolbar */}
           <header
-            className={`relative z-30 flex items-center justify-between px-3 sm:px-5 py-2.5 border-b backdrop-blur-md transition-colors duration-300 ${toolbarClass}`}
+            className={`relative z-30 flex flex-col border-b backdrop-blur-md transition-colors duration-300 ${toolbarClass}`}
           >
+            <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
             {/* Left controls */}
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => navigate(`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                 title="Terug naar boekpagina"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -2047,7 +2068,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   setShowTypography(false);
                   setShowShareModal(false);
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                   showToc ? 'bg-earth-clay/20 text-earth-clay' : 'hover:bg-black/5'
                 }`}
                 title="Inhoudsopgave"
@@ -2058,109 +2079,85 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
             </div>
 
             {/* Center title */}
-            <div className="flex flex-col items-center text-center min-w-0 px-2">
-              <span className="text-xs sm:text-sm font-serif font-semibold truncate max-w-[165px] sm:max-w-[340px]">
+            <div className="flex flex-col items-center text-center min-w-0 flex-1 px-1">
+              <span className="text-xs sm:text-sm font-serif font-semibold truncate max-w-full sm:max-w-[340px]">
                 {isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
               </span>
-              <span className="text-[10px] tracking-wide opacity-65">
+              <span className="text-[10px] tracking-wide opacity-65 truncate max-w-full">
                 {isFragmentMode ? (fragmentData?.subtitle || 'Fragment') : 'Inkijkexemplaar'} • {pageLabel}
               </span>
             </div>
 
-            {/* Right controls: Muziekknop (optioneel), A- / A+, AA (Font & Theme), Deel, Fullscreen */}
-            <div className="flex items-center gap-1 sm:gap-2">
-              {isFragmentMode && fragmentData?.music_track_url && (
-                <>
-                  <audio
-                    ref={fragmentAudioRef}
-                    src={fragmentData.music_track_url}
-                    preload="none"
-                    onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'mp3', musicListenRef)}
-                    onEnded={(e) => handleChannelEnded(e.currentTarget, 'mp3', musicListenRef, setIsMusicPlaying)}
-                  />
-                  <button
-                    type="button"
-                    onClick={toggleFragmentMusic}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                      isMusicPlaying
-                        ? theme === 'night'
-                          ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
-                          : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
-                        : theme === 'night'
-                          ? 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
-                          : 'music-gentle-glow-light border-[#9A6B4C]/75 text-[#4a2e18] hover:brightness-95'
-                    }`}
-                    title={
-                      isMusicPlaying
-                        ? `Pauzeer muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
-                        : `Speel bijbehorende muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
-                    }
-                  >
-                    {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
-                    <span className="hidden sm:inline">
-                      {isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}
-                    </span>
-                  </button>
-                </>
-              )}
-              {isFragmentMode && fragmentData?.reflection_track_url && (
-                <>
-                  <audio
-                    ref={fragmentReflectionRef}
-                    src={fragmentData.reflection_track_url}
-                    preload="none"
-                    onTimeUpdate={(e) => handleChannelTimeUpdate(e.currentTarget, 'reflection', reflectionListenRef)}
-                    onEnded={(e) => handleChannelEnded(e.currentTarget, 'reflection', reflectionListenRef, setIsReflectionPlaying)}
-                  />
-                  <button
-                    type="button"
-                    onClick={toggleFragmentReflection}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                      isReflectionPlaying
-                        ? theme === 'night'
-                          ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
-                          : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
-                        : theme === 'night'
-                          ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
-                          : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
-                    }`}
-                    title={
-                      isReflectionPlaying
-                        ? 'Pauzeer reflectie'
-                        : 'Luister naar de gesproken reflectie'
-                    }
-                  >
-                    {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
-                    <span className="hidden sm:inline">
-                      {isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}
-                    </span>
-                  </button>
-                </>
-              )}
-              {isFragmentMode && albumTracks.length > 0 && (
-                <button
-                  type="button"
-                  onClick={openAlbumExperience}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
-                    isAlbumPlaying
-                      ? theme === 'night'
-                        ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
-                        : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
-                      : theme === 'night'
-                        ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
-                        : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
-                  }`}
-                  title={
-                    isAlbumPlaying
-                      ? `Open albumspeler (${fragmentData?.music_album_title || 'Album'})`
-                      : `Speel album: ${fragmentData?.music_album_title || 'Muziekalbum'}`
-                  }
-                >
-                  <Disc3 className={`w-3.5 h-3.5 shrink-0 ${isAlbumPlaying ? 'animate-spin' : ''}`} style={isAlbumPlaying ? { animationDuration: '6s' } : undefined} />
-                  <span className="hidden sm:inline">
-                    {isAlbumPlaying ? 'Album speelt' : 'Speel album'}
-                  </span>
-                </button>
+            {/* Right controls: (desktop landscape: Audio buttons), A- / A+, AA (Font & Theme), Deel, Fullscreen */}
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+              {!isPortraitViewport && isFragmentMode && (
+                <div className="hidden md:flex items-center gap-1.5">
+                  {fragmentData?.music_track_url && (
+                    <button
+                      type="button"
+                      onClick={toggleFragmentMusic}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                        isMusicPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
+                            : 'music-gentle-glow-light border-[#9A6B4C]/75 text-[#4a2e18] hover:brightness-95'
+                      }`}
+                      title={
+                        isMusicPlaying
+                          ? `Pauzeer muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
+                          : `Speel bijbehorende muziek${fragmentData.music_track_title ? `: ${fragmentData.music_track_title}` : ''}`
+                      }
+                    >
+                      {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}</span>
+                    </button>
+                  )}
+                  {fragmentData?.reflection_track_url && (
+                    <button
+                      type="button"
+                      onClick={toggleFragmentReflection}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                        isReflectionPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                            : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                      }`}
+                      title={isReflectionPlaying ? 'Pauzeer reflectie' : 'Luister naar de gesproken reflectie'}
+                    >
+                      {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}</span>
+                    </button>
+                  )}
+                  {albumTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={openAlbumExperience}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                        isAlbumPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                            : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                      }`}
+                      title={
+                        isAlbumPlaying
+                          ? `Open albumspeler (${fragmentData?.music_album_title || 'Album'})`
+                          : `Speel album: ${fragmentData?.music_album_title || 'Muziekalbum'}`
+                      }
+                    >
+                      <Disc3 className={`w-3.5 h-3.5 shrink-0 ${isAlbumPlaying ? 'animate-spin' : ''}`} style={isAlbumPlaying ? { animationDuration: '6s' } : undefined} />
+                      <span>{isAlbumPlaying ? 'Album speelt' : 'Speel album'}</span>
+                    </button>
+                  )}
+                </div>
               )}
               <div className="hidden md:flex items-center gap-0.5 rounded-lg border border-current/15 px-1 py-0.5">
                 <button
@@ -2225,6 +2222,72 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
               </button>
             </div>
+            </div>
+
+            {/* Clean centered audio row in portrait / small viewports so the top bar never crowds */}
+            {isFragmentMode &&
+              (fragmentData?.music_track_url || fragmentData?.reflection_track_url || albumTracks.length > 0) && (
+                <div
+                  className={`${
+                    isPortraitViewport ? 'flex' : 'flex md:hidden'
+                  } items-center justify-center flex-wrap gap-2 px-3 py-1.5 border-t border-current/10`}
+                >
+                  {fragmentData?.music_track_url && (
+                    <button
+                      type="button"
+                      onClick={toggleFragmentMusic}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer border ${
+                        isMusicPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'music-gentle-glow border-[#e0bd82]/70 text-[#f3dfb8] hover:brightness-110'
+                            : 'music-gentle-glow-light border-[#9A6B4C]/75 text-[#4a2e18] hover:brightness-95'
+                      }`}
+                    >
+                      {isMusicPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Music className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{isMusicPlaying ? 'Pauzeer muziek' : 'Luister muziek'}</span>
+                    </button>
+                  )}
+                  {fragmentData?.reflection_track_url && (
+                    <button
+                      type="button"
+                      onClick={toggleFragmentReflection}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer border ${
+                        isReflectionPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                            : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                      }`}
+                    >
+                      {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}</span>
+                    </button>
+                  )}
+                  {albumTracks.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={openAlbumExperience}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-all cursor-pointer border ${
+                        isAlbumPlaying
+                          ? theme === 'night'
+                            ? 'bg-[#c69755] text-stone-950 border-[#e0bd82] shadow-[0_0_14px_rgba(224,189,130,0.45)]'
+                            : 'bg-[#9A6B4C] text-white border-[#7c5338] shadow-[0_0_12px_rgba(154,107,76,0.4)]'
+                          : theme === 'night'
+                            ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
+                            : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
+                      }`}
+                    >
+                      <Disc3 className={`w-3.5 h-3.5 shrink-0 ${isAlbumPlaying ? 'animate-spin' : ''}`} style={isAlbumPlaying ? { animationDuration: '6s' } : undefined} />
+                      <span>{isAlbumPlaying ? 'Album speelt' : 'Speel album'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
           </header>
 
           {/* Typography: Font Size, Font Family & Reading Theme Popover */}
