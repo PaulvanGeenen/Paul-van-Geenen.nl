@@ -950,7 +950,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
         if (saved === 'day' || saved === 'sepia' || saved === 'night') return saved;
       } catch {}
     }
-    return 'day';
+    return 'night';
   });
 
   useEffect(() => {
