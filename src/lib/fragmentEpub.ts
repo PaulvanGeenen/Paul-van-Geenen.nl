@@ -25,6 +25,7 @@ export interface CustomFragmentRecord {
     cover_url?: string | null;
   }>;
   reflection_track_url?: string | null;
+  item_type?: 'ebook' | 'fragment' | string;
   is_public?: number | boolean;
   read_count?: number;
   created_at?: string;

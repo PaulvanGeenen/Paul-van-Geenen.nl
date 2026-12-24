@@ -65,6 +65,7 @@ const EMPTY_FORM: CustomFragmentRecord = {
   music_track_url: '',
   music_album_id: '',
   music_album_title: '',
+  item_type: 'ebook',
   is_public: 0,
 };
 
@@ -179,6 +180,9 @@ export function FragmentsManager() {
       music_track_id: frag.music_track_id || '',
       music_track_title: frag.music_track_title || '',
       music_track_url: frag.music_track_url || '',
+      music_album_id: frag.music_album_id || '',
+      music_album_title: frag.music_album_title || '',
+      item_type: frag.item_type === 'fragment' ? 'fragment' : 'ebook',
       is_public: frag.is_public ? 1 : 0,
     });
     setErrorMsg(null);
@@ -210,8 +214,12 @@ export function FragmentsManager() {
       const data = await res.json();
       if (res.ok && data?.success) {
         setEditingId(data.id ?? editingId);
-        setForm((prev) => ({ ...prev, id: data.id, slug: data.slug || prev.slug }));
-        showTempStatus(`✓ Opgeslagen! Deellink klaar: https://lionbooks.nl/fragment/${data.slug}`);
+        const savedType = data.item_type === 'fragment' ? 'fragment' : 'ebook';
+        const savedSlug = data.slug || prev.slug;
+        setForm((prev) => ({ ...prev, id: data.id, slug: savedSlug, item_type: savedType }));
+        showTempStatus(
+          `✓ Opgeslagen! Deellink klaar: https://lionbooks.nl/${savedType === 'fragment' ? 'fragment' : 'verhaal'}/${savedSlug}`
+        );
         await loadData();
       } else {
         setErrorMsg(data?.error || 'Opslaan mislukt.');
@@ -248,10 +256,13 @@ export function FragmentsManager() {
     }
   };
 
-  const getShareUrl = (slug: string) => `https://lionbooks.nl/fragment/${encodeURIComponent(slug)}`;
+  const getShareUrl = (slug: string, itemType?: string) => {
+    const prefix = itemType === 'fragment' ? 'fragment' : 'verhaal';
+    return `https://lionbooks.nl/${prefix}/${encodeURIComponent(slug)}`;
+  };
 
-  const copyLink = (slug: string) => {
-    navigator.clipboard.writeText(getShareUrl(slug)).catch(() => {});
+  const copyLink = (slug: string, itemType?: string) => {
+    navigator.clipboard.writeText(getShareUrl(slug, itemType)).catch(() => {});
     setCopiedSlug(slug);
     setTimeout(() => setCopiedSlug((p) => (p === slug ? null : p)), 2500);
   };
@@ -348,7 +359,7 @@ export function FragmentsManager() {
           {editingId && form.slug && (
             <div className="flex flex-wrap items-center gap-2">
               <a
-                href={`/fragment/${encodeURIComponent(form.slug)}`}
+                href={`/${form.item_type === 'fragment' ? 'fragment' : 'verhaal'}/${encodeURIComponent(form.slug)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-earth-gold/35 text-xs font-bold text-earth-gold transition-colors"
@@ -416,7 +427,9 @@ export function FragmentsManager() {
               URL-naam / slug (optioneel)
             </label>
             <div className="flex items-center bg-black/40 border border-white/15 rounded-xl px-3 py-2.5 text-xs">
-              <span className="text-earth-light/40 font-mono shrink-0 mr-1">/fragment/</span>
+              <span className="text-earth-light/40 font-mono shrink-0 mr-1">
+                /{form.item_type === 'fragment' ? 'fragment' : 'verhaal'}/
+              </span>
               <input
                 type="text"
                 value={form.slug}
@@ -538,6 +551,51 @@ export function FragmentsManager() {
                 </button>
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Type (eBook vs Fragment) */}
+        <div className="space-y-2">
+          <label className="text-xs font-bold text-earth-light/70 uppercase tracking-wider block">
+            Type uitgave
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, item_type: 'ebook' })}
+              className={cn(
+                'p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5',
+                form.item_type !== 'fragment'
+                  ? 'bg-earth-gold/15 border-earth-gold text-white font-bold'
+                  : 'bg-black/30 border-white/10 text-earth-light/65 hover:border-white/25'
+              )}
+            >
+              <BookOpen className="w-4 h-4 text-earth-gold shrink-0 mt-0.5" />
+              <div>
+                <div className="text-xs">eBook (Verhaal)</div>
+                <div className="text-[10px] font-normal text-earth-light/60">
+                  Volwaardig kort boekje • Deellink /verhaal/...
+                </div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, item_type: 'fragment' })}
+              className={cn(
+                'p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5',
+                form.item_type === 'fragment'
+                  ? 'bg-earth-gold/15 border-earth-gold text-white font-bold'
+                  : 'bg-black/30 border-white/10 text-earth-light/65 hover:border-white/25'
+              )}
+            >
+              <Sparkles className="w-4 h-4 text-earth-gold shrink-0 mt-0.5" />
+              <div>
+                <div className="text-xs">Fragment / Inkijkexemplaar</div>
+                <div className="text-[10px] font-normal text-earth-light/60">
+                  Voorproefje uit een boek • Deellink /fragment/...
+                </div>
+              </div>
+            </button>
           </div>
         </div>
 
@@ -831,6 +889,9 @@ export function FragmentsManager() {
                         <div className="text-xs text-earth-gold/80 truncate">{frag.subtitle}</div>
                       )}
                       <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-full bg-earth-gold/15 border border-earth-gold/35 text-earth-gold">
+                          {frag.item_type === 'fragment' ? 'Fragment' : 'eBook'}
+                        </span>
                         {frag.is_public ? (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 inline-flex items-center gap-1">
                             <Eye className="w-3 h-3" /> Openbaar
@@ -863,7 +924,7 @@ export function FragmentsManager() {
                     </button>
 
                     <a
-                      href={`/fragment/${encodeURIComponent(frag.slug)}`}
+                      href={`/${frag.item_type === 'fragment' ? 'fragment' : 'verhaal'}/${encodeURIComponent(frag.slug)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white"
@@ -874,7 +935,7 @@ export function FragmentsManager() {
 
                     <button
                       type="button"
-                      onClick={() => copyLink(frag.slug)}
+                      onClick={() => copyLink(frag.slug, frag.item_type)}
                       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-earth-gold/15 hover:bg-earth-gold/25 border border-earth-gold/30 text-xs font-bold text-earth-gold cursor-pointer"
                     >
                       {copiedSlug === frag.slug ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}

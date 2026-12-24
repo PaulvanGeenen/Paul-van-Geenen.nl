@@ -6,7 +6,7 @@
   RewriteRule ^$ /api/og_render.php [L,QSA]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
-  RewriteRule ^(boeken(/.*)?|de-echo/?|fragmenten/?|fragment(/.*)?|album(/.*)?|over-mij/?|contact/?|mri-scan/?|privacy/?|logboek(/.*)?|music(/.*)?|@music(/.*)?|inkijkexemplaar(/.*)?)$ /api/og_render.php [L,QSA]
+  RewriteRule ^(boeken(/.*)?|de-echo/?|fragmenten/?|fragment(/.*)?|verhaal(/.*)?|album(/.*)?|over-mij/?|contact/?|mri-scan/?|privacy/?|logboek(/.*)?|music(/.*)?|@music(/.*)?|inkijkexemplaar(/.*)?)$ /api/og_render.php [L,QSA]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule . /index.html [L]

@@ -1028,15 +1028,16 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     };
   }, []);
 
+  const isEbookStory = isFragmentMode && (fragmentData?.item_type || 'ebook') !== 'fragment';
   const shareSlug = isFragmentMode ? (fragmentData?.slug || slug || '') : (book?.slug ?? 'de-geboorte-van-de-leeuw');
   const shareUrl = isFragmentMode
-    ? `https://lionbooks.nl/fragment/${encodeURIComponent(shareSlug)}`
+    ? `https://lionbooks.nl/${isEbookStory ? 'verhaal' : 'fragment'}/${encodeURIComponent(shareSlug)}`
     : `https://paulvangeenen.nl/inkijkexemplaar/${shareSlug}`;
   const shareTitle = isFragmentMode
-    ? (fragmentData?.title || 'Fragment — Paul van Geenen')
+    ? (fragmentData?.title || `${isEbookStory ? 'eBook' : 'Fragment'} — Paul van Geenen`)
     : `Inkijkexemplaar — ${book?.title ?? 'De Geboorte van de Leeuw'}`;
   const shareText = isFragmentMode
-    ? `Lees "${fragmentData?.title || 'dit fragment'}" van ${fragmentData?.author || 'Paul van Geenen'}:`
+    ? `Lees ${isEbookStory ? 'het eBook ' : ''}"${fragmentData?.title || (isEbookStory ? 'dit eBook' : 'dit fragment')}" van ${fragmentData?.author || 'Paul van Geenen'}:`
     : `Lees het inkijkexemplaar van "${book?.title ?? 'De Geboorte van de Leeuw'}" van Paul van Geenen:`;
 
   // Update viewport dimensions on resize / orientationchange (debounced gently)
@@ -2178,7 +2179,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 {isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
               </span>
               <span className="text-[10px] tracking-wide opacity-65 truncate max-w-full">
-                {isFragmentMode ? (fragmentData?.subtitle || 'Fragment') : 'Inkijkexemplaar'} • {pageLabel}
+                {isFragmentMode ? (fragmentData?.subtitle || (isEbookStory ? 'eBook' : 'Fragment')) : 'Inkijkexemplaar'} • {pageLabel}
               </span>
             </div>
 
@@ -2670,7 +2671,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                     </div>
                     <div>
                       <h3 className="font-serif text-lg font-semibold leading-tight">
-                        Deel inkijkexemplaar
+                        {isEbookStory ? 'Deel eBook' : 'Deel inkijkexemplaar'}
                       </h3>
                       <p className="text-xs text-stone-400">
                         Directe link met mooie social-preview
@@ -2696,7 +2697,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                   />
                   <div className="min-w-0">
                     <span className="block text-[10px] font-semibold uppercase tracking-widest text-[#e0bd82]">
-                      {isFragmentMode ? (fragmentData?.subtitle || 'Fragment') : 'Inkijkexemplaar • Proloog + H1 t/m H3'}
+                      {isFragmentMode ? (fragmentData?.subtitle || (isEbookStory ? 'eBook' : 'Fragment')) : 'Inkijkexemplaar • Proloog + H1 t/m H3'}
                     </span>
                     <span className="block font-serif font-semibold text-sm text-white truncate mt-0.5">
                       {isFragmentMode ? (fragmentData?.title || 'Fragment') : (book?.title ?? 'De Geboorte van de Leeuw')}
@@ -2710,7 +2711,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                 {/* URL box */}
                 <div className="mt-4">
                   <span className="block text-[10px] font-semibold uppercase tracking-widest text-stone-400 mb-1.5">
-                    Link naar inkijkexemplaar:
+                    {isEbookStory ? 'Link naar eBook:' : 'Link naar inkijkexemplaar:'}
                   </span>
                   <div className="px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs font-mono text-[#e0bd82] truncate select-all">
                     {shareUrl}

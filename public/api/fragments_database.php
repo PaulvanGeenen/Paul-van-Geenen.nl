@@ -73,6 +73,7 @@ try {
             music_track_url VARCHAR(500) DEFAULT NULL,
             music_album_id VARCHAR(100) DEFAULT NULL,
             music_album_title VARCHAR(255) DEFAULT NULL,
+            item_type VARCHAR(32) NOT NULL DEFAULT 'ebook',
             is_public TINYINT(1) NOT NULL DEFAULT 0,
             read_count INT NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -85,10 +86,11 @@ try {
     exit;
 }
 
-// Voeg album-kolommen toe aan bestaande fragments-tabel indien nodig
+// Voeg album- en type-kolommen toe aan bestaande fragments-tabel indien nodig
 foreach ([
     'music_album_id' => "ALTER TABLE fragments ADD COLUMN music_album_id VARCHAR(100) DEFAULT NULL AFTER music_track_url",
     'music_album_title' => "ALTER TABLE fragments ADD COLUMN music_album_title VARCHAR(255) DEFAULT NULL AFTER music_album_id",
+    'item_type' => "ALTER TABLE fragments ADD COLUMN item_type VARCHAR(32) NOT NULL DEFAULT 'ebook' AFTER music_album_title",
 ] as $colName => $alterSql) {
     try {
         $colChk = $pdo->query("SHOW COLUMNS FROM fragments LIKE '{$colName}'")->fetch();
@@ -287,7 +289,7 @@ function resolveAlbumTracks(PDO $pdo, ?string $albumId, ?string $albumTitle): ar
 // ==============================================================================
 if ($action === 'list_public') {
     $stmt = $pdo->query("
-        SELECT id, slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, music_track_id, music_track_title, music_album_id, music_album_title, is_public, read_count, created_at, updated_at
+        SELECT id, slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, music_track_id, music_track_title, music_album_id, music_album_title, item_type, is_public, read_count, created_at, updated_at
         FROM fragments
         WHERE is_public = 1
         ORDER BY created_at DESC, id DESC
@@ -392,6 +394,7 @@ if ($action === 'save_fragment') {
     $music_track_url = isset($input['music_track_url']) && trim((string)$input['music_track_url']) !== '' ? trim((string)$input['music_track_url']) : null;
     $music_album_id = isset($input['music_album_id']) && trim((string)$input['music_album_id']) !== '' ? trim((string)$input['music_album_id']) : null;
     $music_album_title = isset($input['music_album_title']) && trim((string)$input['music_album_title']) !== '' ? trim((string)$input['music_album_title']) : null;
+    $item_type = (isset($input['item_type']) && trim((string)$input['item_type']) === 'fragment') ? 'fragment' : 'ebook';
     $is_public = (!empty($input['is_public']) && $input['is_public'] !== '0' && $input['is_public'] !== false) ? 1 : 0;
 
     if ($title === '' || trim($body_text) === '') {
@@ -418,28 +421,28 @@ if ($action === 'save_fragment') {
             SET slug = ?, title = ?, subtitle = ?, chapter_title = ?, author = ?, publisher = ?,
                 teaser = ?, cover_image = ?, end_image = ?, body_text = ?,
                 music_track_id = ?, music_track_title = ?, music_track_url = ?,
-                music_album_id = ?, music_album_title = ?, is_public = ?
+                music_album_id = ?, music_album_title = ?, item_type = ?, is_public = ?
             WHERE id = ?
         ");
         $stmt->execute([
             $slug, $title, $subtitle, $chapter_title, $author, $publisher,
             $teaser, $cover_image, $end_image, $body_text,
             $music_track_id, $music_track_title, $music_track_url,
-            $music_album_id, $music_album_title, $is_public, $id
+            $music_album_id, $music_album_title, $item_type, $is_public, $id
         ]);
-        echo json_encode(["success" => true, "id" => $id, "slug" => $slug, "message" => "Fragment bijgewerkt!"]);
+        echo json_encode(["success" => true, "id" => $id, "slug" => $slug, "item_type" => $item_type, "message" => "Opgeslagen!"]);
     } else {
         $stmt = $pdo->prepare("
-            INSERT INTO fragments (slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, body_text, music_track_id, music_track_title, music_track_url, music_album_id, music_album_title, is_public)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO fragments (slug, title, subtitle, chapter_title, author, publisher, teaser, cover_image, end_image, body_text, music_track_id, music_track_title, music_track_url, music_album_id, music_album_title, item_type, is_public)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
         $stmt->execute([
             $slug, $title, $subtitle, $chapter_title, $author, $publisher,
             $teaser, $cover_image, $end_image, $body_text,
             $music_track_id, $music_track_title, $music_track_url,
-            $music_album_id, $music_album_title, $is_public
+            $music_album_id, $music_album_title, $item_type, $is_public
         ]);
-        echo json_encode(["success" => true, "id" => (int)$pdo->lastInsertId(), "slug" => $slug, "message" => "Fragment opgeslagen!"]);
+        echo json_encode(["success" => true, "id" => (int)$pdo->lastInsertId(), "slug" => $slug, "item_type" => $item_type, "message" => "Opgeslagen!"]);
     }
     exit;
 }

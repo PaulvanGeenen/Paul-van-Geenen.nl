@@ -1014,24 +1014,30 @@ elseif ($path === '/fragmenten') {
 }
 
 // ==============================================================================
-// 8B. LOSSE FRAGMENTEN IN EBOOK-READER (/fragment/<slug>)
+// 8B. LOSSE EBOOKS & FRAGMENTEN IN EBOOK-READER (/verhaal/<slug> & /fragment/<slug>)
 // ==============================================================================
-elseif (str_starts_with($path, '/fragment/')) {
+elseif (str_starts_with($path, '/fragment/') || str_starts_with($path, '/verhaal/')) {
+    $isStoryRoute = str_starts_with($path, '/verhaal/');
     $segs = array_values(array_filter(explode('/', trim($path, '/'))));
     $fragSlug = $segs[1] ?? '';
-    $canonicalUrl = "{$canonicalOrigin}/fragment/" . rawurlencode($fragSlug);
-    $ogTitle = 'Fragment | Paul van Geenen — Lion Books Publishing';
-    $ogDesc = 'Lees dit verhaalfragment van Paul van Geenen in de digitale boeklezer van Lion Books Publishing.';
+    $canonicalPrefix = $isStoryRoute ? '/verhaal/' : '/fragment/';
+    $canonicalUrl = "{$canonicalOrigin}{$canonicalPrefix}" . rawurlencode($fragSlug);
+    $ogTitle = ($isStoryRoute ? 'eBook' : 'Fragment') . ' | Paul van Geenen — Lion Books Publishing';
+    $ogDesc = $isStoryRoute
+        ? 'Lees dit eBook van Paul van Geenen in de digitale boeklezer van Lion Books Publishing.'
+        : 'Lees dit verhaalfragment van Paul van Geenen in de digitale boeklezer van Lion Books Publishing.';
     $ogImage = "{$canonicalOrigin}/images/lion-books-og.jpg";
-    $semanticHtml = '<h1>Fragment</h1><p>' . esc($ogDesc) . '</p>' . buildNavFooterHtml($canonicalOrigin);
+    $semanticHtml = '<h1>' . ($isStoryRoute ? 'eBook' : 'Fragment') . '</h1><p>' . esc($ogDesc) . '</p>' . buildNavFooterHtml($canonicalOrigin);
     $jsonLd = null;
 
     if ($pdo && $fragSlug !== '') {
         try {
-            $stmtF = $pdo->prepare("SELECT title, subtitle, author, teaser, cover_image, body_text FROM fragments WHERE LOWER(slug) = LOWER(?) LIMIT 1");
+            $stmtF = $pdo->prepare("SELECT * FROM fragments WHERE LOWER(slug) = LOWER(?) LIMIT 1");
             $stmtF->execute([$fragSlug]);
             $frag = $stmtF->fetch();
             if ($frag) {
+                $fType = (($frag['item_type'] ?? 'ebook') === 'fragment') ? 'fragment' : 'ebook';
+                $canonicalUrl = "{$canonicalOrigin}" . ($fType === 'ebook' ? '/verhaal/' : '/fragment/') . rawurlencode($fragSlug);
                 $fTitle = trim((string)($frag['title'] ?? ''));
                 $fSub = trim((string)($frag['subtitle'] ?? ''));
                 $fAuthor = trim((string)($frag['author'] ?? 'Paul van Geenen')) ?: 'Paul van Geenen';
