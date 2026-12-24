@@ -1645,7 +1645,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
     <div
       ref={containerRef}
       onContextMenu={(e) => e.preventDefault()}
-      className="min-h-screen w-full bg-gradient-to-br from-[#161311] via-[#1f1a17] to-[#0f0d0c] flex flex-col items-center justify-center p-0 sm:p-4 md:p-6 select-none overflow-hidden"
+      className="h-[100dvh] sm:min-h-[100dvh] sm:h-auto w-full bg-gradient-to-br from-[#161311] via-[#1f1a17] to-[#0f0d0c] flex flex-col items-center justify-center p-0 sm:p-4 md:p-6 select-none overflow-hidden"
     >
       {/* EPUB Typography, Themes, Dropcap & StPageFlip styling */}
       <style>{`
@@ -2009,7 +2009,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
       `}</style>
 
       {/* Realistic iPad Hardware Bezel */}
-      <div className="relative w-full max-w-[1280px] h-screen sm:h-[calc(100vh-2rem)] md:h-[calc(100vh-3rem)] sm:rounded-[34px] sm:p-[13px] md:p-[16px] bg-gradient-to-b from-[#2b2a29] via-[#181716] to-[#111010] sm:shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.18)] sm:ring-1 sm:ring-white/10 flex flex-col">
+      <div className="relative w-full max-w-[1280px] h-[100dvh] sm:h-[calc(100dvh-2rem)] md:h-[calc(100dvh-3rem)] sm:rounded-[34px] sm:p-[13px] md:p-[16px] bg-gradient-to-b from-[#2b2a29] via-[#181716] to-[#111010] sm:shadow-[0_32px_90px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.18)] sm:ring-1 sm:ring-white/10 flex flex-col">
         {/* Top-center iPad front camera */}
         <div className="hidden sm:flex items-center justify-center absolute top-[6px] left-1/2 -translate-x-1/2 z-30 pointer-events-none">
           <div className="w-2 h-2 rounded-full bg-[#09090b] ring-1 ring-white/10 flex items-center justify-center">
