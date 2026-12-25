@@ -13,7 +13,7 @@ import {
 } from '../utils/qrGenerator';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { cn } from '../lib/utils';
-import { isOwnAnalyticsIgnored, setAdminCookie, markDeviceAsAdmin } from '../lib/analytics';
+import { isOwnAnalyticsIgnored, setAdminCookie, markDeviceAsAdmin, checkCurrentNetworkAdminIp, setCurrentNetworkAdminIp } from '../lib/analytics';
 import {
   isLockSystemEnabled,
   setLockSystemEnabled,
@@ -301,6 +301,10 @@ export function Admin() {
   const [analysisTargetPath, setAnalysisTargetPath] = useState<string>('');
   const [isAnalysisOpen, setIsAnalysisOpen] = useState<boolean>(false);
   const [analysisCopied, setAnalysisCopied] = useState<boolean>(false);
+  const [currentNetworkIpStatus, setCurrentNetworkIpStatus] = useState<{ isAdminIp: boolean; ipMasked?: string; loading: boolean }>({
+    isAdminIp: false,
+    loading: true,
+  });
   const [isVisitorMapOpen, setIsVisitorMapOpen] = useState(false);
   const [isScanMapOpen, setIsScanMapOpen] = useState(false);
   const [isMusicMapOpen, setIsMusicMapOpen] = useState(false);
@@ -407,6 +411,9 @@ export function Admin() {
   useEffect(() => {
     markDeviceAsAdmin();
     setIsAdminUser(true);
+    checkCurrentNetworkAdminIp().then((status) => {
+      setCurrentNetworkIpStatus({ isAdminIp: status.isAdminIp, ipMasked: status.ipMasked, loading: false });
+    });
     const token = localStorage.getItem('krabbels_admin_token');
     if (token === 'GONDA1984') {
       setPassword('GONDA1984');
@@ -3101,6 +3108,55 @@ export function Admin() {
                   })()}
 
                   {/* SECTION A: Dashboard Overview Cards */}
+                  <div className="bg-black/25 border border-white/10 px-5 py-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2 text-xs font-mono">
+                        <Globe className="w-4 h-4 text-earth-gold shrink-0" />
+                        <span className="font-bold text-white uppercase tracking-wider">
+                          Huidig wifi-netwerk ({currentNetworkIpStatus.ipMasked || 'laden...'}):
+                        </span>
+                        {currentNetworkIpStatus.loading ? (
+                          <span className="text-earth-light/40">Controleren...</span>
+                        ) : currentNetworkIpStatus.isAdminIp ? (
+                          <span className="text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            Geblokkeerd als beheer-IP
+                          </span>
+                        ) : (
+                          <span className="text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            Telt mee als normale bezoeker
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-earth-light/50">
+                        Jouw eigen laptop blijft altijd uitgesloten via browser-cookie. Gebruik deze knop als je op iemands anders wifi (zoals bij je redacteur) zit en andere apparaten op die wifi wél moeten blijven meetellen.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={currentNetworkIpStatus.loading}
+                      onClick={async () => {
+                        const targetBlock = !currentNetworkIpStatus.isAdminIp;
+                        setCurrentNetworkIpStatus((prev) => ({ ...prev, loading: true }));
+                        await setCurrentNetworkAdminIp(targetBlock);
+                        const refreshed = await checkCurrentNetworkAdminIp();
+                        setCurrentNetworkIpStatus({
+                          isAdminIp: refreshed.isAdminIp,
+                          ipMasked: refreshed.ipMasked,
+                          loading: false,
+                        });
+                      }}
+                      className={cn(
+                        'px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer shrink-0 disabled:opacity-50',
+                        currentNetworkIpStatus.isAdminIp
+                          ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30'
+                          : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                      )}
+                    >
+                      {currentNetworkIpStatus.isAdminIp
+                        ? 'Dit netwerk NIET blokkeren (vrijgeven)'
+                        : 'Markeer als mijn thuisnetwerk'}
+                    </button>
+                  </div>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="bg-earth-clay/5 border border-white/10 p-5 rounded-2xl flex flex-col justify-between space-y-2 relative overflow-hidden group">
                   <div className="absolute top-1/2 right-4 -translate-y-1/2 opacity-5 group-hover:opacity-10 transition-opacity">

@@ -555,6 +555,39 @@ if ($action === 'register_admin_ip') {
     exit;
 }
 
+if ($action === 'check_admin_ip') {
+    ensure_analytics_columns($pdo);
+    $rawIp = get_client_ip_clean();
+    echo json_encode([
+        "success" => true,
+        "is_admin_ip" => is_known_admin_ip($pdo, $rawIp),
+        "ip_masked" => anonymize_ip($rawIp)
+    ]);
+    exit;
+}
+
+if ($action === 'unregister_admin_ip') {
+    ensure_analytics_columns($pdo);
+    $rawIp = get_client_ip_clean();
+    try {
+        $removed = false;
+        if (!empty($rawIp)) {
+            $stmt = $pdo->prepare("DELETE FROM `admin_ips` WHERE `ip_address` = ?");
+            $stmt->execute([$rawIp]);
+            $removed = $stmt->rowCount() > 0;
+        }
+        echo json_encode([
+            "success" => true,
+            "removed" => $removed,
+            "is_admin_ip" => false
+        ]);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(["success" => false, "error" => $e->getMessage()]);
+    }
+    exit;
+}
+
 // ==========================================
 // 5. ACTIE: REGISTREER SESSIE START
 // ==========================================

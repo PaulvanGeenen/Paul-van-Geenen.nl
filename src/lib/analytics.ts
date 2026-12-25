@@ -66,7 +66,7 @@ export function setSubtitlePreferences(enabled: boolean, lang: 'GB' | 'NL', size
   } catch {}
 }
 
-export function markDeviceAsAdmin(): void {
+export function markDeviceAsAdmin(registerNetworkIp = false): void {
   if (typeof document !== 'undefined') {
     const maxAge = 5 * 365 * 24 * 60 * 60; // 5 jaar
     document.cookie = `pv_admin_device=true; path=/; max-age=${maxAge}; SameSite=Lax`;
@@ -82,7 +82,6 @@ export function markDeviceAsAdmin(): void {
     }
   } catch {}
 
-  // Wis direct alle tracking data van het IP-adres en eventuele actieve sessie van dit device
   try {
     let currentSessionId: string | null = null;
     if (typeof sessionStorage !== 'undefined') {
@@ -92,22 +91,56 @@ export function markDeviceAsAdmin(): void {
       }
     }
 
-    // 1. Directe TransIP MySQL bridge call: sla volledige beheerder-IP op, wis huidige IP/sessie-data en voer eenmalig Almere-opschoning uit
-    transipPost('register_admin_ip', {
-      sessionId: currentSessionId,
-      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : ''
-    }).catch(() => {});
-
-    // 2. Express API route als fallback
-    if (typeof fetch !== 'undefined') {
-      fetch('/api/analytics/clean-admin-ip', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: currentSessionId })
+    if (registerNetworkIp) {
+      // 1. Directe TransIP MySQL bridge call: sla volledige beheerder-IP op en wis huidige IP/sessie-data
+      transipPost('register_admin_ip', {
+        sessionId: currentSessionId,
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : ''
       }).catch(() => {});
+
+      // 2. Express API route als fallback
+      if (typeof fetch !== 'undefined') {
+        fetch('/api/analytics/clean-admin-ip', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: currentSessionId })
+        }).catch(() => {});
+      }
     }
   } catch (err) {
-    console.warn('[Analytics] Fout bij wissen admin IP tracking:', err);
+    console.warn('[Analytics] Fout bij verwerken admin device tracking:', err);
+  }
+}
+
+export async function checkCurrentNetworkAdminIp(): Promise<{ isAdminIp: boolean; ipMasked?: string }> {
+  try {
+    const res = await transipPost('check_admin_ip', {});
+    return {
+      isAdminIp: Boolean(res?.is_admin_ip),
+      ipMasked: res?.ip_masked ? String(res.ip_masked) : undefined,
+    };
+  } catch {
+    return { isAdminIp: false };
+  }
+}
+
+export async function setCurrentNetworkAdminIp(blockIp: boolean): Promise<boolean> {
+  if (blockIp) {
+    let currentSessionId: string | null = null;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        currentSessionId = sessionStorage.getItem('boeken_analytics_session_id');
+        if (currentSessionId) sessionStorage.removeItem('boeken_analytics_session_id');
+      }
+    } catch {}
+    const res = await transipPost('register_admin_ip', {
+      sessionId: currentSessionId,
+      userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    });
+    return Boolean(res?.success);
+  } else {
+    const res = await transipPost('unregister_admin_ip', {});
+    return Boolean(res?.success);
   }
 }
 
