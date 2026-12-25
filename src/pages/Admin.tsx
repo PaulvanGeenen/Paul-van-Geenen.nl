@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap } from 'lucide-react';
+import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap, Lightbulb, Copy } from 'lucide-react';
+import { buildAvailableAnalysisPaths, generateProjectAnalysis, formatDurationCompact } from '../utils/visitorProjectAnalysis';
 import { convertImageFileToNotebookLmPdf } from '../utils/notebookLmPdf';
 import {
   BOOK_DEFAULT_QR_STYLE,
@@ -297,6 +298,9 @@ export function Admin() {
   const [purgeSuccess, setPurgeSuccess] = useState<string | null>(null);
   const [selectedSessionDetail, setSelectedSessionDetail] = useState<any | null>(null);
   const [analyticsSubTab, setAnalyticsSubTab] = useState<'scans' | 'web'>('scans');
+  const [analysisTargetPath, setAnalysisTargetPath] = useState<string>('');
+  const [isAnalysisOpen, setIsAnalysisOpen] = useState<boolean>(false);
+  const [analysisCopied, setAnalysisCopied] = useState<boolean>(false);
   const [isVisitorMapOpen, setIsVisitorMapOpen] = useState(false);
   const [isScanMapOpen, setIsScanMapOpen] = useState(false);
   const [isMusicMapOpen, setIsMusicMapOpen] = useState(false);
@@ -2863,7 +2867,239 @@ export function Admin() {
                 </div>
               ) : (
                 <div className="space-y-8">
-                  
+                  {(() => {
+                    const availablePaths = buildAvailableAnalysisPaths(visitorSessions);
+                    const defaultStoryPath = availablePaths.find((p) => p.path.startsWith('/verhaal/'))?.path || 'all';
+                    const effectivePath = analysisTargetPath || defaultStoryPath;
+                    const analysis = isAnalysisOpen
+                      ? generateProjectAnalysis({
+                          targetPath: effectivePath,
+                          visitorSessions,
+                          musicListens,
+                          scans,
+                        })
+                      : null;
+
+                    return (
+                      <div className="bg-earth-clay/5 border border-earth-gold/25 p-5 sm:p-6 rounded-2xl shadow-lg space-y-5">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                          <div className="flex items-start sm:items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-earth-gold/15 border border-earth-gold/30 flex items-center justify-center shrink-0">
+                              <Sparkles className="w-5 h-5 text-earth-gold" />
+                            </div>
+                            <div>
+                              <h3 className="text-base sm:text-lg font-serif text-white font-medium">
+                                Project- &amp; Bezoekersanalyse
+                              </h3>
+                              <p className="text-earth-light/45 text-xs font-mono">
+                                Automatische analyse van echte lezers, klikgedrag, audio &amp; concreet advies voor meer resultaat.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                            <div className="flex items-center gap-2 bg-black/35 border border-white/10 rounded-full px-4 py-1.5">
+                              <span className="text-earth-light/40 text-[11px] font-bold uppercase tracking-wider font-mono shrink-0">
+                                Project:
+                              </span>
+                              <select
+                                value={effectivePath}
+                                onChange={(e) => setAnalysisTargetPath(e.target.value)}
+                                className="bg-transparent border-none text-white focus:outline-none text-xs font-semibold cursor-pointer py-0.5 max-w-[230px] truncate"
+                              >
+                                <option value="all" className="bg-[#121212] text-white">
+                                  Hele website ({visitorSessions.length} sessies)
+                                </option>
+                                {availablePaths.map((item) => (
+                                  <option key={item.path} value={item.path} className="bg-[#121212] text-white">
+                                    {item.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setIsAnalysisOpen((prev) => !prev)}
+                              className="bg-earth-gold hover:bg-yellow-500 text-black font-bold text-xs px-5 py-2.5 rounded-full inline-flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-lg shadow-earth-gold/10 shrink-0"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                              {isAnalysisOpen ? 'Verberg Analyse' : 'Maak Analyse'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {isAnalysisOpen && analysis && (
+                          <div className="pt-4 border-t border-white/10 space-y-6">
+                            {/* Top summary KPIs */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                              <div className="bg-black/30 border border-white/10 rounded-xl p-3.5">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-earth-light/45">
+                                  Echte lezers (&gt;1m)
+                                </span>
+                                <div className="mt-1 flex items-baseline gap-2">
+                                  <span className="text-2xl font-serif font-bold text-emerald-400">
+                                    {analysis.realReaders}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-white/40">
+                                    van {analysis.totalSessions}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="bg-black/30 border border-white/10 rounded-xl p-3.5">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-earth-light/45">
+                                  Diepe lezers (5m+)
+                                </span>
+                                <div className="mt-1 flex items-baseline gap-2">
+                                  <span className="text-2xl font-serif font-bold text-earth-gold">
+                                    {analysis.deepReaders}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-white/40">
+                                    piek {formatDurationCompact(analysis.maxDurationSeconds)}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="bg-black/30 border border-white/10 rounded-xl p-3.5">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-earth-light/45">
+                                  Gem. tijd (&gt;10s)
+                                </span>
+                                <div className="mt-1 flex items-baseline gap-2">
+                                  <span className="text-2xl font-serif font-bold text-white">
+                                    {formatDurationCompact(analysis.avgDurationActiveSeconds)}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-white/40">
+                                    (totaal {formatDurationCompact(analysis.avgDurationAllSeconds)})
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="bg-black/30 border border-white/10 rounded-xl p-3.5">
+                                <span className="text-[10px] font-mono uppercase tracking-wider text-earth-light/45">
+                                  Snelle klikkers (0-10s)
+                                </span>
+                                <div className="mt-1 flex items-baseline gap-2">
+                                  <span className="text-2xl font-serif font-bold text-amber-400">
+                                    {analysis.quickBounces}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-white/40">
+                                    {analysis.totalSessions > 0
+                                      ? `${Math.round((analysis.quickBounces / analysis.totalSessions) * 100)}%`
+                                      : '0%'}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Engagement pills */}
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+                              <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-earth-light/80">
+                                📖 Open boek: <strong className="text-white">{analysis.openBookClicks}x</strong>
+                              </span>
+                              <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-earth-light/80">
+                                ➡️ Volgende pagina: <strong className="text-white">{analysis.nextPageClicks}x</strong>
+                              </span>
+                              <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-earth-light/80">
+                                🎵 Luister muziek: <strong className="text-white">{analysis.musicClicks}x</strong>
+                              </span>
+                              <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-earth-light/80">
+                                💿 Speel album: <strong className="text-white">{analysis.albumClicks}x</strong>
+                              </span>
+                              <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-earth-light/80">
+                                🎙️ Podcast: <strong className="text-white">{analysis.podcastClicks}x</strong>
+                              </span>
+                              {analysis.musicStats.matchedTracksCount > 0 && (
+                                <span className="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300">
+                                  🎧 Luisterlogs: {analysis.musicStats.completedCount} volledig / {analysis.musicStats.partialCount} deels
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Summary + Actionable Recommendations */}
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                              <div className="bg-black/25 border border-white/10 rounded-xl p-4 sm:p-5 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h4 className="text-xs font-bold uppercase tracking-widest font-mono text-earth-gold flex items-center gap-2">
+                                    <BarChart3 className="w-4 h-4" />
+                                    Wat vertellen de cijfers?
+                                  </h4>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(analysis.copyText);
+                                        setAnalysisCopied(true);
+                                        setTimeout(() => setAnalysisCopied(false), 2500);
+                                      } catch {
+                                        // Ignore clipboard error
+                                      }
+                                    }}
+                                    className="text-[11px] font-mono px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-earth-light/80 inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                                  >
+                                    {analysisCopied ? (
+                                      <>
+                                        <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                                        Gekopieerd
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3.5 h-3.5" />
+                                        Kopieer rapport
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                                <ul className="space-y-2 text-xs sm:text-sm text-earth-light/85 leading-relaxed">
+                                  {analysis.summaryBullets.map((bullet, i) => (
+                                    <li key={i} className="flex items-start gap-2">
+                                      <span className="text-earth-gold mt-1">•</span>
+                                      <span>{bullet}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+
+                              <div className="bg-black/25 border border-earth-gold/25 rounded-xl p-4 sm:p-5 space-y-3">
+                                <h4 className="text-xs font-bold uppercase tracking-widest font-mono text-emerald-400 flex items-center gap-2">
+                                  <Lightbulb className="w-4 h-4" />
+                                  Advies voor nog meer resultaat
+                                </h4>
+                                <div className="space-y-2.5">
+                                  {analysis.recommendations.map((rec, i) => (
+                                    <div
+                                      key={i}
+                                      className="bg-white/[0.03] border border-white/10 rounded-lg p-3 space-y-1"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-white">
+                                          {rec.title}
+                                        </span>
+                                        <span
+                                          className={cn(
+                                            'text-[10px] font-mono uppercase px-2 py-0.5 rounded-full border shrink-0',
+                                            rec.priority === 'hoog'
+                                              ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                              : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                          )}
+                                        >
+                                          {rec.priority === 'hoog' ? 'Prioriteit' : 'Tip'}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-earth-light/70 leading-relaxed">
+                                        {rec.detail}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   {/* SECTION A: Dashboard Overview Cards */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="bg-earth-clay/5 border border-white/10 p-5 rounded-2xl flex flex-col justify-between space-y-2 relative overflow-hidden group">
