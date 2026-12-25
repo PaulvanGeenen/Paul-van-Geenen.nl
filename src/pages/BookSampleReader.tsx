@@ -2230,10 +2230,14 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                             ? 'border-[#e0bd82]/55 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
                             : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
                       }`}
-                      title={isReflectionPlaying ? 'Pauzeer reflectie' : 'Luister naar de gesproken reflectie'}
+                      title={
+                        isReflectionPlaying
+                          ? 'Pauzeer toelichting'
+                          : 'Luister naar het verhaal erachter (gesproken door Paul)'
+                      }
                     >
                       {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
-                      <span>{isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}</span>
+                      <span>{isReflectionPlaying ? 'Pauzeer' : 'Auteur vertelt'}</span>
                     </button>
                   )}
                   {albumTracks.length > 0 && (
@@ -2367,7 +2371,7 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                       }`}
                     >
                       {isReflectionPlaying ? <Pause className="w-3.5 h-3.5 shrink-0" /> : <Mic className="w-3.5 h-3.5 shrink-0" />}
-                      <span>{isReflectionPlaying ? 'Pauzeer reflectie' : 'Reflectie'}</span>
+                      <span>{isReflectionPlaying ? 'Pauzeer' : 'Auteur vertelt'}</span>
                     </button>
                   )}
                   {albumTracks.length > 0 && (
@@ -2785,14 +2789,14 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
                       ? 'border-[#e0bd82]/60 text-[#f3dfb8] hover:bg-[#e0bd82]/10'
                       : 'border-[#9A6B4C]/60 text-[#4a2e18] hover:bg-[#9A6B4C]/10'
                 }`}
-                aria-label={isReflectionPlaying ? 'Pauzeer reflectie' : 'Speel reflectie'}
+                aria-label={isReflectionPlaying ? 'Pauzeer' : 'Speel Auteur vertelt'}
               >
                 {isReflectionPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
               </button>
 
               <div className="hidden sm:flex items-center gap-1.5 shrink-0 text-xs font-semibold opacity-85">
                 <Mic className="w-3.5 h-3.5 text-[#c69755]" />
-                <span>Reflectie</span>
+                <span>Auteur vertelt</span>
               </div>
 
               <span className="text-[11px] font-mono opacity-75 shrink-0 tabular-nums">
