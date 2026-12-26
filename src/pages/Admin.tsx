@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap, Lightbulb, Copy, Mic } from 'lucide-react';
+import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap, Lightbulb, Copy, Mic, FileAudio } from 'lucide-react';
 import { buildAvailableAnalysisPaths, generateProjectAnalysis, formatDurationCompact } from '../utils/visitorProjectAnalysis';
 import { convertImageFileToNotebookLmPdf } from '../utils/notebookLmPdf';
 import {
@@ -47,6 +47,7 @@ import { SlideshowStudio } from '../components/SlideshowStudio';
 import { VideoCompressorStudio } from '../components/VideoCompressorStudio';
 import { PortraitVideoConverter } from '../components/PortraitVideoConverter';
 import { VocalIsolatorStudio } from '../components/VocalIsolatorStudio';
+import { AudioConverterStudio } from '../components/AudioConverterStudio';
 import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
 import { ShareLinkStudio } from '../components/ShareLinkStudio';
@@ -281,7 +282,7 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1666,6 +1667,21 @@ export function Admin() {
               >
                 <Mic className={cn("w-3.5 h-3.5", activeTab === 'vocal_isolator' ? "text-black" : "text-emerald-400")} />
                 <span>Stem Isoleren</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('audio_converter')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'audio_converter'
+                    ? "bg-earth-gold text-black border-earth-gold font-bold shadow-lg shadow-earth-gold/25"
+                    : "bg-white/5 border-earth-gold/30 text-white/90 hover:border-earth-gold hover:bg-earth-gold/10"
+                )}
+                title="Zet audiobestanden om tussen MP3, WAV, M4A, FLAC, OGG en OPUS"
+              >
+                <FileAudio className={cn("w-3.5 h-3.5", activeTab === 'audio_converter' ? "text-black" : "text-earth-gold")} />
+                <span>Audio Converter</span>
               </button>
 
               {/* KERSTSFEER ADMIN-TEST SCHAKELAAR (ALLEEN ZICHTBAAR VOOR DEZE ADMIN-BROWSER; AUTOMATISCH 6 DEC T/M 6 JAN) */}
@@ -4602,6 +4618,11 @@ export function Admin() {
         {/* TAB 18: STEM ISOLEREN */}
         {activeTab === 'vocal_isolator' && !loading && (
           <VocalIsolatorStudio />
+        )}
+
+        {/* TAB 19: AUDIO FORMAAT CONVERTER */}
+        {activeTab === 'audio_converter' && !loading && (
+          <AudioConverterStudio />
         )}
 
         <p className="mt-8 text-center text-earth-light/20 text-xs">
