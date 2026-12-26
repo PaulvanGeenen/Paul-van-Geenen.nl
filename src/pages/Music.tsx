@@ -16,6 +16,7 @@ import { IvoryHeartPendant } from '../components/ui/IvoryHeartPendant';
 import { isOwnAnalyticsIgnored, getUserGeoLocation, getSubtitlePreferences, setSubtitlePreferences, recordMusicPlay, updateMusicPlay, recordMusicRating, SubtitleSize } from '../lib/analytics';
 import { EqualizerModal } from '../components/EqualizerModal';
 import { TrackSlideshowLayer, SlideshowMediaItem } from '../components/TrackSlideshowLayer';
+import { CrossfadeLoopVideo } from '../components/CrossfadeLoopVideo';
 import { getEqualizerPreferences, equalizerEngine, EqualizerPreferences } from '../lib/equalizer';
 import {
   isLockSystemEnabled,
@@ -5404,15 +5405,9 @@ export function Music() {
                         transition: isSwipingRelease ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)' : 'none'
                       }}
                     >
-                      <video
-                        key={fallbackLoopVideoUrl}
+                      <CrossfadeLoopVideo
                         src={fallbackLoopVideoUrl}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        preload="auto"
-                        className="w-full h-full object-contain pointer-events-none select-none"
+                        isPlaying={isPlaying}
                       />
                     </div>
                   );
