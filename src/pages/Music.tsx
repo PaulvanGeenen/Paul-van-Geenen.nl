@@ -2107,10 +2107,25 @@ export function Music() {
     }
   };
 
+  // Tracks zonder eigen landscape/portrait JPG gebruiken hun MP4 als gedempte, loepende achtergrond bij de MP3
+  const isAmbientLoopVideoTrack = (track: Track | undefined, orient: 'portrait' | 'landscape'): boolean => {
+    if (!track) return false;
+    const hasVideo = Boolean(track.videoMov || track.videoPortrait || track.videoLandscape);
+    if (!hasVideo) return false;
+    const hasOrientationJpg =
+      orient === 'landscape'
+        ? Boolean(track.landscapeJpg)
+        : Boolean(track.portraitJpg && track.portraitJpg !== track.coverJpg);
+    return !hasOrientationJpg;
+  };
+
   // Calculate effective format for a track based on user preference (sticky mode)
   const getEffectiveFormat = (track: Track | undefined, preferredFormat: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     if (!track) return 'mp3';
-    if (preferredFormat === 'video' && (track.videoMov || track.videoPortrait || track.videoLandscape)) return 'video';
+    if (preferredFormat === 'video' && (track.videoMov || track.videoPortrait || track.videoLandscape)) {
+      if (isAmbientLoopVideoTrack(track, orientation)) return 'mp3';
+      return 'video';
+    }
     if (preferredFormat === 'audiobook' && track.audiobook) return 'audiobook';
     if (preferredFormat === 'reflection' && track.reflection) return 'reflection';
     return 'mp3';
