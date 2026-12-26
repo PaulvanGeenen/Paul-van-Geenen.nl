@@ -654,18 +654,83 @@ export const MapModal: React.FC<MapModalProps> = ({
 
     const activeBounds: any[] = [];
 
-    // Custom pulse gold divIcon for pins
-    const createCustomMarkupIcon = () => {
+    // Custom pulse gold divIcon for pins, scaled by activity count so hotspots stand out immediately
+    const createCustomMarkupIcon = (count: number) => {
+      if (count <= 1) {
+        return L.divIcon({
+          html: `
+            <div class="relative flex items-center justify-center w-6 h-6">
+              <span class="absolute inline-flex h-full w-full rounded-full bg-earth-gold/25 animate-ping pointer-events-none"></span>
+              <div class="relative rounded-full h-3.5 w-3.5 bg-earth-gold border border-black shadow-[0_0_8px_rgba(212,175,55,0.85)]"></div>
+            </div>
+          `,
+          className: 'custom-leaflet-pulse-markup',
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        });
+      }
+
+      if (count <= 4) {
+        return L.divIcon({
+          html: `
+            <div class="relative flex items-center justify-center w-7 h-7">
+              <span class="absolute inline-flex h-full w-full rounded-full bg-earth-gold/30 animate-ping pointer-events-none"></span>
+              <div class="relative flex items-center justify-center rounded-full h-6 w-6 bg-earth-gold text-black font-mono text-[11px] font-extrabold border-2 border-black shadow-[0_0_12px_rgba(212,175,55,0.9)]">
+                ${count}
+              </div>
+            </div>
+          `,
+          className: 'custom-leaflet-pulse-markup',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+        });
+      }
+
+      if (count <= 9) {
+        return L.divIcon({
+          html: `
+            <div class="relative flex items-center justify-center w-9 h-9">
+              <span class="absolute inline-flex h-full w-full rounded-full bg-amber-400/35 animate-ping pointer-events-none"></span>
+              <div class="relative flex items-center justify-center rounded-full h-7 w-7 bg-gradient-to-br from-amber-300 to-earth-gold text-black font-mono text-xs font-extrabold border-2 border-black shadow-[0_0_15px_rgba(245,158,11,0.95)]">
+                ${count}
+              </div>
+            </div>
+          `,
+          className: 'custom-leaflet-pulse-markup',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+        });
+      }
+
+      if (count <= 24) {
+        return L.divIcon({
+          html: `
+            <div class="relative flex items-center justify-center w-11 h-11">
+              <span class="absolute inline-flex h-full w-full rounded-full bg-amber-500/40 animate-ping pointer-events-none"></span>
+              <div class="relative flex items-center justify-center rounded-full h-9 w-9 bg-gradient-to-br from-amber-300 via-earth-gold to-orange-500 text-black font-mono text-xs font-black border-2 border-white/90 shadow-[0_0_20px_rgba(245,158,11,1)]">
+                ${count}
+              </div>
+            </div>
+          `,
+          className: 'custom-leaflet-pulse-markup',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
+        });
+      }
+
+      // 25+ hotspot
       return L.divIcon({
         html: `
-          <div class="relative flex items-center justify-center w-6 h-6">
-            <span class="absolute inline-flex h-full w-full rounded-full bg-earth-gold/30 animate-ping pointer-events-none"></span>
-            <div class="relative rounded-full h-3.5 w-3.5 bg-earth-gold border border-black shadow-[0_0_8px_rgba(212,175,55,0.9)]"></div>
+          <div class="relative flex items-center justify-center w-14 h-14">
+            <span class="absolute inline-flex h-full w-full rounded-full bg-orange-500/45 animate-ping pointer-events-none"></span>
+            <div class="relative flex items-center justify-center rounded-full h-11 w-11 bg-gradient-to-br from-yellow-200 via-amber-400 to-orange-600 text-black font-mono text-sm font-black border-2 border-white shadow-[0_0_26px_rgba(249,115,22,1)]">
+              ${count}
+            </div>
           </div>
         `,
         className: 'custom-leaflet-pulse-markup',
-        iconSize: [24, 24],
-        iconAnchor: [12, 12],
+        iconSize: [56, 56],
+        iconAnchor: [28, 28],
       });
     };
 
@@ -795,11 +860,18 @@ export const MapModal: React.FC<MapModalProps> = ({
         `;
       }
 
+      const count = value.list.length;
+
       if (existingMarkers[key]) {
         const existingMarker = existingMarkers[key];
         const curLatLng = existingMarker.getLatLng();
         if (curLatLng.lat !== lat || curLatLng.lng !== lon) {
           existingMarker.setLatLng([lat, lon]);
+        }
+        if (existingMarker._markerCount !== count) {
+          existingMarker.setIcon(createCustomMarkupIcon(count));
+          existingMarker.setZIndexOffset(count * 10);
+          existingMarker._markerCount = count;
         }
         existingMarker._latestPopupHtml = popupHtml;
         // Only replace DOM content if the popup is closed, so an open popup is never disrupted
@@ -808,8 +880,8 @@ export const MapModal: React.FC<MapModalProps> = ({
           existingMarker._renderedPopupHtml = popupHtml;
         }
       } else {
-        const markerIcon = createCustomMarkupIcon();
-        const marker = L.marker([lat, lon], { icon: markerIcon })
+        const markerIcon = createCustomMarkupIcon(count);
+        const marker = L.marker([lat, lon], { icon: markerIcon, zIndexOffset: count * 10 })
           .bindPopup(popupHtml, {
             closeButton: true,
             autoClose: false,
@@ -822,6 +894,7 @@ export const MapModal: React.FC<MapModalProps> = ({
           })
           .addTo(markersGroup);
 
+        marker._markerCount = count;
         marker._latestPopupHtml = popupHtml;
         marker._renderedPopupHtml = popupHtml;
         marker.on('popupclose', () => {
@@ -864,17 +937,17 @@ export const MapModal: React.FC<MapModalProps> = ({
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] bg-black flex flex-col w-screen h-screen overflow-hidden">
-          {/* Modal Container */}
+          {/* Modal Container - verticaal scrollbaar zodat de kaart altijd ruim in beeld gebracht kan worden */}
           <motion.div
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.2 }}
-            className="relative bg-black w-full h-full flex flex-col overflow-hidden"
+            className="relative bg-black w-full h-full flex flex-col overflow-y-auto overflow-x-hidden"
             id="map-modal-box"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#111111] shrink-0">
+            {/* Header (altijd zichtbaar bovenaan bij scrollen) */}
+            <div className="sticky top-0 z-[500] flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-white/10 bg-[#111111]/95 backdrop-blur-md shrink-0">
               <div className="flex items-center gap-3">
                 <div className="bg-earth-gold/10 p-2 rounded-xl border border-earth-gold/25 text-earth-gold shrink-0">
                   {type === 'visitors' ? <Compass className="w-5 h-5" /> : <MapPin className="w-5 h-5" />}
@@ -918,7 +991,7 @@ export const MapModal: React.FC<MapModalProps> = ({
 
               return (
                 <>
-                  <div className="bg-[#141414] border-b border-white/10 px-6 py-2.5 flex flex-wrap items-center justify-between text-xs font-mono gap-2">
+                  <div className="bg-[#141414] border-b border-white/10 px-6 py-2.5 flex flex-wrap items-center justify-between text-xs font-mono gap-2 shrink-0">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -984,7 +1057,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                   </div>
 
                   {/* Rating & Format Filters Toolbar */}
-                  <div className="bg-[#181818] border-b border-white/10 px-6 py-2 flex flex-wrap items-center justify-between text-xs gap-3">
+                  <div className="bg-[#181818] border-b border-white/10 px-6 py-2 flex flex-wrap items-center justify-between text-xs gap-3 shrink-0">
                     {/* Rating Filter */}
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-white/40 font-mono text-[11px] uppercase mr-1">Beoordeling:</span>
@@ -1086,7 +1159,7 @@ export const MapModal: React.FC<MapModalProps> = ({
 
                   {/* Album Filter Bar */}
                   {availableAlbums.length > 0 && (
-                    <div className="bg-[#141414] border-b border-white/10 px-6 py-2 flex flex-wrap items-center gap-2 text-xs">
+                    <div className="bg-[#141414] border-b border-white/10 px-6 py-2 flex flex-wrap items-center gap-2 text-xs shrink-0">
                       <span className="text-white/40 font-mono text-[11px] uppercase mr-1">Album:</span>
                       <select
                         value={albumFilter}
@@ -1151,8 +1224,8 @@ export const MapModal: React.FC<MapModalProps> = ({
               );
             })()}
 
-            {/* Map Area */}
-            <div className="flex-1 relative bg-[#0d0d0d]">
+            {/* Map Area - ruime minimale hoogte zodat naar beneden scrollen de volledige kaart vrijmaakt */}
+            <div className="flex-1 min-h-[75vh] sm:min-h-[82vh] relative bg-[#0d0d0d] shrink-0">
               {/* Region Switcher Toolbar Overlay */}
               <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-[400] flex items-center gap-1.5 bg-black/85 backdrop-blur-md p-1.5 rounded-2xl border border-white/20 shadow-2xl">
                 <div className="px-2 py-1 text-earth-gold font-mono text-[10px] sm:text-[11px] uppercase font-bold flex items-center gap-1 border-r border-white/10 mr-0.5">
@@ -1227,17 +1300,28 @@ export const MapModal: React.FC<MapModalProps> = ({
                   Interactieve landkaart inladen...
                 </div>
               ) : (
-                <div className="w-full h-full" ref={mapContainerRef} />
+                <div className="absolute inset-0 w-full h-full" ref={mapContainerRef} />
               )}
             </div>
 
             {/* Footer summary metrics bar */}
-            <div className="bg-[#121212] border-t border-white/10 px-6 py-3.5 flex flex-wrap items-center justify-between text-[11px] font-mono text-earth-light/40 gap-3">
-              <span className="flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-wider">
-                <span className="inline-block w-2.5 h-2.5 rounded-full bg-earth-gold shadow-[0_0_6px_#d4af37]" /> Logpins weergave
-              </span>
-              <span>
-                Schuif, zoom of klik op de oplichtende spelden om de gedetailleerde bezoekgeschiedenis per stad te openen.
+            <div className="bg-[#121212] border-t border-white/10 px-6 py-3.5 flex flex-wrap items-center justify-between text-[11px] font-mono text-earth-light/60 gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-4 text-[10px] uppercase font-bold tracking-wider">
+                <span className="flex items-center gap-1.5 text-earth-light/70">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full bg-earth-gold shadow-[0_0_6px_#d4af37]" /> 1x
+                </span>
+                <span className="flex items-center gap-1.5 text-earth-light/80">
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-earth-gold text-black text-[9px] font-extrabold">3</span> 2–4x
+                </span>
+                <span className="flex items-center gap-1.5 text-amber-300">
+                  <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gradient-to-br from-amber-300 to-earth-gold text-black text-[9px] font-extrabold">7</span> 5–9x
+                </span>
+                <span className="flex items-center gap-1.5 text-orange-400">
+                  <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-gradient-to-br from-amber-300 via-earth-gold to-orange-500 text-black text-[9px] font-black border border-white/80">10+</span> Hotspot
+                </span>
+              </div>
+              <span className="text-earth-light/40">
+                Schuif, zoom of klik op een speld om de details per stad te openen.
               </span>
             </div>
           </motion.div>
