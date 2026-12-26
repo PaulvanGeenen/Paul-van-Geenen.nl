@@ -704,6 +704,10 @@ export function Music() {
   const [shareTapGateTrackIdx, setShareTapGateTrackIdx] = useState<number | null>(null);
   const [isAlbumTapGate, setIsAlbumTapGate] = useState<boolean>(false);
   const shareTapGateActionRef = useRef<(() => void) | null>(null);
+  const shareTapGateActiveRef = useRef<boolean>(
+    typeof window !== 'undefined' &&
+      (Boolean(new URLSearchParams(window.location.search).get('v')) || checkHasDirectAlbumRequest())
+  );
 
   // Car Mode state (fullscreen large touch buttons for safe driving)
   const [isCarMode, setIsCarMode] = useState<boolean>(false);
@@ -1725,9 +1729,11 @@ export function Music() {
 
       if (encryptedVParam) {
         // Gedeelde link: eerst een tik vragen (nodig voor geluid op iPhone/iPad), daarna starten binnen dat gebaar
+        shareTapGateActiveRef.current = true;
         shareTapGateActionRef.current = launchSharedPlayback;
         setShareTapGateTrackIdx(matchedIdx);
       } else {
+        shareTapGateActiveRef.current = false;
         launchSharedPlayback();
       }
     } else {
@@ -1791,6 +1797,7 @@ export function Music() {
 
         // Als het album volledig op slot zit voor deze bezoeker (0 vrije tracks), toon direct de tracklijst met de dichte slotjes
         if (albumTracks.length > 0 && unlockedInAlbum.length === 0) {
+          shareTapGateActiveRef.current = false;
           setPhase('list');
         } else {
           let chosenTrack: Track | undefined = undefined;
@@ -1812,6 +1819,7 @@ export function Music() {
 
           if (startIdx !== -1 && tracks[startIdx]) {
             // Gedeelde album-link: toon eerst de vierkante albumhoes met de startknop (stil, zonder intro-tune)
+            shareTapGateActiveRef.current = true;
             setCurrentTrackIndex(startIdx);
             setPhase('player');
             setIsAlbumTapGate(true);
@@ -1827,6 +1835,7 @@ export function Music() {
             };
             setShareTapGateTrackIdx(startIdx);
           } else {
+            shareTapGateActiveRef.current = false;
             setPhase('list');
           }
         }
@@ -2303,13 +2312,13 @@ export function Music() {
           // Keep track ID synced even when src was set by switchFormat/direct handler
           lastVideoTrackIdRef.current = currentTrack.id;
         }
-        // During the end-of-track fade transition or unlock ceremony, only preload; playback starts after the fade-in
-        if (vid.paused && !isEndTransitioningRef.current && !isUnlockCeremonyActiveRef.current) {
+        // During the end-of-track fade transition, unlock ceremony, or tap-gate, only preload; playback starts after user tap
+        if (vid.paused && !isEndTransitioningRef.current && !isUnlockCeremonyActiveRef.current && !shareTapGateActiveRef.current && shareTapGateTrackIdx === null) {
           startPlaybackWithVolumeRamp(vid);
         }
       }
     }
-  }, [phase, effectiveFormat, currentMediaUrl, currentTrackIndex, currentTrack?.id]);
+  }, [phase, effectiveFormat, currentMediaUrl, currentTrackIndex, currentTrack?.id, shareTapGateTrackIdx]);
 
   // Track rating state (persisted locally on device per track + format)
   const [userRating, setUserRating] = useState<'up' | 'down' | null>(null);
@@ -2685,7 +2694,7 @@ export function Music() {
 
   // Smooth volume ramp-in helper to fade in gently when starting or resuming playback
   const startPlaybackWithVolumeRamp = (el: HTMLMediaElement | null, durationMs = 750) => {
-    if (!el) return;
+    if (!el || shareTapGateActiveRef.current) return;
     clearElFadeTimer(el);
     shouldAutoPlayRef.current = false;
 
@@ -5469,7 +5478,7 @@ export function Music() {
                         }
                         return;
                       }
-                      if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
+                      if ((shouldAutoPlayRef.current || isDirectVideoRequested.current) && !shareTapGateActiveRef.current && shareTapGateTrackIdx === null) {
                         shouldAutoPlayRef.current = false;
                         isDirectVideoRequested.current = false;
                         startPlaybackWithVolumeRamp(videoRef.current);
@@ -5481,7 +5490,7 @@ export function Music() {
                       if (pendingOrientationResumeRef.current) {
                         return;
                       }
-                      if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
+                      if ((shouldAutoPlayRef.current || isDirectVideoRequested.current) && !shareTapGateActiveRef.current && shareTapGateTrackIdx === null) {
                         shouldAutoPlayRef.current = false;
                         isDirectVideoRequested.current = false;
                         startPlaybackWithVolumeRamp(videoRef.current);
@@ -5502,7 +5511,7 @@ export function Music() {
                         videoRef.current.currentTime = savedTimeRef.current;
                         savedTimeRef.current = 0;
                       }
-                      if (shouldAutoPlayRef.current || isDirectVideoRequested.current) {
+                      if ((shouldAutoPlayRef.current || isDirectVideoRequested.current) && !shareTapGateActiveRef.current && shareTapGateTrackIdx === null) {
                         shouldAutoPlayRef.current = false;
                         isDirectVideoRequested.current = false;
                         startPlaybackWithVolumeRamp(videoRef.current);
@@ -6168,6 +6177,7 @@ export function Music() {
                   e.stopPropagation();
                   const action = shareTapGateActionRef.current;
                   shareTapGateActionRef.current = null;
+                  shareTapGateActiveRef.current = false;
                   setShareTapGateTrackIdx(null);
                   setIsAlbumTapGate(false);
                   // Synchroon binnen het tik-gebaar starten zodat Safari het geluid toestaat
