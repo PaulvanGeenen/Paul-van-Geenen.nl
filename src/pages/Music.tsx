@@ -5382,30 +5382,67 @@ export function Music() {
                 </div>
               )}
 
-              {/* Center Panel: Current Track Image / Dynamic Slideshow (Full image always visible via object-contain over full-bleed ambient blur) */}
-              {currBgImage && (
-                <div
-                  className="absolute inset-0 w-full h-full overflow-hidden z-10 bg-black"
-                  style={{
-                    transform: `translateX(${dragX}px)`,
-                    transition: isSwipingRelease ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)' : 'none'
-                  }}
-                >
-                  <TrackSlideshowLayer
-                    baseImageUrl={currBgImage}
-                    alt={currentTrack?.title || 'Current track'}
-                    fallbackImageUrl={
-                      effectiveOrientation === 'landscape'
-                        ? (startupLandscape || startupPortrait)
-                        : (startupPortrait || startupLandscape)
-                    }
-                    slides={[]}
-                    currentTime={currentTime}
-                    isPlaying={isPlaying}
-                    trackKey={String(currentTrack?.id || currentTrackFolder || currBgImage)}
-                  />
-                </div>
-              )}
+              {/* Center Panel: Current Track Image / Looping Video Fallback / Dynamic Slideshow */}
+              {(() => {
+                const hasMissingOrientationJpg =
+                  effectiveOrientation === 'landscape'
+                    ? !currentTrack?.landscapeJpg
+                    : !currentTrack?.portraitJpg || currentTrack?.portraitJpg === currentTrack?.coverJpg;
+                const fallbackLoopVideoUrl =
+                  effectiveFormat !== 'video' && currentTrack && hasMissingOrientationJpg
+                    ? effectiveOrientation === 'portrait'
+                      ? currentTrack.videoPortrait || currentTrack.videoMov || currentTrack.videoLandscape
+                      : currentTrack.videoLandscape || currentTrack.videoMov || currentTrack.videoPortrait
+                    : undefined;
+
+                if (fallbackLoopVideoUrl) {
+                  return (
+                    <div
+                      className="absolute inset-0 w-full h-full overflow-hidden z-10 bg-black flex items-center justify-center"
+                      style={{
+                        transform: `translateX(${dragX}px)`,
+                        transition: isSwipingRelease ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)' : 'none'
+                      }}
+                    >
+                      <video
+                        key={fallbackLoopVideoUrl}
+                        src={fallbackLoopVideoUrl}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        preload="auto"
+                        className="w-full h-full object-contain pointer-events-none select-none"
+                      />
+                    </div>
+                  );
+                }
+
+                if (!currBgImage) return null;
+                return (
+                  <div
+                    className="absolute inset-0 w-full h-full overflow-hidden z-10 bg-black"
+                    style={{
+                      transform: `translateX(${dragX}px)`,
+                      transition: isSwipingRelease ? 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)' : 'none'
+                    }}
+                  >
+                    <TrackSlideshowLayer
+                      baseImageUrl={currBgImage}
+                      alt={currentTrack?.title || 'Current track'}
+                      fallbackImageUrl={
+                        effectiveOrientation === 'landscape'
+                          ? (startupLandscape || startupPortrait)
+                          : (startupPortrait || startupLandscape)
+                      }
+                      slides={[]}
+                      currentTime={currentTime}
+                      isPlaying={isPlaying}
+                      trackKey={String(currentTrack?.id || currentTrackFolder || currBgImage)}
+                    />
+                  </div>
+                );
+              })()}
 
               {/* Right Panel: Next Track Image */}
               {nextBgImage && (
