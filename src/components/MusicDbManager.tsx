@@ -989,30 +989,59 @@ export function MusicDbManager() {
             </button>
           </div>
 
-          {/* Album filter tabs (wrapped cleanly inside card) */}
-          <div className="flex flex-wrap items-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/5 text-xs">
+          {/* Album filter tabs met album-covers (wrapped cleanly inside card) */}
+          <div className="flex flex-wrap items-center gap-2 bg-black/40 p-2 rounded-xl border border-white/5 text-xs">
             <button
+              type="button"
               onClick={() => setSelectedAlbumId('all')}
               className={cn(
-                "px-3 py-1.5 rounded-lg font-mono transition-colors cursor-pointer",
-                selectedAlbumId === 'all' ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
+                "h-10 px-3 rounded-lg font-mono transition-all cursor-pointer flex items-center",
+                selectedAlbumId === 'all'
+                  ? "bg-earth-gold text-black font-bold shadow-md"
+                  : "bg-white/5 text-earth-light/70 hover:text-white hover:bg-white/10"
               )}
             >
               Alles ({tracks.length})
             </button>
-            {albums.map((alb) => (
-              <button
-                key={alb.id}
-                onClick={() => setSelectedAlbumId(alb.id)}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg font-mono transition-colors truncate max-w-[180px] cursor-pointer",
-                  selectedAlbumId === alb.id ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
-                )}
-                title={alb.title}
-              >
-                {alb.title}
-              </button>
-            ))}
+            {albums.map((alb) => {
+              const isSelected = selectedAlbumId === alb.id;
+              const fallbackCover =
+                alb.title.toLowerCase().includes('geboorte') || alb.title.toLowerCase().includes('leeuw')
+                  ? '/@music/_albums/De%20Geboorte%20van%20de%20Leeuw%20Album.jpg'
+                  : alb.title.toLowerCase().includes('echo')
+                  ? '/@music/_albums/De%20Echo%20Album.jpg'
+                  : alb.title.toLowerCase().includes('krabbel')
+                  ? '/@music/_albums/Muzikale%20Krabbels%20Album.jpg'
+                  : '';
+              const coverSrc = alb.cover || fallbackCover;
+              return (
+                <button
+                  key={alb.id}
+                  type="button"
+                  onClick={() => setSelectedAlbumId(alb.id)}
+                  title={alb.title}
+                  className={cn(
+                    "relative w-10 h-10 rounded-lg overflow-hidden transition-all cursor-pointer shrink-0 bg-black/60 border",
+                    isSelected
+                      ? "border-earth-gold ring-2 ring-earth-gold scale-105 shadow-[0_0_14px_rgba(212,175,55,0.5)]"
+                      : "border-white/15 opacity-75 hover:opacity-100 hover:border-earth-gold/60"
+                  )}
+                >
+                  {coverSrc ? (
+                    <img
+                      src={coverSrc}
+                      alt={alb.title}
+                      className="w-full h-full object-cover"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <span className="w-full h-full flex items-center justify-center text-[10px] font-bold text-earth-gold">
+                      {alb.title.slice(0, 2).toUpperCase()}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
