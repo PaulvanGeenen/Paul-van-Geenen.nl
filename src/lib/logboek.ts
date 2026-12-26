@@ -223,3 +223,44 @@ export function formatLogboekDatum(datumStr: string): string {
   if (month < 0 || month > 11 || !day || !year) return datumStr;
   return `${day} ${months[month]} ${year}`;
 }
+
+export interface LogboekTextSegment {
+  type: 'text' | 'link';
+  value: string;
+  href?: string;
+}
+
+/** Splits logboek text into plain text and URL segments so links can be rendered clickable. */
+export function splitTextWithLinks(text: string): LogboekTextSegment[] {
+  if (!text) return [];
+  const urlRegex = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+  const segments: LogboekTextSegment[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = urlRegex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ type: 'text', value: text.slice(lastIndex, match.index) });
+    }
+    let rawUrl = match[0];
+    let trailing = '';
+    while (rawUrl.length > 0 && /[.,!?;:)\]]/.test(rawUrl[rawUrl.length - 1])) {
+      trailing = rawUrl[rawUrl.length - 1] + trailing;
+      rawUrl = rawUrl.slice(0, -1);
+    }
+    if (rawUrl) {
+      const href = rawUrl.toLowerCase().startsWith('http') ? rawUrl : `https://${rawUrl}`;
+      segments.push({ type: 'link', value: rawUrl, href });
+    }
+    if (trailing) {
+      segments.push({ type: 'text', value: trailing });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ type: 'text', value: text.slice(lastIndex) });
+  }
+
+  return segments;
+}

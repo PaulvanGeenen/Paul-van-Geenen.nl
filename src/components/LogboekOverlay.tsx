@@ -8,6 +8,7 @@ import {
   getLogboekShareUrl,
   isLogboekVideoUrl,
   setLogboekOverlayOpenState,
+  splitTextWithLinks,
 } from '../lib/logboek';
 import { cn } from '../lib/utils';
 
@@ -566,7 +567,22 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
                           tiltClasses[vIdx]
                         )}
                       >
-                        {entry.tekst}
+                        {splitTextWithLinks(entry.tekst).map((seg, segIdx) =>
+                          seg.type === 'link' ? (
+                            <a
+                              key={segIdx}
+                              href={seg.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="underline decoration-[#7c2218]/60 text-[#7c2218] hover:text-[#a12b1f] transition-colors break-all"
+                            >
+                              {seg.value}
+                            </a>
+                          ) : (
+                            <React.Fragment key={segIdx}>{seg.value}</React.Fragment>
+                          )
+                        )}
                       </div>
                     </div>
 

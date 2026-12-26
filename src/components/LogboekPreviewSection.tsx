@@ -6,6 +6,7 @@ import {
   formatLogboekDatum,
   isLogboekVideoUrl,
   openLogboekOverlay,
+  splitTextWithLinks,
 } from '../lib/logboek';
 import logboekCoverRed from '../assets/images/logboek-cover-red.jpg';
 
@@ -133,7 +134,22 @@ export function LogboekPreviewSection() {
                         style={{ fontFamily: "'Caveat', cursive" }}
                         className="text-2xl leading-[1.4] text-[#171412] line-clamp-3 whitespace-pre-wrap break-words"
                       >
-                        {latestEntry.tekst}
+                        {splitTextWithLinks(latestEntry.tekst).map((seg, segIdx) =>
+                          seg.type === 'link' ? (
+                            <a
+                              key={segIdx}
+                              href={seg.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="underline decoration-[#7c2218]/60 text-[#7c2218] hover:text-[#a12b1f] transition-colors break-all"
+                            >
+                              {seg.value}
+                            </a>
+                          ) : (
+                            <React.Fragment key={segIdx}>{seg.value}</React.Fragment>
+                          )
+                        )}
                       </p>
                     )}
 
