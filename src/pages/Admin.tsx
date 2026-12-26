@@ -2865,10 +2865,12 @@ export function Admin() {
                                 <td className="px-6 py-4">
                                   <div>
                                     <div className="text-white text-xs font-serif font-bold leading-normal">
-                                      {scan.chapter || 'Onbekend Hoofdstuk'}
+                                      {scan.chapter || scan.song || 'Losse Soundtrack'}
                                     </div>
                                     <div className="text-earth-light/45 text-[10px] leading-snug">
-                                      {scan.bookTitle ? `${scan.bookTitle} | ` : ''}{scan.song} ({scan.artist})
+                                      {scan.chapter
+                                        ? `${scan.bookTitle ? `${scan.bookTitle} | ` : ''}${scan.song || ''}${scan.artist ? ` (${scan.artist})` : ''}`
+                                        : `${scan.bookTitle ? `${scan.bookTitle} | ` : ''}${scan.artist || 'Soundtrack'}`}
                                     </div>
                                   </div>
                                 </td>
@@ -2893,7 +2895,7 @@ export function Admin() {
                                     type="button"
                                     disabled={loading}
                                     onClick={async () => {
-                                      const confirmMsg = `Weet je zeker dat je deze scan registratie wilt verwijderen?\n\nCode: ${scan.redirectCode}\nHoofdstuk: ${scan.chapter || 'Onbekend'}\nLied: ${scan.song || 'Onbekend'} (${scan.artist || 'Onbekend'})`;
+                                      const confirmMsg = `Weet je zeker dat je deze scan registratie wilt verwijderen?\n\nCode: ${scan.redirectCode}\nFragment: ${scan.chapter || scan.song || 'Losse Soundtrack'}\nLied: ${scan.song || 'Onbekend'} (${scan.artist || 'Onbekend'})`;
                                       if (window.confirm(confirmMsg)) {
                                         try {
                                           setLoading(true);
