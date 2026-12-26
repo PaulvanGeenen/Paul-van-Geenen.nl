@@ -45,6 +45,7 @@ import { AudioVideoStudio } from '../components/AudioVideoStudio';
 import { HomeVideosManager } from '../components/HomeVideosManager';
 import { SlideshowStudio } from '../components/SlideshowStudio';
 import { VideoCompressorStudio } from '../components/VideoCompressorStudio';
+import { PortraitVideoConverter } from '../components/PortraitVideoConverter';
 import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
 import { ShareLinkStudio } from '../components/ShareLinkStudio';
@@ -279,7 +280,7 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1634,6 +1635,21 @@ export function Admin() {
               >
                 <Zap className={cn("w-3.5 h-3.5", activeTab === 'video_compressor' ? "text-black" : "text-emerald-400")} />
                 <span>Video Compressor</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('portrait_converter')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'portrait_converter'
+                    ? "bg-earth-gold text-black border-earth-gold font-bold shadow-lg shadow-earth-gold/25"
+                    : "bg-white/5 border-earth-gold/30 text-white/90 hover:border-earth-gold hover:bg-earth-gold/10"
+                )}
+                title="Zet een 16:9 video om naar 9:16 Portrait (telefoonformaat)"
+              >
+                <Smartphone className={cn("w-3.5 h-3.5", activeTab === 'portrait_converter' ? "text-black" : "text-earth-gold")} />
+                <span>16:9 → 9:16 Portrait</span>
               </button>
 
               {/* KERSTSFEER ADMIN-TEST SCHAKELAAR (ALLEEN ZICHTBAAR VOOR DEZE ADMIN-BROWSER; AUTOMATISCH 6 DEC T/M 6 JAN) */}
@@ -4560,6 +4576,11 @@ export function Admin() {
         {/* TAB 16: HIGH-QUALITY VIDEO COMPRESSOR */}
         {activeTab === 'video_compressor' && !loading && (
           <VideoCompressorStudio />
+        )}
+
+        {/* TAB 17: 16:9 NAAR 9:16 PORTRAIT CONVERTER */}
+        {activeTab === 'portrait_converter' && !loading && (
+          <PortraitVideoConverter />
         )}
 
         <p className="mt-8 text-center text-earth-light/20 text-xs">
