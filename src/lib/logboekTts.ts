@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
 import { Mp3Encoder } from '@breezystack/lamejs';
-import { formatLogboekDatum } from './logboek';
+import { formatLogboekDatum, stripUrlsForSpeech } from './logboek';
 
 const GEMINI_KEY_STORAGE = 'pvg_gemini_tts_api_key_v1';
 
@@ -113,10 +113,14 @@ export async function generateLogboekMp3DataUrl(
 
   const ai = new GoogleGenAI({ apiKey: key });
   const spokenDate = formatLogboekDatum(datum) || datum;
+  const cleanedTekst = stripUrlsForSpeech(tekst);
 
   // Voer de 2 TTS-aanroepen na elkaar uit (niet gelijktijdig via Promise.all) om Gemini 429 rate-limits te voorkomen
   const datePcm = await synthesizeDutchMalePcm(ai, spokenDate);
-  const bodyPcm = await synthesizeDutchMalePcm(ai, tekst);
+  if (!cleanedTekst) {
+    return encodePcmToMp3DataUrl(datePcm, 24000);
+  }
+  const bodyPcm = await synthesizeDutchMalePcm(ai, cleanedTekst);
 
   // 0,9 seconde stilte op 24.000 Hz tussen datum en bericht
   const pauseSamples = new Int16Array(Math.round(24000 * 0.9));

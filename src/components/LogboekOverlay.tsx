@@ -9,6 +9,7 @@ import {
   isLogboekVideoUrl,
   setLogboekOverlayOpenState,
   splitTextWithLinks,
+  stripUrlsForSpeech,
 } from '../lib/logboek';
 import { cn } from '../lib/utils';
 
@@ -141,7 +142,9 @@ export function LogboekOverlay({ isOpen, initialIndex = 0, initialEntryId = null
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const spokenDate = formatLogboekDatum(targetEntry.datum) || targetEntry.datum;
-    const utterance = new SpeechSynthesisUtterance(`${spokenDate}. ${targetEntry.tekst}`);
+    const cleanedTekst = stripUrlsForSpeech(targetEntry.tekst);
+    const speechText = cleanedTekst ? `${spokenDate}. ${cleanedTekst}` : spokenDate;
+    const utterance = new SpeechSynthesisUtterance(speechText);
     utterance.lang = 'nl-NL';
     utterance.rate = 0.95;
     const voices = window.speechSynthesis.getVoices();

@@ -264,3 +264,14 @@ export function splitTextWithLinks(text: string): LogboekTextSegment[] {
 
   return segments;
 }
+
+/** Verwijdert URL's (http/https/www) uit tekst voordat die wordt voorgelezen of omgezet naar MP3. */
+export function stripUrlsForSpeech(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
