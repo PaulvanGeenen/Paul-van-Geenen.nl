@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 interface CrossfadeLoopVideoProps {
   src: string;
+  alternateSrc?: string;
   isPlaying: boolean;
   className?: string;
 }
@@ -12,7 +13,7 @@ interface CrossfadeLoopVideoProps {
  * on top over ~1.1s while the outgoing deck stays opaque underneath, preventing any
  * black flash between loops.
  */
-export function CrossfadeLoopVideo({ src, isPlaying, className = '' }: CrossfadeLoopVideoProps) {
+export function CrossfadeLoopVideo({ src, alternateSrc, isPlaying, className = '' }: CrossfadeLoopVideoProps) {
   const deckARef = useRef<HTMLVideoElement | null>(null);
   const deckBRef = useRef<HTMLVideoElement | null>(null);
   const [activeDeck, setActiveDeck] = useState<'A' | 'B'>('A');
@@ -46,6 +47,7 @@ export function CrossfadeLoopVideo({ src, isPlaying, className = '' }: Crossfade
     }
     if (a) {
       try {
+        a.load();
         a.currentTime = 0;
         if (isPlaying) a.play().catch(() => {});
       } catch {}
@@ -156,6 +158,17 @@ export function CrossfadeLoopVideo({ src, isPlaying, className = '' }: Crossfade
         }}
         className={`absolute inset-0 w-full h-full object-contain pointer-events-none select-none ${getDeckClass('B')}`}
       />
+      {/* Pre-buffer the alternate orientation MP4 so rotating the phone switches instantly */}
+      {alternateSrc && alternateSrc !== src && (
+        <video
+          src={alternateSrc}
+          muted
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          className="absolute w-px h-px opacity-0 pointer-events-none"
+        />
+      )}
     </div>
   );
 }

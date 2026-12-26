@@ -5412,6 +5412,10 @@ export function Music() {
                     : undefined;
 
                 if (fallbackLoopVideoUrl) {
+                  const alternateLoopVideoUrl =
+                    effectiveOrientation === 'portrait'
+                      ? currentTrack?.videoLandscape || currentTrack?.videoMov
+                      : currentTrack?.videoPortrait || currentTrack?.videoMov;
                   return (
                     <div
                       className="absolute inset-0 w-full h-full overflow-hidden z-10 bg-black flex items-center justify-center"
@@ -5421,7 +5425,9 @@ export function Music() {
                       }}
                     >
                       <CrossfadeLoopVideo
+                        key={fallbackLoopVideoUrl}
                         src={fallbackLoopVideoUrl}
+                        alternateSrc={alternateLoopVideoUrl}
                         isPlaying={isPlaying}
                       />
                     </div>
