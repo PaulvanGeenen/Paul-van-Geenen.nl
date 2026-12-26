@@ -187,6 +187,7 @@ function resolveTrackFiles($folderName, $title) {
         'hasSlideshow' => false,
         'introWav' => null,
         'outroWav' => null,
+        'backgroundAudio' => null,
         'audiobook' => null,
         'reflection' => null,
         'videoMov' => null,
@@ -223,7 +224,9 @@ function resolveTrackFiles($folderName, $title) {
             strpos($fLower, 'audioboek') === false &&
             strpos($fLower, 'reflectie') === false &&
             strpos($fLower, 'reflection') === false &&
-            strpos($fLower, 'reglectie') === false
+            strpos($fLower, 'reglectie') === false &&
+            strpos($fLower, 'background') === false &&
+            strpos($fLower, 'achtergrond') === false
         ) {
             $candidateMp3s[] = $f;
         }
@@ -266,11 +269,21 @@ function resolveTrackFiles($folderName, $title) {
                 $result['barcodePng'] = $fileUrl;
             }
         }
-        // MP3 (als nog niet gevonden)
+        // Background audio (bijv. background.mp3)
+        else if (preg_match('/^(background|achtergrond)\.(mp3|m4a|ogg|aac|flac)$/i', $f)) {
+            $result['backgroundAudio'] = $fileUrl;
+        }
+        // MP3 (als nog niet gevonden, of als extra achtergrond-audiofile in de map)
         else if (preg_match('/\.mp3$/i', $f)) {
             if (empty($mp3BaseName)) {
                 $result['mp3'] = $fileUrl;
+            } else if (empty($result['backgroundAudio'])) {
+                $result['backgroundAudio'] = $fileUrl;
             }
+        }
+        // Overige losse audio (m4a/ogg/aac/flac) als background audio indien nog leeg
+        else if (preg_match('/\.(m4a|ogg|aac|flac)$/i', $f) && empty($result['backgroundAudio'])) {
+            $result['backgroundAudio'] = $fileUrl;
         }
         // Audiobook
         else if (strpos($fLower, 'audiobook') !== false || strpos($fLower, 'audioboek') !== false) {
@@ -868,6 +881,7 @@ if ($action === 'get_catalog') {
                 "mp3" => $media['mp3'],
                 "introWav" => $media['introWav'],
                 "outroWav" => $media['outroWav'],
+                "backgroundAudio" => $media['backgroundAudio'],
                 "audiobook" => $media['audiobook'],
                 "reflection" => $media['reflection'],
                 "videoMov" => $media['videoMov'],

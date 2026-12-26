@@ -65,6 +65,7 @@ interface Track {
   mp3?: string;
   introWav?: string;
   outroWav?: string;
+  backgroundAudio?: string;
   audiobook?: string;
   reflection?: string;
   coverJpg?: string;
@@ -385,6 +386,7 @@ export const normalizeTrack = (t: Track): Track => {
     mp3: mp3Url,
     introWav: sanitizeMediaUrl(t.introWav),
     outroWav: sanitizeMediaUrl(t.outroWav),
+    backgroundAudio: sanitizeMediaUrl(t.backgroundAudio),
     audiobook: sanitizeMediaUrl(t.audiobook),
     reflection: sanitizeMediaUrl(t.reflection),
     videoMov: sanitizeMediaUrl(t.videoMov) || sanitizeMediaUrl(t.videoLandscape) || sanitizeMediaUrl(t.videoPortrait),
@@ -1142,12 +1144,104 @@ export function Music() {
   const [trackAudioStage, setTrackAudioStage] = useState<TrackAudioStage>('mp3');
   const isPlayingWav = trackAudioStage === 'introWav' || trackAudioStage === 'outroWav';
   const wavStageTimerRef = useRef<any>(null);
+  const bgAudioRef = useRef<HTMLAudioElement | null>(null);
+  const bgWavDelayTimerRef = useRef<any>(null);
+  const bgPausedDuringDelayRef = useRef<boolean>(false);
 
   const clearWavStageTimer = () => {
     if (wavStageTimerRef.current) {
       clearTimeout(wavStageTimerRef.current);
       wavStageTimerRef.current = null;
     }
+  };
+
+  const clearBgWavDelayTimer = () => {
+    if (bgWavDelayTimerRef.current) {
+      clearTimeout(bgWavDelayTimerRef.current);
+      bgWavDelayTimerRef.current = null;
+    }
+  };
+
+  const stopBgAudio = (fadeOutMs = 0) => {
+    clearBgWavDelayTimer();
+    bgPausedDuringDelayRef.current = false;
+    const bgEl = bgAudioRef.current;
+    if (!bgEl) return;
+    clearElFadeTimer(bgEl);
+    if (!bgEl.paused && fadeOutMs > 0 && !isIOS) {
+      fadeToVolume(bgEl, 0, fadeOutMs, () => {
+        try {
+          bgEl.pause();
+          bgEl.currentTime = 0;
+        } catch (e) {}
+      });
+    } else {
+      try {
+        bgEl.pause();
+        bgEl.currentTime = 0;
+      } catch (e) {}
+    }
+  };
+
+  const startIntroWithBackground = (track: Track, wavEl: HTMLMediaElement | null) => {
+    const bgEl = bgAudioRef.current;
+    const bgUrl = track.backgroundAudio;
+    const wavUrl = track.introWav;
+    clearWavStageTimer();
+    clearBgWavDelayTimer();
+    bgPausedDuringDelayRef.current = false;
+
+    if (!bgEl || !bgUrl || !wavEl || !wavUrl) {
+      if (wavEl) startPlaybackWithVolumeRamp(wavEl, 750);
+      return;
+    }
+
+    // Zorg dat hoofd-audio klaarstaat met de introWav, maar wacht 5 seconden met afspelen
+    clearElFadeTimer(wavEl);
+    try {
+      if (!wavEl.paused) wavEl.pause();
+      if (!wavEl.src || !doesMediaElementMatchUrl(wavEl, wavUrl)) {
+        wavEl.src = wavUrl;
+      }
+      wavEl.currentTime = 0;
+      wavEl.load();
+    } catch (e) {}
+
+    // Start achtergrond-audio direct met een vloeiende fade-in (2000ms)
+    clearElFadeTimer(bgEl);
+    try {
+      if (!bgEl.src || !doesMediaElementMatchUrl(bgEl, bgUrl)) {
+        bgEl.src = bgUrl;
+      }
+      bgEl.currentTime = 0;
+      bgEl.loop = true;
+      bgEl.muted = isMuted;
+      if (!isIOS) bgEl.volume = 0;
+      const targetVol = isMuted ? 0 : volume;
+      const playPromise = bgEl.play();
+      if (playPromise !== undefined) {
+        playPromise.then(() => {
+          setIsPlaying(true);
+          if (!isIOS) {
+            fadeToVolume(bgEl, targetVol, 2000);
+          } else {
+            try { bgEl.volume = targetVol; } catch (e) {}
+          }
+        }).catch(() => {
+          shouldAutoPlayRef.current = true;
+        });
+      } else {
+        setIsPlaying(true);
+        if (!isIOS) fadeToVolume(bgEl, targetVol, 2000);
+      }
+    } catch (e) {}
+
+    // Na 5 seconden de introWav over de achtergrond-audio heen starten
+    bgWavDelayTimerRef.current = setTimeout(() => {
+      bgWavDelayTimerRef.current = null;
+      bgPausedDuringDelayRef.current = false;
+      startPlaybackWithVolumeRamp(wavEl, 350);
+    }, 5000);
   };
 
   const autoplayGestureCleanupRef = useRef<(() => void) | null>(null);
@@ -1166,6 +1260,7 @@ export function Music() {
 
   const cancelEndTransition = () => {
     clearWavStageTimer();
+    clearBgWavDelayTimer();
     endTransitionTimersRef.current.forEach(t => clearTimeout(t));
     endTransitionTimersRef.current = [];
     if (isEndTransitioningRef.current) {
@@ -2960,11 +3055,26 @@ export function Music() {
     }
     const activeFormat = getEffectiveFormat(currentTrack, selectedFormat);
     const el = activeFormat === 'video' ? videoRef.current : getActiveAudioEl();
-    const isActuallyPlaying = isPlaying && (el ? (!el.paused && !el.ended) : true);
+    const isBgWaitingOrPlaying = Boolean(
+      bgWavDelayTimerRef.current ||
+      (bgAudioRef.current && !bgAudioRef.current.paused && !bgAudioRef.current.ended)
+    );
+    const isActuallyPlaying = isPlaying && ((el ? (!el.paused && !el.ended) : true) || isBgWaitingOrPlaying);
 
     if (isActuallyPlaying) {
       clearWavStageTimer();
-      pausePlaybackWithVolumeRamp(el, 850);
+      if (bgWavDelayTimerRef.current) {
+        clearBgWavDelayTimer();
+        bgPausedDuringDelayRef.current = true;
+      }
+      if (bgAudioRef.current && !bgAudioRef.current.paused) {
+        pausePlaybackWithVolumeRamp(bgAudioRef.current, 600);
+      }
+      if (el && !el.paused) {
+        pausePlaybackWithVolumeRamp(el, 850);
+      } else {
+        setIsPlaying(false);
+      }
     } else {
       if (autoplayGestureCleanupRef.current) {
         autoplayGestureCleanupRef.current();
@@ -3006,7 +3116,24 @@ export function Music() {
         }
 
         // Start playback synchronously within the click gesture BEFORE requesting fullscreen
-        startPlaybackWithVolumeRamp(el, 900);
+        if (needsInitialLoad && initialMedia.stage === 'introWav' && currentTrack?.backgroundAudio && activeFormat === 'mp3') {
+          startIntroWithBackground(currentTrack, el);
+        } else if (bgPausedDuringDelayRef.current && currentTrack?.backgroundAudio && trackAudioStageRef.current === 'introWav') {
+          startIntroWithBackground(currentTrack, el);
+        } else {
+          if (bgAudioRef.current && bgAudioRef.current.src && bgAudioRef.current.paused && trackAudioStageRef.current === 'introWav') {
+            try {
+              bgAudioRef.current.muted = isMuted;
+              const pBg = bgAudioRef.current.play();
+              if (pBg !== undefined) {
+                pBg.then(() => {
+                  if (!isIOS && bgAudioRef.current) fadeToVolume(bgAudioRef.current, isMuted ? 0 : volume, 500);
+                }).catch(() => {});
+              }
+            } catch (e) {}
+          }
+          startPlaybackWithVolumeRamp(el, 900);
+        }
       }
 
       enterBrowserFullscreenSafely(true);
@@ -3021,6 +3148,7 @@ export function Music() {
     targetEffectiveFormat: 'mp3' | 'audiobook' | 'reflection' | 'video'
   ) => {
     cancelEndTransition();
+    stopBgAudio(300);
     setShowEndedSoundtrackCover(false);
     if (introAudioRef.current && !introAudioRef.current.paused) {
       try {
@@ -3100,7 +3228,11 @@ export function Music() {
 
       // Start playback SYNCHRONOUSLY within the user gesture context!
       // This preserves user activation on Android & iOS and prevents NotAllowedError / silence!
-      startPlaybackWithVolumeRamp(incomingEl, 750);
+      if (initialStage === 'introWav' && targetEffectiveFormat === 'mp3' && targetTrack.backgroundAudio) {
+        startIntroWithBackground(targetTrack, incomingEl);
+      } else {
+        startPlaybackWithVolumeRamp(incomingEl, 750);
+      }
     }
   };
 
@@ -3196,7 +3328,12 @@ export function Music() {
       } catch (e) {}
       setCurrentTime(0);
       savedTimeRef.current = 0;
-      startPlaybackWithVolumeRamp(activeEl, 750);
+      if (initialStage === 'introWav' && targetEffectiveFormat === 'mp3' && targetTrack.backgroundAudio) {
+        startIntroWithBackground(targetTrack, activeEl);
+      } else {
+        stopBgAudio(250);
+        startPlaybackWithVolumeRamp(activeEl, 750);
+      }
       return;
     }
 
@@ -3267,11 +3404,37 @@ export function Music() {
       setCurrentTime(0);
 
       if (activeAudio && mp3Url) {
+        const bgEl = bgAudioRef.current;
+        const hasActiveBg = Boolean(bgEl && !bgEl.paused && !bgEl.ended);
+
         try {
           activeAudio.src = mp3Url;
           activeAudio.currentTime = 0;
           activeAudio.muted = isMuted;
         } catch (e) {}
+
+        if (hasActiveBg && bgEl) {
+          // Fade background audio uit in 3 seconden terwijl de hoofd-song tegelijk fade-in't
+          stopBgAudio(3000);
+          if (isIOS) {
+            try {
+              activeAudio.volume = isMuted ? 0 : volume;
+              const p = activeAudio.play();
+              if (p !== undefined) {
+                p.then(() => {
+                  setIsPlaying(true);
+                }).catch(() => {
+                  shouldAutoPlayRef.current = true;
+                });
+              } else {
+                setIsPlaying(true);
+              }
+            } catch (e) {}
+          } else {
+            startPlaybackWithVolumeRamp(activeAudio, 3000);
+          }
+          return;
+        }
 
         if (isIOS) {
           // Op iOS synchroon starten binnen onEnded zodat Safari autoplay niet blokkeert
@@ -3941,6 +4104,12 @@ export function Music() {
     }
     if (introAudioRef.current) {
       introAudioRef.current.volume = isMuted ? 0 : volume;
+    }
+    if (bgAudioRef.current) {
+      bgAudioRef.current.muted = isMuted;
+      if (!(bgAudioRef.current as any)._fadeTimer) {
+        bgAudioRef.current.volume = isMuted ? 0 : volume;
+      }
     }
   }, [volume, isMuted]);
 
@@ -7099,6 +7268,9 @@ export function Music() {
 
   return (
     <>
+      {/* Achtergrond-audio element voor intro-WAV sequenties */}
+      <audio ref={bgAudioRef} preload="auto" playsInline loop />
+
       {/* Global Persistent Audio Decks (Deck A & Deck B) - enables true acoustic crossfading without mobile autoplay blocking */}
       <audio
         ref={audioRefA}
