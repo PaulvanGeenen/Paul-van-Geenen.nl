@@ -215,7 +215,7 @@ export function FragmentsManager() {
       if (res.ok && data?.success) {
         setEditingId(data.id ?? editingId);
         const savedType = data.item_type === 'fragment' ? 'fragment' : 'ebook';
-        const savedSlug = data.slug || prev.slug;
+        const savedSlug = data.slug || form.slug;
         setForm((prev) => ({ ...prev, id: data.id, slug: savedSlug, item_type: savedType }));
         showTempStatus(
           `✓ Opgeslagen! Deellink klaar: https://lionbooks.nl/${savedType === 'fragment' ? 'fragment' : 'verhaal'}/${savedSlug}`
@@ -639,7 +639,7 @@ export function FragmentsManager() {
                 <div>
                   <div className="text-xs">Openbaar op site</div>
                   <div className="text-[10px] font-normal text-earth-light/55">
-                    Ook zichtbaar op /fragmenten + sitemap
+                    Zichtbaar in Kleine Bibliotheek (/boeken) + sitemap
                   </div>
                 </div>
               </button>

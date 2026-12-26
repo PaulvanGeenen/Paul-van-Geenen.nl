@@ -1,14 +1,26 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, BookOpen } from 'lucide-react';
+import { ShoppingCart, BookOpen, Music } from 'lucide-react';
 import { BOOKS } from '../data/books';
 import appConfig from '../data/appConfig.json';
 import { BookCard } from '../components/ui/BookCard';
 import { motion } from 'motion/react';
 import { MRIScanCTA } from '../components/ui/MRIScanCTA';
 
+interface LibraryItem {
+  id: number;
+  slug: string;
+  title: string;
+  subtitle?: string;
+  teaser?: string;
+  cover_image?: string;
+  music_track_title?: string;
+  item_type?: string;
+}
+
 export function Books() {
   const bgVideoRef = useRef<HTMLVideoElement>(null);
+  const [libraryItems, setLibraryItems] = useState<LibraryItem[]>([]);
 
   useEffect(() => {
     if (bgVideoRef.current) {
@@ -17,6 +29,21 @@ export function Books() {
         // Handle potential autoplay block gracefully
       });
     }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/fragments_database.php?action=list_public')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data?.success && Array.isArray(data.fragments)) {
+          setLibraryItems(data.fragments);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -198,6 +225,97 @@ export function Books() {
               </motion.div>
             ))}
           </div>
+        )}
+
+        {/* Kleine Bibliotheek — Losse boekjes & korte verhalen uit Beheer */}
+        {libraryItems.length > 0 && (
+          <section className="mt-28 pt-16 border-t border-earth-clay/20">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true }}
+              className="max-w-3xl mb-12"
+            >
+              <span className="inline-block text-earth-gold uppercase tracking-[0.3em] text-xs font-bold mb-3">
+                Kleine Bibliotheek
+              </span>
+              <h2 className="text-3xl md:text-5xl font-serif italic text-earth-dark leading-tight mb-4">
+                Korte Verhalen &amp; Losse Uitgaven
+              </h2>
+              <p className="text-base md:text-lg text-earth-warm leading-relaxed">
+                Losse boekjes en seizoensuitgaven buiten de vierdelige hoofdreeks — direct te lezen in de interactieve eBook-lezer.
+              </p>
+            </motion.div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-10">
+              {libraryItems.map((item, idx) => {
+                const readPath = `/${item.item_type === 'fragment' ? 'fragment' : 'verhaal'}/${encodeURIComponent(item.slug)}`;
+                return (
+                  <motion.div
+                    key={item.id || item.slug}
+                    initial={{ opacity: 0, y: 20 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.45, delay: idx * 0.08 }}
+                    className="flex flex-col group h-full bg-white/75 backdrop-blur-sm border border-earth-clay/15 rounded-2xl p-4 shadow-md hover:shadow-xl transition-all duration-300"
+                  >
+                    <Link to={readPath} className="block mb-5 overflow-hidden rounded-xl shadow-md">
+                      <div className="aspect-[2/3] relative bg-earth-dark/10">
+                        {item.cover_image ? (
+                          <img
+                            src={item.cover_image}
+                            alt={item.title}
+                            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-[#1c1916] text-earth-gold">
+                            <BookOpen className="w-12 h-12 opacity-60" />
+                          </div>
+                        )}
+                      </div>
+                    </Link>
+
+                    <div className="flex-grow flex flex-col">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                        <span className="px-2 py-0.5 rounded-full bg-earth-gold/15 text-earth-dark border border-earth-gold/30 text-[10px] font-bold uppercase tracking-wider">
+                          {item.item_type === 'fragment' ? 'Fragment' : 'eBook'}
+                        </span>
+                        {item.music_track_title && (
+                          <span className="px-2 py-0.5 rounded-full bg-earth-clay/10 text-earth-warm text-[10px] font-medium inline-flex items-center gap-1 truncate max-w-[160px]">
+                            <Music className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">{item.music_track_title}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="text-xl font-serif font-bold text-earth-dark leading-tight mb-1">
+                        {item.title}
+                      </h3>
+                      {item.subtitle && (
+                        <p className="text-xs font-serif italic text-earth-warm mb-2">{item.subtitle}</p>
+                      )}
+                      {item.teaser && (
+                        <p className="text-sm text-earth-warm/85 line-clamp-3 mb-4 leading-relaxed">
+                          {item.teaser}
+                        </p>
+                      )}
+
+                      <div className="mt-auto pt-2">
+                        <Link
+                          to={readPath}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-earth-dark hover:bg-earth-clay text-white text-xs font-bold tracking-wider uppercase transition-colors shadow"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span>Lees nu</span>
+                        </Link>
+                      </div>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </section>
         )}
       </div>
     </div>
