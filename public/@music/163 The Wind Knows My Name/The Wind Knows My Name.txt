@@ -1,0 +1,34 @@
+IMAGE:
+Very Cinematic portrait of a beautiful young Viking woman singing softly, standing on a cold northern shore at dusk. Long windblown hair, subtle leather and fur clothing, gentle expression with closed eyes, soft light on her face, sea and pale sky in the background, ethereal and intimate atmosphere, photorealistic, highly detailed, melancholic yet tender, wind moving through her hair and clothes.
+
+VIDEO:
+Animate this image into a very calm, seamless looping cinematic video. The woman stands completely still on the shore, eyes closed. Her long hair moves gently and continuously in the cold wind, fur collar and clothing shift slightly, then the movement returns smoothly to the exact starting position so the first and last frame are identical. Subtle natural breathing. Background of soft sea and wind only. Minimal camera drift, intimate and peaceful atmosphere, perfect loop, keep the exact same face, clothing and lighting.
+
+STYLE:
+Cinematic yet intimate female vocal, soft and vulnerable, sparse acoustic guitar with gentle strings, distant low drone, cold northern atmosphere, slow and fragile, melancholic yet tender, subtle cinematic swells, expressive guitar and soft string solos before the song, during the verses and after the final chorus, ethereal and personal, no heavy drums, spacious and restrained
+
+LYRICS:
+[verse]
+The wind knows my name
+It carries it over the water
+Soft as a whisper
+Cold as the night
+
+[chorus]
+It knows where I’ve been
+It knows what I’ve lost
+It still calls me home
+When the sea is quiet
+
+[verse]
+I stand on the shore
+Hair full of salt
+No shield on my arm
+No fire in my hands
+
+[chorus]
+The wind knows my name
+It does not forget
+It moves through the dark
+And finds me again
+
