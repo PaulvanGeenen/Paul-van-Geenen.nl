@@ -46,6 +46,15 @@ export function Books() {
     };
   }, []);
 
+  useEffect(() => {
+    if (libraryItems.length > 0 && window.location.hash === '#kleine-bibliotheek') {
+      const el = document.getElementById('kleine-bibliotheek');
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      }
+    }
+  }, [libraryItems]);
+
   return (
     <div className="bg-[#FDFCFB] min-h-screen relative overflow-hidden">
       {/* Background Video Loop - High visibility with readability protection */}
@@ -229,7 +238,7 @@ export function Books() {
 
         {/* Kleine Bibliotheek — Losse boekjes & korte verhalen uit Beheer */}
         {libraryItems.length > 0 && (
-          <section className="mt-28 pt-16 border-t border-earth-clay/20">
+          <section id="kleine-bibliotheek" className="mt-28 pt-16 border-t border-earth-clay/20 scroll-mt-24">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
@@ -249,7 +258,7 @@ export function Books() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-10">
               {libraryItems.map((item, idx) => {
-                const readPath = `/${item.item_type === 'fragment' ? 'fragment' : 'verhaal'}/${encodeURIComponent(item.slug)}`;
+                const readPath = `/${item.item_type === 'fragment' ? 'fragment' : 'verhaal'}/${encodeURIComponent(item.slug)}?from=boeken`;
                 return (
                   <motion.div
                     key={item.id || item.slug}
@@ -259,13 +268,13 @@ export function Books() {
                     transition={{ duration: 0.45, delay: idx * 0.08 }}
                     className="flex flex-col group h-full bg-white/75 backdrop-blur-sm border border-earth-clay/15 rounded-2xl p-4 shadow-md hover:shadow-xl transition-all duration-300"
                   >
-                    <Link to={readPath} className="block mb-5 overflow-hidden rounded-xl shadow-md">
-                      <div className="aspect-[2/3] relative bg-earth-dark/10">
+                    <Link to={readPath} state={{ fromBooks: true }} className="block mb-5 overflow-hidden rounded-xl shadow-md bg-[#120f0c]">
+                      <div className="aspect-[2/3] relative bg-[#120f0c] flex items-center justify-center">
                         {item.cover_image ? (
                           <img
                             src={item.cover_image}
                             alt={item.title}
-                            className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                            className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-105"
                             referrerPolicy="no-referrer"
                           />
                         ) : (
@@ -304,6 +313,7 @@ export function Books() {
                       <div className="mt-auto pt-2">
                         <Link
                           to={readPath}
+                          state={{ fromBooks: true }}
                           className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-earth-dark hover:bg-earth-clay text-white text-xs font-bold tracking-wider uppercase transition-colors shadow"
                         >
                           <BookOpen className="w-3.5 h-3.5" />

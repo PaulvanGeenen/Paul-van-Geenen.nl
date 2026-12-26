@@ -2140,28 +2140,47 @@ export function BookSampleReader({ mode = 'sample' }: { mode?: 'sample' | 'fragm
             <div className="flex items-center justify-between px-3 sm:px-5 py-2.5 gap-2">
             {/* Left controls */}
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  if (isFragmentMode) {
-                    window.location.href = 'https://paulvangeenen.nl/';
-                  } else {
-                    navigate(`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                title={isFragmentMode ? 'Naar paulvangeenen.nl' : 'Terug naar boekpagina'}
-              >
-                <ArrowLeft className="w-4 h-4 shrink-0" />
-                {isFragmentMode ? (
-                  <>
-                    <span className="hidden sm:inline whitespace-nowrap">Paul van Geenen.nl</span>
-                    <span className="sm:hidden text-[11px]">Site</span>
-                  </>
-                ) : (
-                  <span className="hidden sm:inline">Terug</span>
-                )}
-              </button>
+              {(() => {
+                const cameFromBooks =
+                  new URLSearchParams(window.location.search).get('from') === 'boeken';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isFragmentMode && cameFromBooks) {
+                        navigate('/boeken#kleine-bibliotheek');
+                      } else if (isFragmentMode) {
+                        window.location.href = 'https://paulvangeenen.nl/';
+                      } else {
+                        navigate(`/boeken/${book?.slug ?? 'de-geboorte-van-de-leeuw'}`);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    title={
+                      isFragmentMode && cameFromBooks
+                        ? 'Terug naar Kleine Bibliotheek'
+                        : isFragmentMode
+                        ? 'Naar paulvangeenen.nl'
+                        : 'Terug naar boekpagina'
+                    }
+                  >
+                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    {isFragmentMode && cameFromBooks ? (
+                      <>
+                        <span className="hidden sm:inline whitespace-nowrap">Terug naar boeken</span>
+                        <span className="sm:hidden text-[11px]">Boeken</span>
+                      </>
+                    ) : isFragmentMode ? (
+                      <>
+                        <span className="hidden sm:inline whitespace-nowrap">Paul van Geenen.nl</span>
+                        <span className="sm:hidden text-[11px]">Site</span>
+                      </>
+                    ) : (
+                      <span className="hidden sm:inline">Terug</span>
+                    )}
+                  </button>
+                );
+              })()}
 
               <button
                 type="button"
