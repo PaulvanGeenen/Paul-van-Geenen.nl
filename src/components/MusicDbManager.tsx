@@ -959,39 +959,14 @@ export function MusicDbManager() {
 
       {/* SECTION 3: Tracks Beheer */}
       <div className="bg-[#181818] border border-white/10 rounded-2xl p-6 shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
-            <h3 className="text-lg font-serif text-white font-bold flex items-center gap-2">
-              <Music className="w-4 h-4 text-earth-gold" />
-              Muzieknummers ({filteredTracks.length})
-            </h3>
-            <p className="text-xs text-earth-light/50">Tabel: <code>tracks</code> (id, album_id, track_order, title, foldername)</p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {/* Album filter tabs */}
-            <div className="flex items-center bg-black/40 p-1 rounded-xl border border-white/5 text-xs">
-              <button
-                onClick={() => setSelectedAlbumId('all')}
-                className={cn(
-                  "px-3 py-1 rounded-lg font-mono transition-colors",
-                  selectedAlbumId === 'all' ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
-                )}
-              >
-                Alles ({tracks.length})
-              </button>
-              {albums.map((alb) => (
-                <button
-                  key={alb.id}
-                  onClick={() => setSelectedAlbumId(alb.id)}
-                  className={cn(
-                    "px-3 py-1 rounded-lg font-mono transition-colors truncate max-w-[140px]",
-                    selectedAlbumId === alb.id ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
-                  )}
-                >
-                  {alb.title}
-                </button>
-              ))}
+        <div className="flex flex-col gap-4 border-b border-white/10 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-serif text-white font-bold flex items-center gap-2">
+                <Music className="w-4 h-4 text-earth-gold" />
+                Muzieknummers ({filteredTracks.length})
+              </h3>
+              <p className="text-xs text-earth-light/50">Tabel: <code>tracks</code> (id, album_id, track_order, title, foldername)</p>
             </div>
 
             <button
@@ -1007,11 +982,37 @@ export function MusicDbManager() {
                 });
                 setIsAddingTrack(true);
               }}
-              className="px-4 py-2 bg-earth-gold hover:bg-earth-gold/90 text-black font-bold text-xs rounded-xl flex items-center gap-1.5 transition-transform hover:scale-105 shrink-0"
+              className="px-4 py-2 bg-earth-gold hover:bg-earth-gold/90 text-black font-bold text-xs rounded-xl flex items-center gap-1.5 transition-transform hover:scale-105 shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               Nieuw Nummer Toevoegen
             </button>
+          </div>
+
+          {/* Album filter tabs (wrapped cleanly inside card) */}
+          <div className="flex flex-wrap items-center gap-1.5 bg-black/40 p-1.5 rounded-xl border border-white/5 text-xs">
+            <button
+              onClick={() => setSelectedAlbumId('all')}
+              className={cn(
+                "px-3 py-1.5 rounded-lg font-mono transition-colors cursor-pointer",
+                selectedAlbumId === 'all' ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
+              )}
+            >
+              Alles ({tracks.length})
+            </button>
+            {albums.map((alb) => (
+              <button
+                key={alb.id}
+                onClick={() => setSelectedAlbumId(alb.id)}
+                className={cn(
+                  "px-3 py-1.5 rounded-lg font-mono transition-colors truncate max-w-[180px] cursor-pointer",
+                  selectedAlbumId === alb.id ? "bg-earth-gold text-black font-bold" : "text-earth-light/60 hover:text-white"
+                )}
+                title={alb.title}
+              >
+                {alb.title}
+              </button>
+            ))}
           </div>
         </div>
 
