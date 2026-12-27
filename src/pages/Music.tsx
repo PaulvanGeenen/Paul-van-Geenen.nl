@@ -2202,11 +2202,13 @@ export function Music() {
     }
   };
 
-  // Tracks zonder eigen landscape/portrait JPG gebruiken hun MP4 als gedempte, loepende achtergrond bij de MP3
+  // Tracks zonder eigen landscape/portrait JPG — of tracks met een eigen multi-stage audio-ervaring (background.mp3 / introWav / outroWav) —
+  // gebruiken hun MP4 als gedempte, loepende achtergrond bij de MP3 zodat het volledige audio-algoritme altijd blijft draaien
   const isAmbientLoopVideoTrack = (track: Track | undefined, orient: 'portrait' | 'landscape'): boolean => {
     if (!track) return false;
     const hasVideo = Boolean(track.videoMov || track.videoPortrait || track.videoLandscape);
     if (!hasVideo) return false;
+    if (track.backgroundAudio || track.introWav || track.outroWav) return true;
     const hasOrientationJpg =
       orient === 'landscape'
         ? Boolean(track.landscapeJpg)
@@ -5569,12 +5571,10 @@ export function Music() {
 
               {/* Center Panel: Current Track Image / Looping Video Fallback / Dynamic Slideshow */}
               {(() => {
-                const hasMissingOrientationJpg =
-                  effectiveOrientation === 'landscape'
-                    ? !currentTrack?.landscapeJpg
-                    : !currentTrack?.portraitJpg || currentTrack?.portraitJpg === currentTrack?.coverJpg;
                 const fallbackLoopVideoUrl =
-                  effectiveFormat !== 'video' && currentTrack && hasMissingOrientationJpg
+                  effectiveFormat !== 'video' &&
+                  currentTrack &&
+                  isAmbientLoopVideoTrack(currentTrack, effectiveOrientation)
                     ? effectiveOrientation === 'portrait'
                       ? currentTrack.videoPortrait || currentTrack.videoMov || currentTrack.videoLandscape
                       : currentTrack.videoLandscape || currentTrack.videoMov || currentTrack.videoPortrait
