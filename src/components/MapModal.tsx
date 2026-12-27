@@ -233,6 +233,52 @@ export const MapModal: React.FC<MapModalProps> = ({
     }
   }, [isOpen, initialAlbumFilter, type]);
 
+  const [albumCoverMap, setAlbumCoverMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!isOpen || type !== 'music' || Object.keys(albumCoverMap).length > 0) return;
+    let cancelled = false;
+    (async () => {
+      const urls = ['/api/music_database.php?action=get_catalog', 'https://paulvangeenen.nl/api/music_database.php?action=get_catalog'];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const json = await res.json();
+          const list = Array.isArray(json?.albums) ? json.albums : [];
+          if (list.length > 0 && !cancelled) {
+            const next: Record<string, string> = {};
+            list.forEach((a: any) => {
+              const titleKey = String(a?.title || '').toLowerCase().trim();
+              const cover = String(a?.resolved_cover || a?.cover || '').trim();
+              if (titleKey && cover) {
+                next[titleKey] = cover;
+              }
+            });
+            setAlbumCoverMap(next);
+            return;
+          }
+        } catch {}
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, type, albumCoverMap]);
+
+  const getAlbumCoverForTitle = (title: string): string => {
+    const key = title.toLowerCase().trim();
+    if (albumCoverMap[key]) return albumCoverMap[key];
+    if (key.includes('geboorte') || key.includes('leeuw')) return '/@music/_albums/De%20Geboorte%20van%20de%20Leeuw%20Album.jpg';
+    if (key.includes('echo') && key.includes('christmas')) return '/images/Echos%20of%20Christmas.jpg';
+    if (key.includes('echo')) return '/@music/_albums/De%20Echo%20Album.jpg';
+    if (key.includes('krabbel')) return '/@music/_albums/Muzikale%20Krabbels%20Album.jpg';
+    if (key.includes('neon')) return '/@music/_albums/Under%20Black%20Neon.jpg';
+    if (key.includes('ecclesiam')) return '/images/Ode%20ad%20ecclesiam%20meam.jpg';
+    if (key.includes('storm')) return '/@music/_albums/Daughter%20of%20the%20Storm.jpg';
+    return '';
+  };
+
   // Distinct albums sorted by most recent listen descending (so newest albums appear first)
   const availableAlbums = React.useMemo(() => {
     if (type !== 'music') return [];
@@ -1177,7 +1223,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                           </option>
                         ))}
                       </select>
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <button
                           type="button"
                           onClick={() => {
@@ -1185,7 +1231,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                             hasInitialAutoFitRef.current = false;
                             userInteractedRef.current = false;
                           }}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                          className={`h-11 px-3 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center ${
                             albumFilter === 'ALL'
                               ? 'bg-earth-gold text-black shadow'
                               : 'bg-white/5 text-white/60 hover:text-white border border-white/10'
@@ -1195,6 +1241,7 @@ export const MapModal: React.FC<MapModalProps> = ({
                         </button>
                         {availableAlbums.map((alb) => {
                           const isSelected = albumFilter.toLowerCase().trim() === alb.title.toLowerCase().trim();
+                          const coverSrc = getAlbumCoverForTitle(alb.title);
                           return (
                             <button
                               key={`map-pill-${alb.title}`}
@@ -1204,14 +1251,32 @@ export const MapModal: React.FC<MapModalProps> = ({
                                 hasInitialAutoFitRef.current = false;
                                 userInteractedRef.current = false;
                               }}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                              title={`${alb.title} (${alb.count})`}
+                              className={`relative w-11 h-11 rounded-lg overflow-hidden transition-all cursor-pointer shrink-0 bg-black/60 border flex items-center justify-center ${
                                 isSelected
-                                  ? 'bg-earth-gold text-black shadow'
-                                  : 'bg-white/5 text-white/70 hover:text-white border border-white/10'
+                                  ? 'border-earth-gold ring-2 ring-earth-gold scale-105 shadow-[0_0_14px_rgba(212,175,55,0.5)]'
+                                  : 'border-white/15 opacity-80 hover:opacity-100 hover:border-earth-gold/60'
                               }`}
                             >
-                              <span>{alb.title}</span>
-                              <span className={`text-[10px] font-mono px-1 rounded ${isSelected ? 'bg-black/20 text-black' : 'bg-white/10 text-white/60'}`}>
+                              {coverSrc ? (
+                                <img
+                                  src={coverSrc}
+                                  alt={alb.title}
+                                  className="w-full h-full object-cover"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <span className="text-[9px] leading-tight text-white/80 px-1 text-center line-clamp-2">
+                                  {alb.title}
+                                </span>
+                              )}
+                              <span
+                                className={`absolute bottom-0.5 right-0.5 text-[9px] font-mono font-bold px-1 rounded leading-tight ${
+                                  isSelected
+                                    ? 'bg-earth-gold text-black'
+                                    : 'bg-black/80 text-white/90 border border-white/15'
+                                }`}
+                              >
                                 {alb.count}
                               </span>
                             </button>
