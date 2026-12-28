@@ -395,7 +395,9 @@ export function AiBloopersGallery() {
         <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 bg-[#181411]/95 backdrop-blur-md border border-earth-gold/35 rounded-full px-3.5 py-2 shadow-2xl max-w-[92vw]">
           <Music className={`w-4 h-4 text-earth-gold shrink-0 ${isAudioPlaying ? 'animate-pulse' : ''}`} />
           <div className="min-w-0 max-w-[160px] sm:max-w-[220px]">
-            <div className="text-xs font-medium text-white truncate">{activeTrack.title}</div>
+            {!/^\d+$/.test((activeTrack.title || '').trim()) && (
+              <div className="text-xs font-medium text-white truncate">{activeTrack.title}</div>
+            )}
             <div className="text-[10px] font-mono text-earth-light/50">
               {currentTrackIdx + 1} / {audioTracks.length}
             </div>
