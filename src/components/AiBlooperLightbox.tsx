@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Heart, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Heart, Mouse, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AiBlooperItem } from '../lib/aiBloopers';
 
 interface AiBlooperLightboxProps {
@@ -271,11 +271,16 @@ export function AiBlooperLightbox({
         referrerPolicy="no-referrer"
       />
 
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 text-xs font-mono text-white/70 bg-black/70 px-3.5 py-1 rounded-full flex items-center gap-3">
-        <span>
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 max-w-[92vw]">
+        <span className="text-xs font-mono text-white/85 bg-black/80 border border-white/15 px-3.5 py-1.5 rounded-full shadow-lg">
           {activeIndex + 1} / {items.length}
         </span>
-        <span className="hidden sm:inline text-white/40">• Scroll om te zoomen</span>
+        <span className="hidden sm:inline-flex items-center gap-2 text-xs font-medium text-earth-gold bg-black/85 border border-earth-gold/45 px-4 py-1.5 rounded-full shadow-lg">
+          <Mouse className="w-3.5 h-3.5 shrink-0" />
+          {scale > 1
+            ? 'Sleep om te verplaatsen • Muiswiel om in/uit te zoomen'
+            : 'Tip: gebruik je muiswiel om in en uit te zoomen'}
+        </span>
       </div>
     </div>
   );
