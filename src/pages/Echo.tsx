@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ECHO_CHAPTERS, BOOKS } from '../data/books';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye } from 'lucide-react';
+import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye, Download } from 'lucide-react';
 import { AiBlooperItem, fetchAiBloopers } from '../lib/aiBloopers';
+import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 import { useAudio } from '../context/AudioContext';
 import { cn } from '../lib/utils';
@@ -714,6 +715,7 @@ export function Echo() {
   const echoBook = BOOKS.find(b => b.slug === 'de-echo');
   const [aiBloopers, setAiBloopers] = useState<AiBlooperItem[]>([]);
   const [showAiBloopersPreview, setShowAiBloopersPreview] = useState(false);
+  const [aiLightboxIdx, setAiLightboxIdx] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -1045,13 +1047,11 @@ export function Echo() {
             ) : (
               <div className="space-y-6">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                  {aiBloopers.slice(0, 6).map((item) => (
-                    <a
+                  {aiBloopers.slice(0, 6).map((item, idx) => (
+                    <div
                       key={item.id}
-                      href="/de-echo/ai-gruwelen"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group relative aspect-square rounded-2xl overflow-hidden bg-black/60 border border-white/10 hover:border-earth-gold/60 transition-all shadow-lg"
+                      onClick={() => setAiLightboxIdx(idx)}
+                      className="group relative aspect-square rounded-2xl overflow-hidden bg-black shadow-lg cursor-pointer"
                     >
                       <img
                         src={item.url}
@@ -1060,7 +1060,18 @@ export function Echo() {
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         referrerPolicy="no-referrer"
                       />
-                    </a>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          downloadAiBlooperImage(item);
+                        }}
+                        title="Afbeelding downloaden"
+                        className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-black/75 hover:bg-earth-gold text-white hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-md cursor-pointer"
+                      >
+                        <Download className="w-4 h-4" />
+                      </button>
+                    </div>
                   ))}
                 </div>
 
@@ -1080,6 +1091,12 @@ export function Echo() {
           </div>
         </section>
       )}
+
+      <AiBlooperLightbox
+        items={aiBloopers}
+        activeIndex={aiLightboxIdx}
+        onChangeIndex={setAiLightboxIdx}
+      />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Eye, Loader2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, Eye, Loader2 } from 'lucide-react';
 import { AiBlooperItem, fetchAiBloopers } from '../lib/aiBloopers';
+import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 export function AiBloopersGallery() {
   const [items, setItems] = useState<AiBlooperItem[]>([]);
@@ -24,20 +25,6 @@ export function AiBloopersGallery() {
     };
   }, []);
 
-  useEffect(() => {
-    if (lightboxIdx === null) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxIdx(null);
-      else if (e.key === 'ArrowRight') {
-        setLightboxIdx((prev) => (prev === null ? null : (prev + 1) % items.length));
-      } else if (e.key === 'ArrowLeft') {
-        setLightboxIdx((prev) => (prev === null ? null : (prev - 1 + items.length) % items.length));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [lightboxIdx, items.length]);
-
   return (
     <div className="min-h-screen bg-[#0c0a09] text-earth-light pt-24 pb-20 px-4 sm:px-8">
       <div className="max-w-6xl mx-auto space-y-10">
@@ -59,7 +46,7 @@ export function AiBloopersGallery() {
             </p>
           </div>
           {!loading && items.length > 0 && (
-            <div className="text-xs font-mono text-earth-light/50 bg-white/5 border border-white/10 px-3.5 py-2 rounded-full">
+            <div className="text-xs font-mono text-earth-light/50 bg-white/5 px-3.5 py-2 rounded-full">
               {items.length} {items.length === 1 ? 'beeld' : 'beelden'}
             </div>
           )}
@@ -72,7 +59,7 @@ export function AiBloopersGallery() {
             <span>Galerij laden…</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-24 text-center text-sm text-earth-light/50 bg-white/5 border border-white/10 rounded-2xl">
+          <div className="py-24 text-center text-sm text-earth-light/50 bg-white/5 rounded-2xl">
             Er zijn nog geen beelden toegevoegd aan dit overzicht.
           </div>
         ) : !acceptedWarning ? (
@@ -96,13 +83,12 @@ export function AiBloopersGallery() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
             {items.map((item, idx) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
                 onClick={() => setLightboxIdx(idx)}
-                className="group relative aspect-square rounded-2xl overflow-hidden bg-black/60 border border-white/10 hover:border-earth-gold/70 transition-all shadow-lg cursor-pointer"
+                className="group relative aspect-square rounded-2xl overflow-hidden bg-black shadow-lg cursor-pointer"
               >
                 <img
                   src={item.url}
@@ -112,67 +98,28 @@ export function AiBloopersGallery() {
                   referrerPolicy="no-referrer"
                 />
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors" />
-              </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    downloadAiBlooperImage(item);
+                  }}
+                  title="Afbeelding downloaden"
+                  className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-black/75 hover:bg-earth-gold text-white hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-md cursor-pointer"
+                >
+                  <Download className="w-4 h-4" />
+                </button>
+              </div>
             ))}
           </div>
         )}
       </div>
 
-      {/* Lightbox */}
-      {lightboxIdx !== null && items[lightboxIdx] && (
-        <div
-          onClick={() => setLightboxIdx(null)}
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-4"
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxIdx(null)}
-            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-            aria-label="Sluiten"
-          >
-            <X className="w-5 h-5" />
-          </button>
-
-          {items.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxIdx((lightboxIdx - 1 + items.length) % items.length);
-                }}
-                className="absolute left-3 sm:left-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-                aria-label="Vorige"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxIdx((lightboxIdx + 1) % items.length);
-                }}
-                className="absolute right-3 sm:right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-                aria-label="Volgende"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
-            </>
-          )}
-
-          <img
-            src={items[lightboxIdx].url}
-            alt=""
-            onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[88vh] object-contain rounded-xl shadow-2xl border border-white/10"
-            referrerPolicy="no-referrer"
-          />
-
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs font-mono text-white/60 bg-black/60 px-3 py-1 rounded-full">
-            {lightboxIdx + 1} / {items.length}
-          </div>
-        </div>
-      )}
+      <AiBlooperLightbox
+        items={items}
+        activeIndex={lightboxIdx}
+        onChangeIndex={setLightboxIdx}
+      />
     </div>
   );
 }
