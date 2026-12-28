@@ -1,0 +1,146 @@
+export interface AiBlooperItem {
+  id: number;
+  filename: string;
+  url: string;
+  created_at?: string;
+}
+
+const API_URLS = [
+  '/api/ai_bloopers.php',
+  'https://paulvangeenen.nl/api/ai_bloopers.php',
+];
+
+export async function fetchAiBloopers(): Promise<AiBlooperItem[]> {
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=list`);
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.items)) {
+        return json.items;
+      }
+    } catch {}
+  }
+  return [];
+}
+
+/**
+ * Verkleint zeer grote afbeeldingen (>1800px of >2.5MB) optioneel client-side naar JPEG
+ * zodat bulk-uploads van tientallen beelden razendsnel gaan.
+ */
+async function optimizeImageForUpload(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif') {
+    return file;
+  }
+  if (file.size <= 1.5 * 1024 * 1024) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const maxDim = 1800;
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob || blob.size >= file.size) {
+            resolve(file);
+          } else {
+            const base = file.name.replace(/\.[^/.]+$/, '');
+            resolve(new File([blob], `${base}.jpg`, { type: 'image/jpeg' }));
+          }
+        },
+        'image/jpeg',
+        0.88
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
+export async function uploadAiBlooperFiles(
+  files: File[],
+  onProgress?: (done: number, total: number) => void
+): Promise<{ uploaded: AiBlooperItem[]; errors: string[] }> {
+  const uploaded: AiBlooperItem[] = [];
+  const errors: string[] = [];
+  const total = files.length;
+
+  // Upload in batches van 5 zodat server-limieten (max_file_uploads / post_max_size) nooit worden overschreden
+  const batchSize = 5;
+  let processed = 0;
+
+  for (let i = 0; i < files.length; i += batchSize) {
+    const batch = files.slice(i, i + batchSize);
+    const optimized = await Promise.all(batch.map(optimizeImageForUpload));
+
+    const formData = new FormData();
+    optimized.forEach((f) => formData.append('images[]', f));
+
+    let batchSuccess = false;
+    for (const base of API_URLS) {
+      try {
+        const res = await fetch(`${base}?action=upload`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (Array.isArray(json?.items)) {
+          uploaded.push(...json.items);
+        }
+        if (Array.isArray(json?.errors)) {
+          errors.push(...json.errors);
+        }
+        batchSuccess = true;
+        break;
+      } catch {}
+    }
+
+    if (!batchSuccess) {
+      errors.push(`Batch ${Math.floor(i / batchSize) + 1} kon niet worden geüpload.`);
+    }
+
+    processed += batch.length;
+    onProgress?.(Math.min(processed, total), total);
+  }
+
+  return { uploaded, errors };
+}
+
+export async function deleteAiBloopers(ids: number[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success) return true;
+    } catch {}
+  }
+  return false;
+}

@@ -48,6 +48,7 @@ import { VideoCompressorStudio } from '../components/VideoCompressorStudio';
 import { PortraitVideoConverter } from '../components/PortraitVideoConverter';
 import { VocalIsolatorStudio } from '../components/VocalIsolatorStudio';
 import { AudioConverterStudio } from '../components/AudioConverterStudio';
+import { AiBloopersManager } from '../components/AiBloopersManager';
 import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
 import { ShareLinkStudio } from '../components/ShareLinkStudio';
@@ -282,7 +283,7 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter' | 'ai_bloopers'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1682,6 +1683,21 @@ export function Admin() {
               >
                 <FileAudio className={cn("w-3.5 h-3.5", activeTab === 'audio_converter' ? "text-black" : "text-earth-gold")} />
                 <span>Audio Converter</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('ai_bloopers')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'ai_bloopers'
+                    ? "bg-rose-500 text-white border-rose-300 font-bold shadow-lg shadow-rose-900/30"
+                    : "bg-white/5 border-rose-400/30 text-white/90 hover:border-rose-400 hover:bg-rose-500/10"
+                )}
+                title="Bulk-upload AI gruwelbeelden voor Achter de Schermen"
+              >
+                <Images className={cn("w-3.5 h-3.5", activeTab === 'ai_bloopers' ? "text-white" : "text-rose-400")} />
+                <span>AI Gruwelgalerij</span>
               </button>
 
               {/* KERSTSFEER ADMIN-TEST SCHAKELAAR (ALLEEN ZICHTBAAR VOOR DEZE ADMIN-BROWSER; AUTOMATISCH 6 DEC T/M 6 JAN) */}
@@ -4625,6 +4641,11 @@ export function Admin() {
         {/* TAB 19: AUDIO FORMAAT CONVERTER */}
         {activeTab === 'audio_converter' && !loading && (
           <AudioConverterStudio />
+        )}
+
+        {/* TAB 20: AI GRUWELGALERIJ */}
+        {activeTab === 'ai_bloopers' && !loading && (
+          <AiBloopersManager />
         )}
 
         <p className="mt-8 text-center text-earth-light/20 text-xs">

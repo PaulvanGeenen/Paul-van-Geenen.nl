@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ECHO_CHAPTERS, BOOKS } from '../data/books';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key } from 'lucide-react';
+import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye } from 'lucide-react';
+import { AiBlooperItem, fetchAiBloopers } from '../lib/aiBloopers';
 
 import { useAudio } from '../context/AudioContext';
 import { cn } from '../lib/utils';
@@ -711,6 +712,18 @@ export function Echo() {
   const [videoError, setVideoError] = useState(false);
   const [videoLoaded, setVideoLoaded] = useState(false);
   const echoBook = BOOKS.find(b => b.slug === 'de-echo');
+  const [aiBloopers, setAiBloopers] = useState<AiBlooperItem[]>([]);
+  const [showAiBloopersPreview, setShowAiBloopersPreview] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAiBloopers().then((list) => {
+      if (!cancelled) setAiBloopers(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const tryUnlock = (chapterId: string, code: string, correctCode: string) => {
     if (code.trim().toUpperCase() === correctCode.toUpperCase()) {
@@ -980,6 +993,93 @@ export function Echo() {
           </div>
         </div>
       </section>
+
+      {/* AI Gruwelbeelden / De Schaduwkant (alleen getoond als er beelden geüpload zijn) */}
+      {aiBloopers.length > 0 && (
+        <section className="py-16 md:py-24 px-6 bg-[#14110f] text-earth-light border-t border-earth-gold/15">
+          <div className="max-w-4xl mx-auto space-y-8">
+            <div className="text-center space-y-4">
+              <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-red-400">
+                <AlertTriangle className="w-3.5 h-3.5" />
+                Wanneer het beeld ontspoort
+              </span>
+              <h2 className="text-3xl md:text-4xl font-serif text-white">
+                De Schaduwkant van AI-beeld
+              </h2>
+              <p className="text-sm md:text-base text-earth-light/80 max-w-2xl mx-auto leading-relaxed">
+                Bij het maken van beelden voor mijn verhalen en muziek gebruik ik regelmatig gratis AI-tools. Soms levert dat verbluffende resultaten op — maar minstens zo vaak gaat het volledig mis. Dan ontstaan er bizarre, vervormde lichamen en pure horrorbeelden. Ze waren onbruikbaar voor de boeken, maar tegelijk zo extreem en vreemd dat ze bijna een eigen, duistere kunstvorm op zich vormen.
+              </p>
+            </div>
+
+            {!showAiBloopersPreview ? (
+              <div className="bg-black/50 border border-red-500/35 rounded-2xl p-8 text-center max-w-xl mx-auto space-y-4 shadow-xl">
+                <div className="w-12 h-12 rounded-full bg-red-500/15 border border-red-500/40 flex items-center justify-center mx-auto">
+                  <AlertTriangle className="w-6 h-6 text-red-400" />
+                </div>
+                <h3 className="font-serif text-xl text-white font-bold">
+                  Waarschuwing: gruwelijke en vervormde beelden
+                </h3>
+                <p className="text-xs sm:text-sm text-earth-light/70 leading-relaxed">
+                  De onderstaande voorbeelden kunnen confronterend of verontrustend zijn. Ze worden pas getoond nadat je hieronder bevestigt dat je ze wilt bekijken.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAiBloopersPreview(true)}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer"
+                  >
+                    <Eye className="w-4 h-4" />
+                    Toon enkele voorbeelden ({Math.min(6, aiBloopers.length)})
+                  </button>
+                  <a
+                    href="/de-echo/ai-gruwelen"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-earth-gold border border-earth-gold/30 text-xs sm:text-sm font-semibold transition-all"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Open volledig overzicht ({aiBloopers.length})
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {aiBloopers.slice(0, 6).map((item) => (
+                    <a
+                      key={item.id}
+                      href="/de-echo/ai-gruwelen"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group relative aspect-square rounded-2xl overflow-hidden bg-black/60 border border-white/10 hover:border-earth-gold/60 transition-all shadow-lg"
+                    >
+                      <img
+                        src={item.url}
+                        alt=""
+                        loading="lazy"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        referrerPolicy="no-referrer"
+                      />
+                    </a>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <a
+                    href="/de-echo/ai-gruwelen"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-earth-gold hover:bg-amber-400 text-black text-xs sm:text-sm font-bold shadow-lg transition-all"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    Bekijk alle {aiBloopers.length} beelden in nieuw scherm
+                  </a>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

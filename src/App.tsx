@@ -37,6 +37,7 @@ const BookDetail = lazy(() => import('./pages/BookDetail').then(module => ({ def
 const About = lazy(() => import('./pages/About').then(module => ({ default: module.About })));
 const Contact = lazy(() => import('./pages/Contact').then(module => ({ default: module.Contact })));
 const Echo = lazy(() => import('./pages/Echo').then(module => ({ default: module.Echo })));
+const AiBloopersGallery = lazy(() => import('./pages/AiBloopersGallery').then(module => ({ default: module.AiBloopersGallery })));
 const Fragments = lazy(() => import('./pages/Fragments').then(module => ({ default: module.Fragments })));
 const MRIScan = lazy(() => import('./pages/MRIScan').then(module => ({ default: module.MRIScan })));
 const Admin = lazy(() => import('./pages/Admin').then(module => ({ default: module.Admin })));
@@ -225,6 +226,7 @@ export default function App() {
                 <Route path="/verhaal/:slug" element={<BookSampleReader mode="fragment" />} />
                 <Route path="/video-play" element={<QrVideoPlayer />} />
                 <Route path="/de-echo" element={<Echo />} />
+                <Route path="/de-echo/ai-gruwelen" element={<AiBloopersGallery />} />
                 <Route path="/fragmenten" element={<Fragments />} />
                 <Route path="/over-mij" element={<About />} />
                 <Route path="/contact" element={<Contact />} />
