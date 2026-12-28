@@ -36,6 +36,7 @@ import {
 import { requestScreenWakeLock, releaseScreenWakeLock } from '../lib/wakeLock';
 import {
   MusicLanguage,
+  detectMusicLanguageFromCountry,
   getInitialMusicLanguage,
   setStoredMusicLanguage,
   musicTranslations,
@@ -795,8 +796,9 @@ export function Music() {
     getUserGeoLocation().then(geo => {
       if (geo && geo.country) {
         const inNlOrBe = isCountryNlOrBe(geo.country);
-        const detectedLang: MusicLanguage = inNlOrBe ? 'nl' : 'en';
-        setChristmasGeoLang(detectedLang);
+        const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
+        setChristmasGeoLang(xmasLang);
+        const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
         const saved = typeof window !== 'undefined' ? localStorage.getItem('pv_music_lang') : null;
         if (!saved) {
           setMusicLangState(detectedLang);
@@ -6375,7 +6377,7 @@ export function Music() {
                     className="flex items-center gap-2.5 px-5 py-3 rounded-full bg-earth-gold hover:bg-amber-400 text-black text-xs sm:text-sm font-bold border border-white/30 shadow-[0_10px_40px_rgba(212,175,55,0.6)] cursor-pointer transition-all hover:scale-105 active:scale-95 animate-bounce"
                   >
                     <Volume2 className="w-4 h-4 text-black" />
-                    <span>{musicLang === 'nl' ? 'Tik om SoundTrack te starten' : 'Tap to start SoundTrack'}</span>
+                    <span>{t.tapGate.startSoundtrack}</span>
                   </button>
                 </motion.div>
               )}
@@ -6459,8 +6461,8 @@ export function Music() {
                           {isXmasGate
                             ? (gateNl ? 'Tik om je kerstwens te openen' : 'Tap to open your Christmas greeting')
                             : isAlbumTapGate
-                              ? (gateNl ? 'Klik om het album af te spelen' : 'Click to play the album')
-                              : (gateNl ? 'Tik om te luisteren' : 'Tap to listen')}
+                              ? t.tapGate.playAlbum
+                              : t.tapGate.tapToListen}
                         </span>
                       </div>
                     </div>
@@ -8098,7 +8100,7 @@ export function Music() {
           setEqualizerPrefs(getEqualizerPreferences());
         }}
         isPlaying={isPlaying}
-        lang={musicLang}
+        lang={musicLang === 'nl' ? 'nl' : 'en'}
       />
 
       {/* Boekcode / GUID Invoeren Modal (24-uurs of Onbeperkte Vrijgave & Toggle-to-Lock) */}
