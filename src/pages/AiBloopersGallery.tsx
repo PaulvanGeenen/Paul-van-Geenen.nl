@@ -26,7 +26,7 @@ import {
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 import { useAudio } from '../context/AudioContext';
 
-const CROSSFADE_SEC = 3;
+const CROSSFADE_SEC = 5;
 
 export function AiBloopersGallery() {
   const { reportVideoAudioStatus } = useAudio();
@@ -412,7 +412,7 @@ export function AiBloopersGallery() {
           {audioTracks.length > 1 && (
             <button
               type="button"
-              onClick={() => startTrackOnDeck(currentIdxRef.current + 1, 3000, 3000)}
+              onClick={() => startTrackOnDeck(currentIdxRef.current + 1, 5000, 5000)}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
               title="Volgende nummer"
             >
