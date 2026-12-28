@@ -10,6 +10,7 @@ import {
   Music,
   Pause,
   Play,
+  SkipBack,
   SkipForward,
   Volume2,
   VolumeX,
@@ -399,6 +400,17 @@ export function AiBloopersGallery() {
               {currentTrackIdx + 1} / {audioTracks.length}
             </div>
           </div>
+
+          {audioTracks.length > 1 && (
+            <button
+              type="button"
+              onClick={() => startTrackOnDeck(currentIdxRef.current - 1, 5000, 5000)}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+              title="Vorige nummer"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="button"
