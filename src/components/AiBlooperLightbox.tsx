@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Download, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AiBlooperItem } from '../lib/aiBloopers';
 
 interface AiBlooperLightboxProps {
@@ -39,6 +39,21 @@ export function AiBlooperLightbox({
   activeIndex,
   onChangeIndex,
 }: AiBlooperLightboxProps) {
+  const [scale, setScale] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number } | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  const resetZoom = () => {
+    setScale(1);
+    setOffset({ x: 0, y: 0 });
+  };
+
+  useEffect(() => {
+    resetZoom();
+  }, [activeIndex]);
+
   useEffect(() => {
     if (activeIndex === null) return;
     const onKey = (e: KeyboardEvent) => {
@@ -47,28 +62,130 @@ export function AiBlooperLightbox({
         onChangeIndex((activeIndex + 1) % items.length);
       } else if (e.key === 'ArrowLeft') {
         onChangeIndex((activeIndex - 1 + items.length) % items.length);
+      } else if (e.key === '+' || e.key === '=') {
+        setScale((s) => Math.min(5, Number((s + 0.5).toFixed(2))));
+      } else if (e.key === '-') {
+        setScale((s) => {
+          const next = Math.max(1, Number((s - 0.5).toFixed(2)));
+          if (next === 1) setOffset({ x: 0, y: 0 });
+          return next;
+        });
+      } else if (e.key === '0') {
+        resetZoom();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [activeIndex, items.length, onChangeIndex]);
 
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    const nextScale = Math.min(5, Math.max(1, scale * factor));
+    if (nextScale <= 1.02) {
+      resetZoom();
+      return;
+    }
+
+    // Zoom naar de muispositie toe
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const cx = e.clientX - (rect.left + rect.width / 2);
+      const cy = e.clientY - (rect.top + rect.height / 2);
+      const ratio = nextScale / scale;
+      setOffset((prev) => ({
+        x: cx - (cx - prev.x) * ratio,
+        y: cy - (cy - prev.y) * ratio,
+      }));
+    }
+    setScale(nextScale);
+  };
+
+  const handleMouseDown = (e: React.MouseEvent<HTMLImageElement>) => {
+    if (scale <= 1) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+    dragStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      origX: offset.x,
+      origY: offset.y,
+    };
+  };
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDragging || !dragStartRef.current) return;
+    setOffset({
+      x: dragStartRef.current.origX + (e.clientX - dragStartRef.current.x),
+      y: dragStartRef.current.origY + (e.clientY - dragStartRef.current.y),
+    });
+  };
+
+  const stopDragging = () => {
+    setIsDragging(false);
+    dragStartRef.current = null;
+  };
+
   if (activeIndex === null || !items[activeIndex]) return null;
   const activeItem = items[activeIndex];
 
   return (
     <div
-      onClick={() => onChangeIndex(null)}
-      className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+      ref={containerRef}
+      onClick={() => {
+        if (!isDragging) onChangeIndex(null);
+      }}
+      onWheel={handleWheel}
+      onMouseMove={handleMouseMove}
+      onMouseUp={stopDragging}
+      onMouseLeave={stopDragging}
+      className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden select-none"
     >
-      {/* Top-right controls: Download + Close */}
-      <div className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 flex items-center gap-2">
+      {/* Top-right controls: Zoom + Download + Close */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 flex items-center gap-2"
+      >
+        <div className="flex items-center gap-1 bg-white/10 rounded-full px-1.5 py-1">
+          <button
+            type="button"
+            onClick={() => {
+              const next = Math.max(1, Number((scale - 0.5).toFixed(2)));
+              if (next <= 1) resetZoom();
+              else setScale(next);
+            }}
+            className="w-7 h-7 rounded-full hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
+            title="Uitzoomen (-)"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-[11px] font-mono text-white/85 px-1.5 min-w-[44px] text-center">
+            {Math.round(scale * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => setScale((s) => Math.min(5, Number((s + 0.5).toFixed(2))))}
+            className="w-7 h-7 rounded-full hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
+            title="Inzoomen (+)"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          {scale > 1 && (
+            <button
+              type="button"
+              onClick={resetZoom}
+              className="w-7 h-7 rounded-full hover:bg-white/15 text-earth-gold flex items-center justify-center cursor-pointer"
+              title="Zoom resetten (0)"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            downloadAiBlooperImage(activeItem);
-          }}
+          onClick={() => downloadAiBlooperImage(activeItem)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-earth-gold hover:bg-amber-400 text-black text-xs font-bold shadow-lg transition-colors cursor-pointer"
           title="Afbeelding downloaden"
         >
@@ -78,10 +195,7 @@ export function AiBlooperLightbox({
 
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onChangeIndex(null);
-          }}
+          onClick={() => onChangeIndex(null)}
           className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
           aria-label="Sluiten"
         >
@@ -119,13 +233,29 @@ export function AiBlooperLightbox({
       <img
         src={activeItem.url}
         alt=""
+        draggable={false}
         onClick={(e) => e.stopPropagation()}
-        className="max-w-[96vw] max-h-[90vh] w-auto h-auto object-contain shadow-2xl select-none"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          if (scale > 1) resetZoom();
+          else setScale(2.5);
+        }}
+        onMouseDown={handleMouseDown}
+        style={{
+          transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
+          transition: isDragging ? 'none' : 'transform 120ms ease-out',
+        }}
+        className={`max-w-[96vw] max-h-[90vh] w-auto h-auto object-contain shadow-2xl select-none ${
+          scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
+        }`}
         referrerPolicy="no-referrer"
       />
 
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 text-xs font-mono text-white/70 bg-black/70 px-3.5 py-1 rounded-full">
-        {activeIndex + 1} / {items.length}
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 text-xs font-mono text-white/70 bg-black/70 px-3.5 py-1 rounded-full flex items-center gap-3">
+        <span>
+          {activeIndex + 1} / {items.length}
+        </span>
+        <span className="hidden sm:inline text-white/40">• Scroll om te zoomen</span>
       </div>
     </div>
   );
