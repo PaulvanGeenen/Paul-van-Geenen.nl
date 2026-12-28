@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, useLocation, useParams } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useEffect, useState, lazy, Suspense, Component, ErrorInfo, ReactNode } from 'react';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
@@ -239,6 +239,7 @@ export default function App() {
                 <Route path="/music" element={<Music />} />
                 <Route path="/music/*" element={<Music />} />
                 <Route path="/album/*" element={<Music />} />
+                <Route path="/neon" element={<Navigate to="/album/under-black-neon/audio/sub-off" replace />} />
                 <Route path="/@music" element={<Music />} />
                 <Route path="/@music/*" element={<Music />} />
                 <Route path="/:qrCode" element={<QRRedirect />} />
