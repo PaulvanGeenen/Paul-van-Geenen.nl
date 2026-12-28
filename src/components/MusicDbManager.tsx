@@ -25,6 +25,7 @@ interface DbAlbum {
   description: string;
   order_num: number;
   cover?: string;
+  shortcut?: string | null;
   locks_enabled?: number | boolean;
   is_hidden?: number | boolean;
   free_track_1?: string | null;
@@ -88,6 +89,7 @@ export function MusicDbManager() {
     description: '',
     order_num: 1,
     cover: '',
+    shortcut: '',
     locks_enabled: 1,
     free_track_1: '',
     free_track_2: ''
@@ -798,6 +800,7 @@ export function MusicDbManager() {
                 description: '',
                 order_num: albums.length + 1,
                 cover: '',
+                shortcut: '',
                 locks_enabled: 1,
                 free_track_1: '',
                 free_track_2: ''
@@ -893,6 +896,7 @@ export function MusicDbManager() {
                               description: alb.description || '',
                               order_num: alb.order_num,
                               cover: alb.cover || '',
+                              shortcut: alb.shortcut || '',
                               locks_enabled: albLocksOn ? 1 : 0,
                               free_track_1: alb.free_track_1 ?? defaultFree1,
                               free_track_2: alb.free_track_2 ?? defaultFree2
@@ -1322,6 +1326,38 @@ export function MusicDbManager() {
                       Auto Detectie
                     </button>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-earth-light/60 font-bold uppercase tracking-wider mb-1.5 flex items-center justify-between">
+                    <span>Korte Link / Shortcut (speelt heel album vanaf track 1)</span>
+                    <span className="text-[10px] text-earth-gold font-normal">Optioneel</span>
+                  </label>
+                  <div className="flex items-center bg-black/50 border border-white/10 rounded-xl px-4 py-2.5 focus-within:border-earth-gold">
+                    <span className="text-earth-light/40 font-mono text-xs select-none mr-1">lionbooks.nl/</span>
+                    <input
+                      type="text"
+                      value={(albumForm as any).shortcut || ''}
+                      onChange={(e) => {
+                        const clean = e.target.value.toLowerCase().replace(/[^a-z0-9\-_]/g, '');
+                        setAlbumForm({ ...albumForm, shortcut: clean } as any);
+                      }}
+                      className="flex-1 bg-transparent text-earth-gold font-mono text-xs outline-none"
+                      placeholder="bijv. neon"
+                    />
+                  </div>
+                  {(albumForm as any).shortcut && (
+                    <p className="mt-1 text-[10px] text-earth-light/50 font-mono">
+                      Verwijst automatisch naar: /album/
+                      {(albumForm.title || 'album')
+                        .toLowerCase()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .replace(/[^a-z0-9]+/g, '-')
+                        .replace(/^-+|-+$/g, '')}
+                      /audio/sub-off
+                    </p>
+                  )}
                 </div>
 
                 <div>

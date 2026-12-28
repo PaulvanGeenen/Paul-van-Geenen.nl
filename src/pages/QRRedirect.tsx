@@ -267,6 +267,25 @@ export function QRRedirect() {
 
         const catalogData = await catalogPromise;
 
+        // Check of de korte code overeenkomt met een album-shortcut (bijv. lionbooks.nl/neon -> speelt heel album vanaf track 1)
+        if (!data && Array.isArray(catalogData?.albums)) {
+          const matchedAlbum = catalogData.albums.find(
+            (alb: any) => String(alb?.shortcut || '').trim().toLowerCase() === cleanCode.toLowerCase()
+          );
+          if (matchedAlbum?.title) {
+            const albumSlug = String(matchedAlbum.title)
+              .toLowerCase()
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '');
+            if (active && albumSlug) {
+              navigate(`/album/${albumSlug}/audio/sub-off`, { replace: true });
+              return;
+            }
+          }
+        }
+
         // Fallback: als een barcode/QR-code niet herkend wordt, speel altijd "Ginger’s Prologue.mp3" in "078 Ginger’s Prologue"
         if (!data) {
           data = {

@@ -737,6 +737,14 @@ try {
 } catch (Exception $e) {}
 
 try {
+    $pdo->exec("ALTER TABLE albums ADD COLUMN shortcut VARCHAR(100) NULL DEFAULT NULL;");
+} catch (Exception $e) {}
+
+try {
+    $pdo->exec("UPDATE albums SET shortcut = 'neon' WHERE (shortcut IS NULL OR shortcut = '') AND LOWER(TRIM(title)) = 'under black neon';");
+} catch (Exception $e) {}
+
+try {
     $pdo->exec("ALTER TABLE tracks ADD COLUMN is_hidden TINYINT(1) NOT NULL DEFAULT 0;");
 } catch (Exception $e) {}
 
@@ -848,7 +856,7 @@ if ($action === 'browse_images') {
 if ($action === 'get_catalog') {
     try {
         // Haal albums op inclusief slot-instellingen, zichtbaarheid (is_hidden) en GUIDs per boek/album
-        $stmtAlb = $pdo->query("SELECT id, title, artist, description, order_num, cover, locks_enabled, admin_locks_enabled, is_hidden, guid_24h, guid_unlimited, free_track_1, free_track_2 FROM albums ORDER BY order_num ASC, id ASC");
+        $stmtAlb = $pdo->query("SELECT id, title, artist, description, order_num, cover, shortcut, locks_enabled, admin_locks_enabled, is_hidden, guid_24h, guid_unlimited, free_track_1, free_track_2 FROM albums ORDER BY order_num ASC, id ASC");
         $albums = $stmtAlb->fetchAll();
 
         // Haal tracks op inclusief always_unlocked en is_hidden
@@ -914,6 +922,7 @@ if ($action === 'get_catalog') {
                 "title" => $alb['title'],
                 "artist" => $alb['artist'] ?? 'Paul van Geenen',
                 "cover" => $albumCover,
+                "shortcut" => $alb['shortcut'] ?? null,
                 "description" => $alb['description'] ?? '',
                 "order" => (int)($alb['order_num'] ?? 1),
                 "locksEnabled" => $locksEnabledBool,
@@ -1024,9 +1033,16 @@ if ($action === 'save_album') {
     try {
         if ($id) {
             // Haal bestaande waarden op zodat slot-, zichtbaarheids- en GUID-instellingen behouden blijven als ze niet zijn meegestuurd
-            $stmtCur = $pdo->prepare("SELECT locks_enabled, admin_locks_enabled, is_hidden, guid_24h, guid_unlimited, free_track_1, free_track_2 FROM albums WHERE id = ?");
+            $stmtCur = $pdo->prepare("SELECT shortcut, locks_enabled, admin_locks_enabled, is_hidden, guid_24h, guid_unlimited, free_track_1, free_track_2 FROM albums WHERE id = ?");
             $stmtCur->execute([$id]);
             $cur = $stmtCur->fetch() ?: [];
+
+            $shortcut = $cur['shortcut'] ?? null;
+            if (array_key_exists('shortcut', $input)) {
+                $rawShortcut = strtolower(ltrim(trim((string)($input['shortcut'] ?? '')), '/'));
+                $cleanShortcut = preg_replace('/[^a-z0-9\-_]/', '', str_replace(' ', '-', $rawShortcut));
+                $shortcut = $cleanShortcut !== '' ? $cleanShortcut : null;
+            }
 
             $locks_enabled = isset($cur['locks_enabled']) ? (int)$cur['locks_enabled'] : 1;
             if (array_key_exists('locks_enabled', $input)) {
@@ -1073,16 +1089,19 @@ if ($action === 'save_album') {
                 if ($free_track_2 === '') $free_track_2 = null;
             }
 
-            $stmt = $pdo->prepare("UPDATE albums SET title = ?, artist = ?, description = ?, order_num = ?, cover = ?, locks_enabled = ?, admin_locks_enabled = ?, is_hidden = ?, guid_24h = ?, guid_unlimited = ?, free_track_1 = ?, free_track_2 = ? WHERE id = ?");
-            $stmt->execute([$title, $artist, $description, $order_num, $cover, $locks_enabled, $admin_locks_enabled, $is_hidden, $guid_24h, $guid_unlimited, $free_track_1, $free_track_2, $id]);
+            $stmt = $pdo->prepare("UPDATE albums SET title = ?, artist = ?, description = ?, order_num = ?, cover = ?, shortcut = ?, locks_enabled = ?, admin_locks_enabled = ?, is_hidden = ?, guid_24h = ?, guid_unlimited = ?, free_track_1 = ?, free_track_2 = ? WHERE id = ?");
+            $stmt->execute([$title, $artist, $description, $order_num, $cover, $shortcut, $locks_enabled, $admin_locks_enabled, $is_hidden, $guid_24h, $guid_unlimited, $free_track_1, $free_track_2, $id]);
             echo json_encode(["success" => true, "id" => $id, "message" => "Album bijgewerkt."]);
         } else {
             // Nieuwe muziekalbums staan standaard OPEN voor bezoekers (locks_enabled = 0); alleen expliciet aanzetten voor boeken met QR-sloten
+            $rawShortcut = strtolower(ltrim(trim((string)($input['shortcut'] ?? '')), '/'));
+            $cleanShortcut = preg_replace('/[^a-z0-9\-_]/', '', str_replace(' ', '-', $rawShortcut));
+            $shortcut = $cleanShortcut !== '' ? $cleanShortcut : null;
             $locks_enabled = array_key_exists('locks_enabled', $input) ? (((int)$input['locks_enabled'] || $input['locks_enabled'] === true) ? 1 : 0) : 0;
             $admin_locks_enabled = array_key_exists('admin_locks_enabled', $input) ? (((int)$input['admin_locks_enabled'] || $input['admin_locks_enabled'] === true) ? 1 : 0) : 0;
             $is_hidden = array_key_exists('is_hidden', $input) ? (((int)$input['is_hidden'] || $input['is_hidden'] === true) ? 1 : 0) : 0;
-            $stmt = $pdo->prepare("INSERT INTO albums (title, artist, description, order_num, cover, locks_enabled, admin_locks_enabled, is_hidden, locks_migrated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)");
-            $stmt->execute([$title, $artist, $description, $order_num, $cover, $locks_enabled, $admin_locks_enabled, $is_hidden]);
+            $stmt = $pdo->prepare("INSERT INTO albums (title, artist, description, order_num, cover, shortcut, locks_enabled, admin_locks_enabled, is_hidden, locks_migrated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+            $stmt->execute([$title, $artist, $description, $order_num, $cover, $shortcut, $locks_enabled, $admin_locks_enabled, $is_hidden]);
             echo json_encode(["success" => true, "id" => $pdo->lastInsertId(), "message" => "Album toegevoegd."]);
         }
     } catch (PDOException $e) {
