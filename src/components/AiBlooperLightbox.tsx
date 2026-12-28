@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, Heart, Mouse, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Hand, Heart, Mouse, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AiBlooperItem } from '../lib/aiBloopers';
 
 interface AiBlooperLightboxProps {
@@ -46,8 +46,19 @@ export function AiBlooperLightbox({
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [isTouchDevice, setIsTouchDevice] = useState(false);
+
   const dragStartRef = useRef<{ x: number; y: number; origX: number; origY: number } | null>(null);
+  const pinchStartRef = useRef<{ dist: number; startScale: number } | null>(null);
+  const lastTapRef = useRef<number>(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    setIsTouchDevice(Boolean(coarse || hasTouch));
+  }, []);
 
   const resetZoom = () => {
     setScale(1);
@@ -91,7 +102,6 @@ export function AiBlooperLightbox({
       return;
     }
 
-    // Zoom naar de muispositie toe
     const rect = containerRef.current?.getBoundingClientRect();
     if (rect) {
       const cx = e.clientX - (rect.left + rect.width / 2);
@@ -131,6 +141,69 @@ export function AiBlooperLightbox({
     dragStartRef.current = null;
   };
 
+  const getTouchDist = (t1: React.Touch, t2: React.Touch) =>
+    Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLImageElement>) => {
+    e.stopPropagation();
+    if (e.touches.length === 2) {
+      dragStartRef.current = null;
+      setIsDragging(false);
+      pinchStartRef.current = {
+        dist: getTouchDist(e.touches[0], e.touches[1]),
+        startScale: scale,
+      };
+    } else if (e.touches.length === 1) {
+      const now = Date.now();
+      if (now - lastTapRef.current < 280) {
+        lastTapRef.current = 0;
+        if (scale > 1) resetZoom();
+        else setScale(2.5);
+        return;
+      }
+      lastTapRef.current = now;
+
+      if (scale > 1) {
+        setIsDragging(true);
+        dragStartRef.current = {
+          x: e.touches[0].clientX,
+          y: e.touches[0].clientY,
+          origX: offset.x,
+          origY: offset.y,
+        };
+      }
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLImageElement>) => {
+    if (e.touches.length === 2 && pinchStartRef.current) {
+      const dist = getTouchDist(e.touches[0], e.touches[1]);
+      const nextScale = Math.min(
+        5,
+        Math.max(1, pinchStartRef.current.startScale * (dist / Math.max(1, pinchStartRef.current.dist)))
+      );
+      if (nextScale <= 1.02) {
+        resetZoom();
+      } else {
+        setScale(nextScale);
+      }
+    } else if (e.touches.length === 1 && dragStartRef.current && scale > 1) {
+      setOffset({
+        x: dragStartRef.current.origX + (e.touches[0].clientX - dragStartRef.current.x),
+        y: dragStartRef.current.origY + (e.touches[0].clientY - dragStartRef.current.y),
+      });
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLImageElement>) => {
+    if (e.touches.length < 2) {
+      pinchStartRef.current = null;
+    }
+    if (e.touches.length === 0) {
+      stopDragging();
+    }
+  };
+
   if (activeIndex === null || !items[activeIndex]) return null;
   const activeItem = items[activeIndex];
 
@@ -144,12 +217,13 @@ export function AiBlooperLightbox({
       onMouseMove={handleMouseMove}
       onMouseUp={stopDragging}
       onMouseLeave={stopDragging}
+      style={{ touchAction: 'none' }}
       className="fixed inset-0 z-[120] bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-hidden select-none"
     >
-      {/* Top-right controls: Zoom + Download + Close */}
+      {/* Top-right controls: Zoom + Like + Download + Close */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 flex items-center gap-2"
+        className="absolute top-3 right-3 sm:top-5 sm:right-5 z-20 flex flex-wrap items-center justify-end gap-2"
       >
         <div className="flex items-center gap-1 bg-white/10 rounded-full px-1.5 py-1">
           <button
@@ -261,25 +335,40 @@ export function AiBlooperLightbox({
           else setScale(2.5);
         }}
         onMouseDown={handleMouseDown}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
         style={{
+          touchAction: 'none',
           transform: `translate(${offset.x}px, ${offset.y}px) scale(${scale})`,
-          transition: isDragging ? 'none' : 'transform 120ms ease-out',
+          transition: isDragging || pinchStartRef.current ? 'none' : 'transform 120ms ease-out',
         }}
-        className={`max-w-[96vw] max-h-[90vh] w-auto h-auto object-contain shadow-2xl select-none ${
+        className={`max-w-[96vw] max-h-[86vh] w-auto h-auto object-contain shadow-2xl select-none ${
           scale > 1 ? (isDragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
         }`}
         referrerPolicy="no-referrer"
       />
 
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2.5 max-w-[92vw]">
+      <div className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-2 max-w-[94vw]">
         <span className="text-xs font-mono text-white/85 bg-black/80 border border-white/15 px-3.5 py-1.5 rounded-full shadow-lg">
           {activeIndex + 1} / {items.length}
         </span>
-        <span className="hidden sm:inline-flex items-center gap-2 text-xs font-medium text-earth-gold bg-black/85 border border-earth-gold/45 px-4 py-1.5 rounded-full shadow-lg">
-          <Mouse className="w-3.5 h-3.5 shrink-0" />
-          {scale > 1
-            ? 'Sleep om te verplaatsen • Muiswiel om in/uit te zoomen'
-            : 'Tip: gebruik je muiswiel om in en uit te zoomen'}
+        <span className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-medium text-earth-gold bg-black/85 border border-earth-gold/45 px-3.5 py-1.5 rounded-full shadow-lg text-center">
+          {isTouchDevice ? (
+            <>
+              <Hand className="w-3.5 h-3.5 shrink-0" />
+              {scale > 1
+                ? 'Sleep met 1 vinger • Spreid 2 vingers om te zoomen'
+                : 'Tip: spreid 2 vingers (of dubbeltik) om in te zoomen'}
+            </>
+          ) : (
+            <>
+              <Mouse className="w-3.5 h-3.5 shrink-0" />
+              {scale > 1
+                ? 'Sleep om te verplaatsen • Muiswiel om in/uit te zoomen'
+                : 'Tip: gebruik je muiswiel om in en uit te zoomen'}
+            </>
+          )}
         </span>
       </div>
     </div>
