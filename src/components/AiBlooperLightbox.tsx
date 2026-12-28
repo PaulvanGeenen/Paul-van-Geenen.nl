@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Heart, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AiBlooperItem } from '../lib/aiBloopers';
 
 interface AiBlooperLightboxProps {
   items: AiBlooperItem[];
   activeIndex: number | null;
   onChangeIndex: (index: number | null) => void;
+  likedIds?: Set<number>;
+  onToggleLike?: (item: AiBlooperItem) => void;
 }
 
 export async function downloadAiBlooperImage(item: AiBlooperItem): Promise<void> {
@@ -38,6 +40,8 @@ export function AiBlooperLightbox({
   items,
   activeIndex,
   onChangeIndex,
+  likedIds,
+  onToggleLike,
 }: AiBlooperLightboxProps) {
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -182,6 +186,22 @@ export function AiBlooperLightbox({
             </button>
           )}
         </div>
+
+        {onToggleLike && (
+          <button
+            type="button"
+            onClick={() => onToggleLike(activeItem)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold shadow-lg transition-all cursor-pointer ${
+              likedIds?.has(activeItem.id)
+                ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                : 'bg-white/10 hover:bg-white/20 text-white'
+            }`}
+            title="Vind ik leuk"
+          >
+            <Heart className={`w-4 h-4 ${likedIds?.has(activeItem.id) ? 'fill-current' : ''}`} />
+            <span>{activeItem.likes ?? 0}</span>
+          </button>
+        )}
 
         <button
           type="button"

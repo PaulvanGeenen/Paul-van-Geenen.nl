@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Download, Eye, Loader2 } from 'lucide-react';
-import { AiBlooperItem, fetchAiBloopers, markAiBloopersSeen } from '../lib/aiBloopers';
+import { AlertTriangle, ArrowLeft, Download, Eye, Heart, Loader2 } from 'lucide-react';
+import { AiBlooperItem, fetchAiBloopers, getLikedAiBlooperIds, markAiBloopersSeen, toggleAiBlooperLike } from '../lib/aiBloopers';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 export function AiBloopersGallery() {
@@ -9,6 +9,30 @@ export function AiBloopersGallery() {
   const [loading, setLoading] = useState(true);
   const [acceptedWarning, setAcceptedWarning] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [likedIds, setLikedIds] = useState<Set<number>>(() => getLikedAiBlooperIds());
+
+  const handleToggleLike = async (target: AiBlooperItem) => {
+    const wasLiked = likedIds.has(target.id);
+    setLikedIds((prev) => {
+      const next = new Set(prev);
+      if (wasLiked) next.delete(target.id);
+      else next.add(target.id);
+      return next;
+    });
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === target.id
+          ? { ...it, likes: Math.max(0, (it.likes ?? 0) + (wasLiked ? -1 : 1)) }
+          : it
+      )
+    );
+    const res = await toggleAiBlooperLike(target.id);
+    if (res.likes !== null) {
+      setItems((prev) =>
+        prev.map((it) => (it.id === target.id ? { ...it, likes: res.likes! } : it))
+      );
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -105,6 +129,22 @@ export function AiBloopersGallery() {
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
+                    handleToggleLike(item);
+                  }}
+                  title="Vind ik leuk"
+                  className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md transition-all cursor-pointer ${
+                    likedIds.has(item.id)
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-black/75 hover:bg-black/90 text-white/90'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${likedIds.has(item.id) ? 'fill-current' : ''}`} />
+                  <span>{item.likes ?? 0}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
                     downloadAiBlooperImage(item);
                   }}
                   title="Afbeelding downloaden"
@@ -122,6 +162,8 @@ export function AiBloopersGallery() {
         items={items}
         activeIndex={lightboxIdx}
         onChangeIndex={setLightboxIdx}
+        likedIds={likedIds}
+        onToggleLike={handleToggleLike}
       />
     </div>
   );

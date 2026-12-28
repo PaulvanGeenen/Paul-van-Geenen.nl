@@ -2,6 +2,7 @@ export interface AiBlooperItem {
   id: number;
   filename: string;
   url: string;
+  likes?: number;
   created_at?: string;
 }
 
@@ -147,6 +148,51 @@ export async function deleteAiBloopers(ids: number[]): Promise<boolean> {
 
 const LAST_SEEN_AT_KEY = 'pv_ai_bloopers_last_seen_at';
 const LAST_SEEN_ID_KEY = 'pv_ai_bloopers_last_seen_id';
+const LIKED_IDS_KEY = 'pv_ai_bloopers_liked_ids';
+
+export function getLikedAiBlooperIds(): Set<number> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(LIKED_IDS_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.map((n) => Number(n)).filter((n) => n > 0)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export async function toggleAiBlooperLike(
+  id: number
+): Promise<{ liked: boolean; likes: number | null }> {
+  const likedSet = getLikedAiBlooperIds();
+  const wasLiked = likedSet.has(id);
+  const nextLiked = !wasLiked;
+
+  if (nextLiked) likedSet.add(id);
+  else likedSet.delete(id);
+
+  try {
+    localStorage.setItem(LIKED_IDS_KEY, JSON.stringify(Array.from(likedSet)));
+  } catch {}
+
+  const delta = nextLiked ? 1 : -1;
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=like`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, delta }),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success && typeof json.likes === 'number') {
+        return { liked: nextLiked, likes: json.likes };
+      }
+    } catch {}
+  }
+  return { liked: nextLiked, likes: null };
+}
 
 function parseItemMs(createdAt?: string): number {
   if (!createdAt) return 0;

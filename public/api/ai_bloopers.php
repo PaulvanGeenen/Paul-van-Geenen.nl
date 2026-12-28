@@ -57,9 +57,14 @@ $pdo->exec("
         id INT AUTO_INCREMENT PRIMARY KEY,
         filename VARCHAR(255) NOT NULL UNIQUE,
         url VARCHAR(500) NOT NULL,
+        likes INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 ");
+
+try {
+    $pdo->exec("ALTER TABLE ai_bloopers ADD COLUMN likes INT NOT NULL DEFAULT 0");
+} catch (PDOException $e) {}
 
 $uploadDir = __DIR__ . '/../images/ai-bloopers';
 if (!is_dir($uploadDir)) {
@@ -101,12 +106,14 @@ if ($action === 'list' || ($action === '' && $_SERVER['REQUEST_METHOD'] === 'GET
         }
     }
 
-    $rows = $pdo->query("SELECT id, filename, url, created_at FROM ai_bloopers ORDER BY id DESC")->fetchAll();
+    $rows = $pdo->query("SELECT id, filename, url, likes, created_at FROM ai_bloopers ORDER BY id DESC")->fetchAll();
     // Filter records waarvan het bestand niet meer bestaat
     $valid = [];
     foreach ($rows as $row) {
         $path = $uploadDir . '/' . $row['filename'];
         if (is_file($path)) {
+            $row['id'] = (int)$row['id'];
+            $row['likes'] = (int)($row['likes'] ?? 0);
             $valid[] = $row;
         } else {
             $del = $pdo->prepare("DELETE FROM ai_bloopers WHERE id = ?");
@@ -169,6 +176,7 @@ if ($action === 'upload') {
                 'id' => (int)$pdo->lastInsertId(),
                 'filename' => $uniqueName,
                 'url' => $url,
+                'likes' => 0,
                 'created_at' => date('Y-m-d H:i:s'),
             ];
         }
@@ -190,6 +198,7 @@ if ($action === 'upload') {
                         'id' => (int)$pdo->lastInsertId(),
                         'filename' => $uniqueName,
                         'url' => $url,
+                        'likes' => 0,
                         'created_at' => date('Y-m-d H:i:s'),
                     ];
                 }
@@ -201,6 +210,32 @@ if ($action === 'upload') {
         'success' => count($saved) > 0,
         'items' => $saved,
         'errors' => $errors,
+    ]);
+    exit;
+}
+
+if ($action === 'like') {
+    $id = is_array($jsonBody) ? (int)($jsonBody['id'] ?? 0) : 0;
+    $delta = is_array($jsonBody) ? (int)($jsonBody['delta'] ?? 1) : 1;
+    $delta = $delta >= 0 ? 1 : -1;
+
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Geen geldig id opgegeven']);
+        exit;
+    }
+
+    $stmt = $pdo->prepare("UPDATE ai_bloopers SET likes = GREATEST(0, likes + ?) WHERE id = ?");
+    $stmt->execute([$delta, $id]);
+
+    $sel = $pdo->prepare("SELECT likes FROM ai_bloopers WHERE id = ?");
+    $sel->execute([$id]);
+    $row = $sel->fetch();
+
+    echo json_encode([
+        'success' => (bool)$row,
+        'id' => $id,
+        'likes' => $row ? (int)$row['likes'] : 0,
     ]);
     exit;
 }

@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ECHO_CHAPTERS, BOOKS } from '../data/books';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye, Download, Bell } from 'lucide-react';
-import { AiBlooperItem, fetchAiBloopers, getNewAiBloopersCount, markAiBloopersSeen } from '../lib/aiBloopers';
+import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye, Download, Bell, Heart } from 'lucide-react';
+import { AiBlooperItem, fetchAiBloopers, getLikedAiBlooperIds, getNewAiBloopersCount, markAiBloopersSeen, toggleAiBlooperLike } from '../lib/aiBloopers';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 import { useAudio } from '../context/AudioContext';
@@ -717,6 +717,30 @@ export function Echo() {
   const [newAiBloopersCount, setNewAiBloopersCount] = useState(0);
   const [showAiBloopersPreview, setShowAiBloopersPreview] = useState(false);
   const [aiLightboxIdx, setAiLightboxIdx] = useState<number | null>(null);
+  const [likedBlooperIds, setLikedBlooperIds] = useState<Set<number>>(() => getLikedAiBlooperIds());
+
+  const handleToggleBlooperLike = async (target: AiBlooperItem) => {
+    const wasLiked = likedBlooperIds.has(target.id);
+    setLikedBlooperIds((prev) => {
+      const next = new Set(prev);
+      if (wasLiked) next.delete(target.id);
+      else next.add(target.id);
+      return next;
+    });
+    setAiBloopers((prev) =>
+      prev.map((it) =>
+        it.id === target.id
+          ? { ...it, likes: Math.max(0, (it.likes ?? 0) + (wasLiked ? -1 : 1)) }
+          : it
+      )
+    );
+    const res = await toggleAiBlooperLike(target.id);
+    if (res.likes !== null) {
+      setAiBloopers((prev) =>
+        prev.map((it) => (it.id === target.id ? { ...it, likes: res.likes! } : it))
+      );
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -1086,6 +1110,22 @@ export function Echo() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          handleToggleBlooperLike(item);
+                        }}
+                        title="Vind ik leuk"
+                        className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md transition-all cursor-pointer ${
+                          likedBlooperIds.has(item.id)
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-black/75 hover:bg-black/90 text-white/90'
+                        }`}
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${likedBlooperIds.has(item.id) ? 'fill-current' : ''}`} />
+                        <span>{item.likes ?? 0}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           downloadAiBlooperImage(item);
                         }}
                         title="Afbeelding downloaden"
@@ -1118,6 +1158,8 @@ export function Echo() {
         items={aiBloopers}
         activeIndex={aiLightboxIdx}
         onChangeIndex={setAiLightboxIdx}
+        likedIds={likedBlooperIds}
+        onToggleLike={handleToggleBlooperLike}
       />
     </div>
   );
