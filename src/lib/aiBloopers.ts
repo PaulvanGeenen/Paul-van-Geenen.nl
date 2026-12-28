@@ -6,6 +6,15 @@ export interface AiBlooperItem {
   created_at?: string;
 }
 
+export interface AiBlooperAudioTrack {
+  id: number;
+  filename: string;
+  title: string;
+  url: string;
+  sort_order: number;
+  created_at?: string;
+}
+
 const API_URLS = [
   '/api/ai_bloopers.php',
   'https://paulvangeenen.nl/api/ai_bloopers.php',
@@ -237,4 +246,82 @@ export function markAiBloopersSeen(items: AiBlooperItem[]): void {
       localStorage.setItem(LAST_SEEN_ID_KEY, String(maxId));
     }
   } catch {}
+}
+
+export async function fetchAiBlooperAudio(): Promise<AiBlooperAudioTrack[]> {
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=audio_list`);
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.tracks)) {
+        return json.tracks;
+      }
+    } catch {}
+  }
+  return [];
+}
+
+export async function uploadAiBlooperAudio(
+  files: File[]
+): Promise<{ tracks: AiBlooperAudioTrack[]; errors: string[] }> {
+  const uploaded: AiBlooperAudioTrack[] = [];
+  const errors: string[] = [];
+
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append('audios[]', file);
+    let ok = false;
+    for (const base of API_URLS) {
+      try {
+        const res = await fetch(`${base}?action=audio_upload`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        if (Array.isArray(json?.tracks)) uploaded.push(...json.tracks);
+        if (Array.isArray(json?.errors)) errors.push(...json.errors);
+        ok = true;
+        break;
+      } catch {}
+    }
+    if (!ok) {
+      errors.push(`${file.name}: upload mislukt`);
+    }
+  }
+  return { tracks: uploaded, errors };
+}
+
+export async function reorderAiBlooperAudio(ids: number[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=audio_reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success) return true;
+    } catch {}
+  }
+  return false;
+}
+
+export async function deleteAiBlooperAudio(id: number): Promise<boolean> {
+  for (const base of API_URLS) {
+    try {
+      const res = await fetch(`${base}?action=audio_delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      if (json?.success) return true;
+    } catch {}
+  }
+  return false;
 }

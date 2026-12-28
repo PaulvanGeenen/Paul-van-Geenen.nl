@@ -1,24 +1,35 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   Check,
   ExternalLink,
   Images,
   Loader2,
+  Music,
   RefreshCw,
   Trash2,
   Upload,
 } from 'lucide-react';
 import {
+  AiBlooperAudioTrack,
   AiBlooperItem,
+  deleteAiBlooperAudio,
   deleteAiBloopers,
+  fetchAiBlooperAudio,
   fetchAiBloopers,
+  reorderAiBlooperAudio,
+  uploadAiBlooperAudio,
   uploadAiBlooperFiles,
 } from '../lib/aiBloopers';
 
 export function AiBloopersManager() {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const audioInputRef = useRef<HTMLInputElement | null>(null);
   const [items, setItems] = useState<AiBlooperItem[]>([]);
+  const [audioTracks, setAudioTracks] = useState<AiBlooperAudioTrack[]>([]);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
@@ -28,8 +39,9 @@ export function AiBloopersManager() {
 
   const load = async () => {
     setLoading(true);
-    const list = await fetchAiBloopers();
+    const [list, tracks] = await Promise.all([fetchAiBloopers(), fetchAiBlooperAudio()]);
     setItems(list);
+    setAudioTracks(tracks);
     setSelectedIds(new Set());
     setLoading(false);
   };
@@ -101,6 +113,46 @@ export function AiBloopersManager() {
         next.delete(id);
         return next;
       });
+    }
+  };
+
+  const handleAudioFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || uploadingAudio) return;
+    const files = Array.from(fileList).filter(
+      (f) => f.type.startsWith('audio/') || /\.(mp3|m4a|ogg|wav)$/i.test(f.name)
+    );
+    if (files.length === 0) {
+      setStatusMsg('Geen geldige audiobestanden geselecteerd.');
+      return;
+    }
+    setUploadingAudio(true);
+    setStatusMsg(null);
+    const { tracks, errors } = await uploadAiBlooperAudio(files);
+    if (tracks.length > 0) {
+      setAudioTracks((prev) => [...prev, ...tracks]);
+    }
+    if (errors.length > 0) {
+      setStatusMsg(`${tracks.length} MP3('s) geüpload, ${errors.length} mislukt: ${errors[0]}`);
+    } else {
+      setStatusMsg(`${tracks.length} audiobestand(en) toegevoegd aan de galerij-afspeellijst.`);
+    }
+    setUploadingAudio(false);
+  };
+
+  const handleMoveAudio = async (index: number, dir: -1 | 1) => {
+    const targetIdx = index + dir;
+    if (targetIdx < 0 || targetIdx >= audioTracks.length) return;
+    const next = [...audioTracks];
+    const [moved] = next.splice(index, 1);
+    next.splice(targetIdx, 0, moved);
+    setAudioTracks(next);
+    await reorderAiBlooperAudio(next.map((t) => t.id));
+  };
+
+  const handleDeleteAudio = async (id: number) => {
+    const ok = await deleteAiBlooperAudio(id);
+    if (ok) {
+      setAudioTracks((prev) => prev.filter((t) => t.id !== id));
     }
   };
 
@@ -210,6 +262,99 @@ export function AiBloopersManager() {
           {statusMsg}
         </div>
       )}
+
+      {/* Achtergrondmuziek MP3-afspeellijst */}
+      <div className="bg-black/35 border border-white/10 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-serif font-bold text-white flex items-center gap-2">
+              <Music className="w-4 h-4 text-earth-gold" />
+              Achtergrondmuziek voor de Galerij ({audioTracks.length})
+            </h4>
+            <p className="text-[11px] text-earth-light/60 mt-0.5">
+              Speelt automatisch achter elkaar met vloeiende overloop (en herhaalt aan het einde) zodra bezoekers de volledige galerij openen.
+            </p>
+          </div>
+          <div>
+            <input
+              ref={audioInputRef}
+              type="file"
+              multiple
+              accept="audio/*,.mp3,.m4a,.ogg,.wav"
+              onChange={(e) => {
+                handleAudioFiles(e.target.files);
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={uploadingAudio}
+              onClick={() => audioInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-earth-gold hover:bg-amber-400 text-black transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {uploadingAudio ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              <span>{uploadingAudio ? 'Uploaden…' : "MP3's toevoegen"}</span>
+            </button>
+          </div>
+        </div>
+
+        {audioTracks.length === 0 ? (
+          <div className="text-xs text-earth-light/45 py-4 text-center border border-dashed border-white/10 rounded-xl">
+            Nog geen achtergrondmuziek geüpload. Klik op &ldquo;MP3&apos;s toevoegen&rdquo; om nummers te plaatsen.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {audioTracks.map((trk, idx) => (
+              <div
+                key={trk.id}
+                className="flex flex-col sm:flex-row sm:items-center gap-3 bg-[#181818] border border-white/10 rounded-xl p-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="w-6 h-6 rounded-full bg-earth-gold/15 text-earth-gold text-[11px] font-mono font-bold flex items-center justify-center shrink-0">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold text-white truncate">{trk.title}</div>
+                    <div className="text-[10px] text-earth-light/45 font-mono truncate">{trk.filename}</div>
+                  </div>
+                </div>
+
+                <audio src={trk.url} controls className="h-8 w-full sm:w-56 shrink-0" />
+
+                <div className="flex items-center gap-1 shrink-0 justify-end">
+                  <button
+                    type="button"
+                    disabled={idx === 0}
+                    onClick={() => handleMoveAudio(idx, -1)}
+                    title="Omhoog"
+                    className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 disabled:opacity-25 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={idx === audioTracks.length - 1}
+                    onClick={() => handleMoveAudio(idx, 1)}
+                    title="Omlaag"
+                    className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 disabled:opacity-25 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAudio(trk.id)}
+                    title="Verwijderen"
+                    className="w-7 h-7 rounded-lg bg-red-500/15 hover:bg-red-500/30 text-red-300 flex items-center justify-center cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">

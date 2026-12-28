@@ -66,11 +66,28 @@ try {
     $pdo->exec("ALTER TABLE ai_bloopers ADD COLUMN likes INT NOT NULL DEFAULT 0");
 } catch (PDOException $e) {}
 
+$pdo->exec("
+    CREATE TABLE IF NOT EXISTS ai_bloopers_audio (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        filename VARCHAR(255) NOT NULL UNIQUE,
+        title VARCHAR(255) NOT NULL,
+        url VARCHAR(500) NOT NULL,
+        sort_order INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+");
+
 $uploadDir = __DIR__ . '/../images/ai-bloopers';
 if (!is_dir($uploadDir)) {
     @mkdir($uploadDir, 0755, true);
 }
 $uploadDir = realpath($uploadDir) ?: $uploadDir;
+
+$audioUploadDir = __DIR__ . '/../audio/ai-bloopers';
+if (!is_dir($audioUploadDir)) {
+    @mkdir($audioUploadDir, 0755, true);
+}
+$audioUploadDir = realpath($audioUploadDir) ?: $audioUploadDir;
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
 $rawInput = file_get_contents('php://input');
@@ -89,6 +106,11 @@ function sanitizeImageFilename(string $raw): string {
 function isAllowedImageExt(string $filename): bool {
     $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
     return in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif'], true);
+}
+
+function isAllowedAudioExt(string $filename): bool {
+    $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+    return in_array($ext, ['mp3', 'm4a', 'ogg', 'wav'], true);
 }
 
 if ($action === 'list' || ($action === '' && $_SERVER['REQUEST_METHOD'] === 'GET')) {
@@ -273,6 +295,148 @@ if ($action === 'delete') {
     }
 
     echo json_encode(['success' => true, 'deleted' => $deleted]);
+    exit;
+}
+
+if ($action === 'audio_list') {
+    if (is_dir($audioUploadDir)) {
+        $files = @scandir($audioUploadDir) ?: [];
+        $maxOrder = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM ai_bloopers_audio")->fetchColumn();
+        foreach ($files as $f) {
+            if ($f === '.' || $f === '..' || !isAllowedAudioExt($f)) continue;
+            $full = $audioUploadDir . '/' . $f;
+            if (!is_file($full)) continue;
+            $chk = $pdo->prepare("SELECT id FROM ai_bloopers_audio WHERE filename = ?");
+            $chk->execute([$f]);
+            if (!$chk->fetch()) {
+                $maxOrder++;
+                $title = pathinfo($f, PATHINFO_FILENAME);
+                $url = '/audio/ai-bloopers/' . rawurlencode($f);
+                $ins = $pdo->prepare("INSERT IGNORE INTO ai_bloopers_audio (filename, title, url, sort_order) VALUES (?, ?, ?, ?)");
+                $ins->execute([$f, $title, $url, $maxOrder]);
+            }
+        }
+    }
+
+    $rows = $pdo->query("SELECT id, filename, title, url, sort_order, created_at FROM ai_bloopers_audio ORDER BY sort_order ASC, id ASC")->fetchAll();
+    $valid = [];
+    foreach ($rows as $row) {
+        if (is_file($audioUploadDir . '/' . $row['filename'])) {
+            $row['id'] = (int)$row['id'];
+            $row['sort_order'] = (int)$row['sort_order'];
+            $valid[] = $row;
+        } else {
+            $del = $pdo->prepare("DELETE FROM ai_bloopers_audio WHERE id = ?");
+            $del->execute([$row['id']]);
+        }
+    }
+    echo json_encode(['success' => true, 'tracks' => $valid]);
+    exit;
+}
+
+if ($action === 'audio_upload') {
+    $saved = [];
+    $errors = [];
+    $maxOrder = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), 0) FROM ai_bloopers_audio")->fetchColumn();
+
+    $fileGroups = [];
+    if (isset($_FILES['audios'])) {
+        $f = $_FILES['audios'];
+        if (is_array($f['name'])) {
+            for ($i = 0; $i < count($f['name']); $i++) {
+                $fileGroups[] = [
+                    'name' => $f['name'][$i],
+                    'tmp_name' => $f['tmp_name'][$i],
+                    'error' => $f['error'][$i],
+                ];
+            }
+        } else {
+            $fileGroups[] = $f;
+        }
+    } elseif (isset($_FILES['audio'])) {
+        $fileGroups[] = $_FILES['audio'];
+    }
+
+    foreach ($fileGroups as $fg) {
+        if (($fg['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            $errors[] = ($fg['name'] ?? 'bestand') . ': uploadfout';
+            continue;
+        }
+        $rawName = (string)$fg['name'];
+        $displayTitle = trim(pathinfo($rawName, PATHINFO_FILENAME)) ?: 'Track';
+        $origName = sanitizeImageFilename($rawName);
+        if (!isAllowedAudioExt($origName)) {
+            $errors[] = $origName . ': alleen MP3/M4A/OGG/WAV toegestaan';
+            continue;
+        }
+        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+        $stem = pathinfo($origName, PATHINFO_FILENAME);
+        $uniqueName = date('Ymd_His') . '_' . substr(bin2hex(random_bytes(4)), 0, 8) . '_' . substr($stem, 0, 50) . '.' . $ext;
+        $dest = $audioUploadDir . '/' . $uniqueName;
+
+        if (!move_uploaded_file($fg['tmp_name'], $dest)) {
+            $errors[] = $origName . ': opslaan mislukt';
+            continue;
+        }
+
+        $maxOrder++;
+        $url = '/audio/ai-bloopers/' . rawurlencode($uniqueName);
+        $stmt = $pdo->prepare("INSERT INTO ai_bloopers_audio (filename, title, url, sort_order) VALUES (?, ?, ?, ?)");
+        $stmt->execute([$uniqueName, $displayTitle, $url, $maxOrder]);
+        $saved[] = [
+            'id' => (int)$pdo->lastInsertId(),
+            'filename' => $uniqueName,
+            'title' => $displayTitle,
+            'url' => $url,
+            'sort_order' => $maxOrder,
+            'created_at' => date('Y-m-d H:i:s'),
+        ];
+    }
+
+    echo json_encode([
+        'success' => count($saved) > 0,
+        'tracks' => $saved,
+        'errors' => $errors,
+    ]);
+    exit;
+}
+
+if ($action === 'audio_reorder') {
+    $ids = is_array($jsonBody) && !empty($jsonBody['ids']) && is_array($jsonBody['ids'])
+        ? array_map('intval', $jsonBody['ids'])
+        : [];
+    if (empty($ids)) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Geen volgorde opgegeven']);
+        exit;
+    }
+    $stmt = $pdo->prepare("UPDATE ai_bloopers_audio SET sort_order = ? WHERE id = ?");
+    foreach ($ids as $idx => $id) {
+        $stmt->execute([$idx + 1, $id]);
+    }
+    echo json_encode(['success' => true]);
+    exit;
+}
+
+if ($action === 'audio_delete') {
+    $id = is_array($jsonBody) ? (int)($jsonBody['id'] ?? 0) : 0;
+    if ($id <= 0) {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'Geen id opgegeven']);
+        exit;
+    }
+    $stmt = $pdo->prepare("SELECT filename FROM ai_bloopers_audio WHERE id = ?");
+    $stmt->execute([$id]);
+    $row = $stmt->fetch();
+    if ($row) {
+        $path = $audioUploadDir . '/' . $row['filename'];
+        if (is_file($path)) {
+            @unlink($path);
+        }
+        $del = $pdo->prepare("DELETE FROM ai_bloopers_audio WHERE id = ?");
+        $del->execute([$id]);
+    }
+    echo json_encode(['success' => true]);
     exit;
 }
 

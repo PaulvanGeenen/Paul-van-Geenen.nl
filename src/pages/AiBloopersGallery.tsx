@@ -1,15 +1,241 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Download, Eye, Heart, Loader2 } from 'lucide-react';
-import { AiBlooperItem, fetchAiBloopers, getLikedAiBlooperIds, markAiBloopersSeen, toggleAiBlooperLike } from '../lib/aiBloopers';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Download,
+  Eye,
+  Heart,
+  Loader2,
+  Music,
+  Pause,
+  Play,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import {
+  AiBlooperAudioTrack,
+  AiBlooperItem,
+  fetchAiBlooperAudio,
+  fetchAiBloopers,
+  getLikedAiBlooperIds,
+  markAiBloopersSeen,
+  toggleAiBlooperLike,
+} from '../lib/aiBloopers';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
+import { useAudio } from '../context/AudioContext';
+
+const CROSSFADE_SEC = 2.5;
 
 export function AiBloopersGallery() {
+  const { reportVideoAudioStatus } = useAudio();
+
   const [items, setItems] = useState<AiBlooperItem[]>([]);
+  const [audioTracks, setAudioTracks] = useState<AiBlooperAudioTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [acceptedWarning, setAcceptedWarning] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [likedIds, setLikedIds] = useState<Set<number>>(() => getLikedAiBlooperIds());
+
+  // Crossfading dual-deck playlist state
+  const [currentTrackIdx, setCurrentTrackIdx] = useState(0);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [isAudioMuted, setIsAudioMuted] = useState(false);
+
+  const deckARef = useRef<HTMLAudioElement | null>(null);
+  const deckBRef = useRef<HTMLAudioElement | null>(null);
+  const activeDeckRef = useRef<'A' | 'B'>('A');
+  const currentIdxRef = useRef(0);
+  const crossfadingRef = useRef(false);
+  const fadeTimersRef = useRef<WeakMap<HTMLAudioElement, number>>(new WeakMap());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      const [list, tracks] = await Promise.all([fetchAiBloopers(), fetchAiBlooperAudio()]);
+      if (!cancelled) {
+        setItems(list);
+        setAudioTracks(tracks);
+        setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Onderdruk globale site-ambient audio zolang de galerij-afspeellijst actief is
+  useEffect(() => {
+    reportVideoAudioStatus(isAudioPlaying);
+    return () => {
+      reportVideoAudioStatus(false);
+    };
+  }, [isAudioPlaying, reportVideoAudioStatus]);
+
+  // Cleanup audio bij verlaten van de pagina
+  useEffect(() => {
+    return () => {
+      [deckARef.current, deckBRef.current].forEach((el) => {
+        if (!el) return;
+        const t = fadeTimersRef.current.get(el);
+        if (t) window.clearInterval(t);
+        try {
+          el.pause();
+          el.src = '';
+        } catch {}
+      });
+    };
+  }, []);
+
+  const fadeAudio = (
+    el: HTMLAudioElement,
+    from: number,
+    to: number,
+    durationMs: number,
+    onDone?: () => void
+  ) => {
+    const prevTimer = fadeTimersRef.current.get(el);
+    if (prevTimer) window.clearInterval(prevTimer);
+
+    const steps = 20;
+    const stepMs = Math.max(20, Math.round(durationMs / steps));
+    let step = 0;
+    try {
+      el.volume = Math.max(0, Math.min(1, from));
+    } catch {}
+
+    const timer = window.setInterval(() => {
+      step++;
+      const progress = Math.min(1, step / steps);
+      const nextVol = from + (to - from) * progress;
+      try {
+        el.volume = Math.max(0, Math.min(1, nextVol));
+      } catch {}
+      if (progress >= 1) {
+        window.clearInterval(timer);
+        fadeTimersRef.current.delete(el);
+        onDone?.();
+      }
+    }, stepMs);
+    fadeTimersRef.current.set(el, timer);
+  };
+
+  const startTrackOnDeck = (
+    trackIdx: number,
+    fadeInMs = 1500,
+    fadeOutCurrentMs = CROSSFADE_SEC * 1000
+  ) => {
+    if (audioTracks.length === 0) return;
+    const safeIdx = ((trackIdx % audioTracks.length) + audioTracks.length) % audioTracks.length;
+    const track = audioTracks[safeIdx];
+    if (!track) return;
+
+    const outgoingEl = activeDeckRef.current === 'A' ? deckARef.current : deckBRef.current;
+    const nextDeck: 'A' | 'B' = activeDeckRef.current === 'A' ? 'B' : 'A';
+    const incomingEl = nextDeck === 'A' ? deckARef.current : deckBRef.current;
+    if (!incomingEl) return;
+
+    activeDeckRef.current = nextDeck;
+    currentIdxRef.current = safeIdx;
+    setCurrentTrackIdx(safeIdx);
+    crossfadingRef.current = true;
+
+    if (outgoingEl && outgoingEl !== incomingEl && !outgoingEl.paused) {
+      const startVol = outgoingEl.volume;
+      fadeAudio(outgoingEl, startVol, 0, fadeOutCurrentMs, () => {
+        try {
+          outgoingEl.pause();
+          outgoingEl.currentTime = 0;
+        } catch {}
+      });
+    }
+
+    try {
+      incomingEl.src = track.url;
+      incomingEl.currentTime = 0;
+      incomingEl.muted = isAudioMuted;
+      incomingEl.volume = 0;
+      const p = incomingEl.play();
+      if (p !== undefined) {
+        p.then(() => {
+          setIsAudioPlaying(true);
+          fadeAudio(incomingEl, 0, isAudioMuted ? 0 : 0.85, fadeInMs, () => {
+            crossfadingRef.current = false;
+          });
+        }).catch(() => {
+          crossfadingRef.current = false;
+          setIsAudioPlaying(false);
+        });
+      } else {
+        setIsAudioPlaying(true);
+        fadeAudio(incomingEl, 0, isAudioMuted ? 0 : 0.85, fadeInMs, () => {
+          crossfadingRef.current = false;
+        });
+      }
+    } catch {
+      crossfadingRef.current = false;
+    }
+  };
+
+  const handleTimeUpdateForDeck = (deck: 'A' | 'B', el: HTMLAudioElement | null) => {
+    if (!el || activeDeckRef.current !== deck || crossfadingRef.current) return;
+    if (audioTracks.length === 0) return;
+    const dur = el.duration;
+    if (Number.isFinite(dur) && dur > CROSSFADE_SEC + 1) {
+      const remaining = dur - el.currentTime;
+      if (remaining <= CROSSFADE_SEC && remaining > 0.05) {
+        startTrackOnDeck(currentIdxRef.current + 1, CROSSFADE_SEC * 1000, remaining * 1000);
+      }
+    }
+  };
+
+  const handleEndedForDeck = (deck: 'A' | 'B') => {
+    if (activeDeckRef.current !== deck || crossfadingRef.current) return;
+    if (audioTracks.length === 0) return;
+    startTrackOnDeck(currentIdxRef.current + 1, 1200, 300);
+  };
+
+  const togglePlayPause = () => {
+    if (audioTracks.length === 0) return;
+    const activeEl = activeDeckRef.current === 'A' ? deckARef.current : deckBRef.current;
+    if (!activeEl) return;
+
+    if (isAudioPlaying && !activeEl.paused) {
+      fadeAudio(activeEl, activeEl.volume, 0, 500, () => {
+        try {
+          activeEl.pause();
+        } catch {}
+      });
+      setIsAudioPlaying(false);
+    } else {
+      if (!activeEl.src) {
+        startTrackOnDeck(currentIdxRef.current, 1200, 0);
+      } else {
+        activeEl.muted = isAudioMuted;
+        const p = activeEl.play();
+        if (p !== undefined) {
+          p.then(() => {
+            setIsAudioPlaying(true);
+            fadeAudio(activeEl, 0, isAudioMuted ? 0 : 0.85, 600);
+          }).catch(() => {});
+        }
+      }
+    }
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !isAudioMuted;
+    setIsAudioMuted(nextMuted);
+    [deckARef.current, deckBRef.current].forEach((el) => {
+      if (!el) return;
+      el.muted = nextMuted;
+      if (!nextMuted && !el.paused && el.volume === 0) {
+        el.volume = 0.85;
+      }
+    });
+  };
 
   const handleToggleLike = async (target: AiBlooperItem) => {
     const wasLiked = likedIds.has(target.id);
@@ -34,23 +260,25 @@ export function AiBloopersGallery() {
     }
   };
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      const list = await fetchAiBloopers();
-      if (!cancelled) {
-        setItems(list);
-        setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const activeTrack = audioTracks[currentTrackIdx];
 
   return (
-    <div className="min-h-screen bg-[#0c0a09] text-earth-light pt-24 pb-20 px-4 sm:px-8">
+    <div className="min-h-screen bg-[#0c0a09] text-earth-light pt-24 pb-24 px-4 sm:px-8">
+      <audio
+        ref={deckARef}
+        preload="auto"
+        playsInline
+        onTimeUpdate={() => handleTimeUpdateForDeck('A', deckARef.current)}
+        onEnded={() => handleEndedForDeck('A')}
+      />
+      <audio
+        ref={deckBRef}
+        preload="auto"
+        playsInline
+        onTimeUpdate={() => handleTimeUpdateForDeck('B', deckBRef.current)}
+        onEnded={() => handleEndedForDeck('B')}
+      />
+
       <div className="max-w-6xl mx-auto space-y-10">
         {/* Top Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
@@ -102,6 +330,9 @@ export function AiBloopersGallery() {
               onClick={() => {
                 setAcceptedWarning(true);
                 markAiBloopersSeen(items);
+                if (audioTracks.length > 0) {
+                  startTrackOnDeck(0, 1500, 0);
+                }
               }}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-950/50 transition-all cursor-pointer"
             >
@@ -157,6 +388,48 @@ export function AiBloopersGallery() {
           </div>
         )}
       </div>
+
+      {/* Floating Soundtrack Bar (visible when warning accepted and playlist has tracks) */}
+      {acceptedWarning && audioTracks.length > 0 && activeTrack && (
+        <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 bg-[#181411]/95 backdrop-blur-md border border-earth-gold/35 rounded-full px-3.5 py-2 shadow-2xl max-w-[92vw]">
+          <Music className={`w-4 h-4 text-earth-gold shrink-0 ${isAudioPlaying ? 'animate-pulse' : ''}`} />
+          <div className="min-w-0 max-w-[160px] sm:max-w-[220px]">
+            <div className="text-xs font-medium text-white truncate">{activeTrack.title}</div>
+            <div className="text-[10px] font-mono text-earth-light/50">
+              {currentTrackIdx + 1} / {audioTracks.length}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={togglePlayPause}
+            className="w-8 h-8 rounded-full bg-earth-gold hover:bg-amber-400 text-black flex items-center justify-center shrink-0 cursor-pointer"
+            title={isAudioPlaying ? 'Pauzeren' : 'Afspelen'}
+          >
+            {isAudioPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+          </button>
+
+          {audioTracks.length > 1 && (
+            <button
+              type="button"
+              onClick={() => startTrackOnDeck(currentIdxRef.current + 1, 1200, 1200)}
+              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+              title="Volgende nummer"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleMute}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+            title={isAudioMuted ? 'Geluid aan' : 'Geluid uit'}
+          >
+            {isAudioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+        </div>
+      )}
 
       <AiBlooperLightbox
         items={items}
