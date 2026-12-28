@@ -144,3 +144,51 @@ export async function deleteAiBloopers(ids: number[]): Promise<boolean> {
   }
   return false;
 }
+
+const LAST_SEEN_AT_KEY = 'pv_ai_bloopers_last_seen_at';
+const LAST_SEEN_ID_KEY = 'pv_ai_bloopers_last_seen_id';
+
+function parseItemMs(createdAt?: string): number {
+  if (!createdAt) return 0;
+  const normalized = createdAt.includes('T') ? createdAt : createdAt.replace(' ', 'T');
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Berekent hoeveel nieuwe afbeeldingen er zijn bijgekomen sinds het laatste bezoek.
+ * Bij een allereerste bezoek slaat hij direct het huidige moment op zodat vanaf het
+ * volgende bezoek nieuwe uploads als notificatie verschijnen.
+ */
+export function getNewAiBloopersCount(items: AiBlooperItem[]): number {
+  if (typeof window === 'undefined' || items.length === 0) return 0;
+  try {
+    const savedAt = localStorage.getItem(LAST_SEEN_AT_KEY);
+    const savedId = Number(localStorage.getItem(LAST_SEEN_ID_KEY) || '0');
+    if (!savedAt && !savedId) {
+      markAiBloopersSeen(items);
+      return 0;
+    }
+    const savedMs = savedAt ? Number(savedAt) : 0;
+    return items.filter((it) => {
+      if (savedId > 0 && it.id > savedId) return true;
+      const itemMs = parseItemMs(it.created_at);
+      return savedMs > 0 && itemMs > savedMs;
+    }).length;
+  } catch {
+    return 0;
+  }
+}
+
+export function markAiBloopersSeen(items: AiBlooperItem[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const maxId = items.reduce((max, it) => Math.max(max, Number(it.id) || 0), 0);
+    const maxItemMs = items.reduce((max, it) => Math.max(max, parseItemMs(it.created_at)), 0);
+    const nowMs = Math.max(Date.now(), maxItemMs);
+    localStorage.setItem(LAST_SEEN_AT_KEY, String(nowMs));
+    if (maxId > 0) {
+      localStorage.setItem(LAST_SEEN_ID_KEY, String(maxId));
+    }
+  } catch {}
+}

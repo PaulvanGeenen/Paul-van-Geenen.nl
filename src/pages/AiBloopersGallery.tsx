@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, Download, Eye, Loader2 } from 'lucide-react';
-import { AiBlooperItem, fetchAiBloopers } from '../lib/aiBloopers';
+import { AiBlooperItem, fetchAiBloopers, markAiBloopersSeen } from '../lib/aiBloopers';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 export function AiBloopersGallery() {
@@ -75,7 +75,10 @@ export function AiBloopersGallery() {
             </p>
             <button
               type="button"
-              onClick={() => setAcceptedWarning(true)}
+              onClick={() => {
+                setAcceptedWarning(true);
+                markAiBloopersSeen(items);
+              }}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-950/50 transition-all cursor-pointer"
             >
               <Eye className="w-4 h-4" />

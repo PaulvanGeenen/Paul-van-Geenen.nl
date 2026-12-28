@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ECHO_CHAPTERS, BOOKS } from '../data/books';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye, Download } from 'lucide-react';
-import { AiBlooperItem, fetchAiBloopers } from '../lib/aiBloopers';
+import { ChevronDown, ChevronUp, Quote, Lock, Info, Volume2, VolumeX, RotateCcw, Play, Pause, Unlock, Key, AlertTriangle, ExternalLink, Eye, Download, Bell } from 'lucide-react';
+import { AiBlooperItem, fetchAiBloopers, getNewAiBloopersCount, markAiBloopersSeen } from '../lib/aiBloopers';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 
 import { useAudio } from '../context/AudioContext';
@@ -714,13 +714,17 @@ export function Echo() {
   const [videoLoaded, setVideoLoaded] = useState(false);
   const echoBook = BOOKS.find(b => b.slug === 'de-echo');
   const [aiBloopers, setAiBloopers] = useState<AiBlooperItem[]>([]);
+  const [newAiBloopersCount, setNewAiBloopersCount] = useState(0);
   const [showAiBloopersPreview, setShowAiBloopersPreview] = useState(false);
   const [aiLightboxIdx, setAiLightboxIdx] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     fetchAiBloopers().then((list) => {
-      if (!cancelled) setAiBloopers(list);
+      if (!cancelled) {
+        setAiBloopers(list);
+        setNewAiBloopersCount(getNewAiBloopersCount(list));
+      }
     });
     return () => {
       cancelled = true;
@@ -1001,10 +1005,20 @@ export function Echo() {
         <section className="py-16 md:py-24 px-6 bg-[#14110f] text-earth-light border-t border-earth-gold/15">
           <div className="max-w-4xl mx-auto space-y-8">
             <div className="text-center space-y-4">
-              <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-red-400">
-                <AlertTriangle className="w-3.5 h-3.5" />
-                Wanneer het beeld ontspoort
-              </span>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <span className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-red-400">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  Wanneer het beeld ontspoort
+                </span>
+                {newAiBloopersCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-earth-gold text-black text-[11px] font-bold shadow-lg shadow-earth-gold/25 animate-pulse">
+                    <Bell className="w-3.5 h-3.5" />
+                    {newAiBloopersCount === 1
+                      ? '1 nieuw beeld toegevoegd'
+                      : `${newAiBloopersCount} nieuwe beelden toegevoegd`}
+                  </span>
+                )}
+              </div>
               <h2 className="text-3xl md:text-4xl font-serif text-white">
                 De Schaduwkant van AI-beeld
               </h2>
@@ -1027,7 +1041,11 @@ export function Echo() {
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <button
                     type="button"
-                    onClick={() => setShowAiBloopersPreview(true)}
+                    onClick={() => {
+                      setShowAiBloopersPreview(true);
+                      setNewAiBloopersCount(0);
+                      markAiBloopersSeen(aiBloopers);
+                    }}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer"
                   >
                     <Eye className="w-4 h-4" />
@@ -1037,6 +1055,10 @@ export function Echo() {
                     href="/de-echo/ai-gruwelen"
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => {
+                      setNewAiBloopersCount(0);
+                      markAiBloopersSeen(aiBloopers);
+                    }}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-earth-gold border border-earth-gold/30 text-xs sm:text-sm font-semibold transition-all"
                   >
                     <ExternalLink className="w-4 h-4" />
