@@ -13,7 +13,6 @@ import {
   MessageSquare,
   Save,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react';
 import { fetchLogboekWithCover, saveLogboekGeminiKeyToServer } from '../lib/logboek';
@@ -431,7 +430,7 @@ Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
           timestamp: now,
         };
 
-        const nextSpar = [...sparMessages, userEntry, tolkEntry].slice(-40);
+        const nextSpar = [...sparMessages, userEntry, tolkEntry];
         setSparMessages(nextSpar);
         setInputText('');
         setImagePreview(null);
@@ -522,7 +521,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             imageDataUrl: imagePreview || undefined,
             timestamp: now,
           },
-        ].slice(-60);
+        ];
         setInstaMessages(nextInsta);
         await persistState({ instaMessages: nextInsta });
       }
@@ -557,7 +556,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             dutch: dutchText,
             timestamp: now,
           },
-        ].slice(-60);
+        ];
         setInstaMessages(nextInsta);
         await persistState({ instaMessages: nextInsta });
       }
@@ -897,17 +896,6 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
               <MessageCircle className="w-4 h-4 text-earth-gold" />
               <span>Overleg met de tolk ({sparMessages.length})</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSparMessages([]);
-                persistState({ sparMessages: [] });
-              }}
-              className="inline-flex items-center gap-1 text-[11px] text-earth-light/50 hover:text-red-400 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Wis overleg</span>
-            </button>
           </div>
           <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
             {[...sparMessages].reverse().map((s) => (
@@ -964,17 +952,6 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
               <MessageSquare className="w-4 h-4 text-earth-gold" />
               <span>Opgeslagen Instagram-gesprek ({instaMessages.length})</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setInstaMessages([]);
-                persistState({ instaMessages: [] });
-              }}
-              className="inline-flex items-center gap-1 text-[11px] text-earth-light/50 hover:text-red-400 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Wis gesprek</span>
-            </button>
           </div>
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {[...instaMessages].reverse().map((item) => (
