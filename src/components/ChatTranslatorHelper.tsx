@@ -285,20 +285,35 @@ export function ChatTranslatorHelper() {
     }
   };
 
-  const handlePaste = async (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].type.startsWith('image/')) {
-        const blob = items[i].getAsFile();
-        if (blob) {
-          e.preventDefault();
-          await handleImageFile(blob);
-          return;
+  useEffect(() => {
+    if (typeof window === 'undefined' || mode === 'outgoing') return;
+    const onWindowPaste = async (e: ClipboardEvent) => {
+      const files = e.clipboardData?.files;
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          if (files[i].type.startsWith('image/')) {
+            e.preventDefault();
+            await handleImageFile(files[i]);
+            return;
+          }
         }
       }
-    }
-  };
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            e.preventDefault();
+            await handleImageFile(blob);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+  }, [mode]);
 
   const handleSaveKey = async () => {
     const trimmed = geminiKey.trim();
@@ -728,7 +743,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
       </div>
 
       {/* Input Area */}
-      <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3" onPaste={handlePaste}>
+      <div className="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 space-y-3">
         <textarea
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
