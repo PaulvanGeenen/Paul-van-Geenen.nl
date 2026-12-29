@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   Check,
+  Clock,
   Cloud,
   Copy,
   FileText,
@@ -129,6 +130,19 @@ function loadLocalCache(): {
   }
 }
 
+function formatTime24h(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('nl-NL', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(date);
+  } catch {
+    return '--:--';
+  }
+}
+
 export function ChatTranslatorHelper() {
   const initialCache = loadLocalCache();
   const [mode, setMode] = useState<TolkMode>('incoming');
@@ -152,6 +166,12 @@ export function ChatTranslatorHelper() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TolkResult | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(new Date()), 15000);
+    return () => window.clearInterval(id);
+  }, []);
   const [instaViewLang, setInstaViewLang] = useState<'nl' | 'es' | 'both'>(() => {
     if (typeof window === 'undefined') return 'both';
     const saved = localStorage.getItem('pvg_tolk_insta_view_lang_v1');
@@ -636,16 +656,24 @@ ${customDutchReply.trim()}`;
           </div>
           <div>
             <h2 className="text-lg font-serif text-white font-semibold">Spaanse Chat-Tolk &amp; Sparpartner</h2>
-            <div className="flex items-center gap-2 text-xs text-earth-light/60">
-              <Cloud className="w-3.5 h-3.5 text-earth-gold" />
-              <span>
-                {syncStatus === 'loading'
-                  ? 'Laden vanaf server...'
-                  : syncStatus === 'saving'
-                    ? 'Opslaan op server...'
-                    : syncStatus === 'synced'
-                      ? 'Gesynchroniseerd tussen telefoon & laptop'
-                      : 'Lokaal actief (server niet bereikbaar)'}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-earth-light/60 mt-0.5">
+              <span className="inline-flex items-center gap-1.5">
+                <Cloud className="w-3.5 h-3.5 text-earth-gold" />
+                <span>
+                  {syncStatus === 'loading'
+                    ? 'Laden vanaf server...'
+                    : syncStatus === 'saving'
+                      ? 'Opslaan op server...'
+                      : syncStatus === 'synced'
+                        ? 'Gesynchroniseerd tussen telefoon & laptop'
+                        : 'Lokaal actief (server niet bereikbaar)'}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-earth-light/80 font-mono text-[11px]">
+                <Clock className="w-3.5 h-3.5 text-earth-gold" />
+                <span>NL {formatTime24h(nowTick, 'Europe/Amsterdam')}</span>
+                <span className="opacity-40">•</span>
+                <span>Colombia {formatTime24h(nowTick, 'America/Bogota')}</span>
               </span>
             </div>
           </div>
