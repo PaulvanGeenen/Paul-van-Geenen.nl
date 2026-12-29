@@ -181,7 +181,7 @@ function LayoutWrapper({ children }: LayoutWrapperProps) {
     pathname.startsWith('/qrcode/') || 
     pathname.startsWith('/scan/') ||
     (pathname !== '/' && 
-     !['/boeken', '/de-echo', '/fragmenten', '/over-mij', '/contact', '/mri-scan', '/beheer', '/privacy', '/logboek'].some(p => pathname.toLowerCase().startsWith(p)));
+     !['/boeken', '/de-echo', '/ai-art', '/fragmenten', '/over-mij', '/contact', '/mri-scan', '/beheer', '/privacy', '/logboek'].some(p => pathname.toLowerCase().startsWith(p)));
 
   if (isRedirectPage) {
     return (
@@ -227,6 +227,7 @@ export default function App() {
                 <Route path="/video-play" element={<QrVideoPlayer />} />
                 <Route path="/de-echo" element={<Echo />} />
                 <Route path="/de-echo/ai-gruwelen" element={<AiBloopersGallery />} />
+                <Route path="/ai-art" element={<AiBloopersGallery skipWarning />} />
                 <Route path="/fragmenten" element={<Fragments />} />
                 <Route path="/over-mij" element={<About />} />
                 <Route path="/contact" element={<Contact />} />

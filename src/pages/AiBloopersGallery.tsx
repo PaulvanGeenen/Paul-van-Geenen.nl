@@ -24,18 +24,28 @@ import {
   markAiBloopersSeen,
   toggleAiBlooperLike,
 } from '../lib/aiBloopers';
+import { aiGalleryTranslations } from '../lib/aiGalleryTranslations';
+import { getUserGeoLocation } from '../lib/analytics';
+import {
+  detectMusicLanguageFromCountry,
+  getInitialMusicLanguage,
+  MusicLanguage,
+} from '../lib/musicTranslations';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
 import { useAudio } from '../context/AudioContext';
 
 const CROSSFADE_SEC = 5;
 
-export function AiBloopersGallery() {
+export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boolean }) {
   const { reportVideoAudioStatus } = useAudio();
+
+  const [lang, setLang] = useState<MusicLanguage>(getInitialMusicLanguage);
+  const txt = aiGalleryTranslations[lang];
 
   const [items, setItems] = useState<AiBlooperItem[]>([]);
   const [audioTracks, setAudioTracks] = useState<AiBlooperAudioTrack[]>([]);
   const [loading, setLoading] = useState(true);
-  const [acceptedWarning, setAcceptedWarning] = useState(false);
+  const [acceptedWarning, setAcceptedWarning] = useState(skipWarning);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const [likedIds, setLikedIds] = useState<Set<number>>(() => getLikedAiBlooperIds());
 
@@ -49,7 +59,19 @@ export function AiBloopersGallery() {
   const activeDeckRef = useRef<'A' | 'B'>('A');
   const currentIdxRef = useRef(0);
   const crossfadingRef = useRef(false);
+  const audioTracksRef = useRef<AiBlooperAudioTrack[]>([]);
   const fadeTimersRef = useRef<WeakMap<HTMLAudioElement, number>>(new WeakMap());
+  const autoStartAttemptedRef = useRef(false);
+
+  useEffect(() => {
+    getUserGeoLocation()
+      .then((geo) => {
+        if (geo?.country) {
+          setLang(detectMusicLanguageFromCountry(geo.country));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,13 +81,17 @@ export function AiBloopersGallery() {
       if (!cancelled) {
         setItems(list);
         setAudioTracks(tracks);
+        audioTracksRef.current = tracks;
+        if (skipWarning) {
+          markAiBloopersSeen(list);
+        }
         setLoading(false);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [skipWarning]);
 
   // Onderdruk globale site-ambient audio zolang de galerij-afspeellijst actief is
   useEffect(() => {
@@ -126,11 +152,13 @@ export function AiBloopersGallery() {
   const startTrackOnDeck = (
     trackIdx: number,
     fadeInMs = 1500,
-    fadeOutCurrentMs = CROSSFADE_SEC * 1000
+    fadeOutCurrentMs = CROSSFADE_SEC * 1000,
+    onBlocked?: () => void
   ) => {
-    if (audioTracks.length === 0) return;
-    const safeIdx = ((trackIdx % audioTracks.length) + audioTracks.length) % audioTracks.length;
-    const track = audioTracks[safeIdx];
+    const list = audioTracksRef.current;
+    if (list.length === 0) return;
+    const safeIdx = ((trackIdx % list.length) + list.length) % list.length;
+    const track = list[safeIdx];
     if (!track) return;
 
     const outgoingEl = activeDeckRef.current === 'A' ? deckARef.current : deckBRef.current;
@@ -168,6 +196,7 @@ export function AiBloopersGallery() {
         }).catch(() => {
           crossfadingRef.current = false;
           setIsAudioPlaying(false);
+          onBlocked?.();
         });
       } else {
         setIsAudioPlaying(true);
@@ -179,6 +208,27 @@ export function AiBloopersGallery() {
       crossfadingRef.current = false;
     }
   };
+
+  // Bij directe link (skipWarning): probeer muziek meteen te starten, of anders bij de eerste klik/tik
+  useEffect(() => {
+    if (!skipWarning || loading || audioTracks.length === 0 || autoStartAttemptedRef.current) return;
+    autoStartAttemptedRef.current = true;
+
+    const attachGestureFallback = () => {
+      const startOnGesture = () => {
+        window.removeEventListener('pointerdown', startOnGesture);
+        window.removeEventListener('keydown', startOnGesture);
+        const activeEl = activeDeckRef.current === 'A' ? deckARef.current : deckBRef.current;
+        if (activeEl && activeEl.paused) {
+          startTrackOnDeck(currentIdxRef.current, 1500, 0);
+        }
+      };
+      window.addEventListener('pointerdown', startOnGesture, { once: true });
+      window.addEventListener('keydown', startOnGesture, { once: true });
+    };
+
+    startTrackOnDeck(0, 1500, 0, attachGestureFallback);
+  }, [skipWarning, loading, audioTracks.length]);
 
   const handleTimeUpdateForDeck = (deck: 'A' | 'B', el: HTMLAudioElement | null) => {
     if (!el || activeDeckRef.current !== deck || crossfadingRef.current) return;
@@ -289,18 +339,18 @@ export function AiBloopersGallery() {
               className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-earth-gold hover:text-amber-300 transition-colors mb-3"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Terug naar Achter de Schermen
+              {txt.backToBehind}
             </Link>
             <h1 className="text-3xl sm:text-4xl font-serif text-white font-bold">
-              Wanneer het beeld ontspoort
+              {txt.title}
             </h1>
             <p className="text-sm text-earth-light/70 mt-2 max-w-2xl leading-relaxed">
-              Een verzameling van ruwe, onbedoelde resultaten die ontstonden tijdens het werken met AI-beeldgeneratoren — misvormde gedaantes en bizarre vergissingen die zo vreemd zijn dat ze bijna een eigen, duistere kunstvorm vormen.
+              {txt.subtitle}
             </p>
           </div>
           {!loading && items.length > 0 && (
             <div className="text-xs font-mono text-earth-light/50 bg-white/5 px-3.5 py-2 rounded-full">
-              {items.length} {items.length === 1 ? 'beeld' : 'beelden'}
+              {items.length} {items.length === 1 ? txt.imageSingular : txt.imagePlural}
             </div>
           )}
         </div>
@@ -309,11 +359,11 @@ export function AiBloopersGallery() {
         {loading ? (
           <div className="py-24 flex flex-col items-center justify-center gap-3 text-earth-light/60 text-sm">
             <Loader2 className="w-6 h-6 animate-spin text-earth-gold" />
-            <span>Galerij laden…</span>
+            <span>{txt.loading}</span>
           </div>
         ) : items.length === 0 ? (
           <div className="py-24 text-center text-sm text-earth-light/50 bg-white/5 rounded-2xl">
-            Er zijn nog geen beelden toegevoegd aan dit overzicht.
+            {txt.empty}
           </div>
         ) : !acceptedWarning ? (
           <div className="max-w-xl mx-auto my-12 bg-[#161210] border border-red-500/40 rounded-3xl p-8 text-center shadow-2xl space-y-5">
@@ -321,10 +371,10 @@ export function AiBloopersGallery() {
               <AlertTriangle className="w-7 h-7 text-red-400" />
             </div>
             <h2 className="text-2xl font-serif text-white font-bold">
-              Waarschuwing: confronterende beelden
+              {txt.warningTitle}
             </h2>
             <p className="text-sm text-earth-light/75 leading-relaxed">
-              Deze galerij bevat gruwelijke, vervormde en soms verontrustende AI-afbeeldingen — directe voorbeelden van hoe het ook helemaal mis kan gaan. Bekijk dit overzicht alleen als je daar tegen kunt.
+              {txt.warningBody}
             </p>
             <button
               type="button"
@@ -338,7 +388,7 @@ export function AiBloopersGallery() {
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-950/50 transition-all cursor-pointer"
             >
               <Eye className="w-4 h-4" />
-              Ik begrijp het — toon alle {items.length} beelden
+              {txt.warningBtn(items.length)}
             </button>
           </div>
         ) : (
@@ -363,7 +413,7 @@ export function AiBloopersGallery() {
                     e.stopPropagation();
                     handleToggleLike(item);
                   }}
-                  title="Vind ik leuk"
+                  title={txt.likeTitle}
                   className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md transition-all cursor-pointer ${
                     likedIds.has(item.id)
                       ? 'bg-rose-600 text-white opacity-100'
@@ -381,7 +431,7 @@ export function AiBloopersGallery() {
                     e.stopPropagation();
                     downloadAiBlooperImage(item);
                   }}
-                  title="Afbeelding downloaden"
+                  title={txt.downloadTitle}
                   className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-black/75 hover:bg-earth-gold text-white hover:text-black flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all shadow-md cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
@@ -410,7 +460,7 @@ export function AiBloopersGallery() {
               type="button"
               onClick={() => startTrackOnDeck(currentIdxRef.current - 1, 5000, 5000)}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
-              title="Vorige nummer"
+              title={txt.prevTrackTitle}
             >
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -420,7 +470,7 @@ export function AiBloopersGallery() {
             type="button"
             onClick={togglePlayPause}
             className="w-8 h-8 rounded-full bg-earth-gold hover:bg-amber-400 text-black flex items-center justify-center shrink-0 cursor-pointer"
-            title={isAudioPlaying ? 'Pauzeren' : 'Afspelen'}
+            title={isAudioPlaying ? txt.pauseTitle : txt.playTitle}
           >
             {isAudioPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
           </button>
@@ -430,7 +480,7 @@ export function AiBloopersGallery() {
               type="button"
               onClick={() => startTrackOnDeck(currentIdxRef.current + 1, 5000, 5000)}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
-              title="Volgende nummer"
+              title={txt.nextTrackTitle}
             >
               <SkipForward className="w-3.5 h-3.5" />
             </button>
@@ -440,7 +490,7 @@ export function AiBloopersGallery() {
             type="button"
             onClick={toggleMute}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
-            title={isAudioMuted ? 'Geluid aan' : 'Geluid uit'}
+            title={isAudioMuted ? txt.unmuteTitle : txt.muteTitle}
           >
             {isAudioMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
           </button>
@@ -453,6 +503,7 @@ export function AiBloopersGallery() {
         onChangeIndex={setLightboxIdx}
         likedIds={likedIds}
         onToggleLike={handleToggleLike}
+        lang={lang}
       />
     </div>
   );

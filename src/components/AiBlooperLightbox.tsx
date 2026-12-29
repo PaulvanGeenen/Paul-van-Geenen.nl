@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, Hand, Heart, Mouse, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { AiBlooperItem } from '../lib/aiBloopers';
+import { aiGalleryTranslations } from '../lib/aiGalleryTranslations';
+import { getInitialMusicLanguage, MusicLanguage } from '../lib/musicTranslations';
 
 interface AiBlooperLightboxProps {
   items: AiBlooperItem[];
@@ -8,6 +10,7 @@ interface AiBlooperLightboxProps {
   onChangeIndex: (index: number | null) => void;
   likedIds?: Set<number>;
   onToggleLike?: (item: AiBlooperItem) => void;
+  lang?: MusicLanguage;
 }
 
 export async function downloadAiBlooperImage(item: AiBlooperItem): Promise<void> {
@@ -42,7 +45,9 @@ export function AiBlooperLightbox({
   onChangeIndex,
   likedIds,
   onToggleLike,
+  lang,
 }: AiBlooperLightboxProps) {
+  const txt = aiGalleryTranslations[lang || getInitialMusicLanguage()];
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
@@ -234,7 +239,7 @@ export function AiBlooperLightbox({
               else setScale(next);
             }}
             className="w-7 h-7 rounded-full hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
-            title="Uitzoomen (-)"
+            title={txt.zoomOutTitle}
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
@@ -245,7 +250,7 @@ export function AiBlooperLightbox({
             type="button"
             onClick={() => setScale((s) => Math.min(5, Number((s + 0.5).toFixed(2))))}
             className="w-7 h-7 rounded-full hover:bg-white/15 text-white flex items-center justify-center cursor-pointer"
-            title="Inzoomen (+)"
+            title={txt.zoomInTitle}
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
@@ -254,7 +259,7 @@ export function AiBlooperLightbox({
               type="button"
               onClick={resetZoom}
               className="w-7 h-7 rounded-full hover:bg-white/15 text-earth-gold flex items-center justify-center cursor-pointer"
-              title="Zoom resetten (0)"
+              title={txt.zoomResetTitle}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -270,7 +275,7 @@ export function AiBlooperLightbox({
                 ? 'bg-rose-600 hover:bg-rose-500 text-white'
                 : 'bg-white/10 hover:bg-white/20 text-white'
             }`}
-            title="Vind ik leuk"
+            title={txt.likeTitle}
           >
             <Heart className={`w-4 h-4 ${likedIds?.has(activeItem.id) ? 'fill-current' : ''}`} />
             {(activeItem.likes ?? 0) > 0 && <span>{activeItem.likes}</span>}
@@ -281,17 +286,17 @@ export function AiBlooperLightbox({
           type="button"
           onClick={() => downloadAiBlooperImage(activeItem)}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-earth-gold hover:bg-amber-400 text-black text-xs font-bold shadow-lg transition-colors cursor-pointer"
-          title="Afbeelding downloaden"
+          title={txt.downloadTitle}
         >
           <Download className="w-4 h-4" />
-          <span className="hidden sm:inline">Downloaden</span>
+          <span className="hidden sm:inline">{txt.downloadLabel}</span>
         </button>
 
         <button
           type="button"
           onClick={() => onChangeIndex(null)}
           className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
-          aria-label="Sluiten"
+          aria-label={txt.closeLabel}
         >
           <X className="w-5 h-5" />
         </button>
@@ -306,7 +311,7 @@ export function AiBlooperLightbox({
               onChangeIndex((activeIndex - 1 + items.length) % items.length);
             }}
             className="absolute left-2 sm:left-6 z-20 w-11 h-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center cursor-pointer transition-colors"
-            aria-label="Vorige"
+            aria-label={txt.prevLabel}
           >
             <ChevronLeft className="w-6 h-6" />
           </button>
@@ -317,7 +322,7 @@ export function AiBlooperLightbox({
               onChangeIndex((activeIndex + 1) % items.length);
             }}
             className="absolute right-2 sm:right-6 z-20 w-11 h-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center cursor-pointer transition-colors"
-            aria-label="Volgende"
+            aria-label={txt.nextLabel}
           >
             <ChevronRight className="w-6 h-6" />
           </button>
@@ -357,16 +362,12 @@ export function AiBlooperLightbox({
           {isTouchDevice ? (
             <>
               <Hand className="w-3.5 h-3.5 shrink-0" />
-              {scale > 1
-                ? 'Sleep met 1 vinger • Spreid 2 vingers om te zoomen'
-                : 'Tip: spreid 2 vingers (of dubbeltik) om in te zoomen'}
+              {scale > 1 ? txt.hintTouchZoomed : txt.hintTouchIdle}
             </>
           ) : (
             <>
               <Mouse className="w-3.5 h-3.5 shrink-0" />
-              {scale > 1
-                ? 'Sleep om te verplaatsen • Muiswiel om in/uit te zoomen'
-                : 'Tip: gebruik je muiswiel om in en uit te zoomen'}
+              {scale > 1 ? txt.hintDesktopZoomed : txt.hintDesktopIdle}
             </>
           )}
         </span>
