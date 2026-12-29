@@ -19,7 +19,6 @@ import { fetchLogboekWithCover, saveLogboekGeminiKeyToServer } from '../lib/logb
 import { getSavedGeminiTtsKey, saveGeminiTtsKey } from '../lib/logboekTts';
 
 type TolkMode = 'incoming' | 'outgoing' | 'spar';
-type TolkTone = 'warm' | 'light' | 'short';
 
 export interface InstaMessageItem {
   id: string;
@@ -65,23 +64,8 @@ OVER HAAR:
 DOEL VAN PAUL:
 - Gewoon vriendelijk en oprecht contact houden. Als er vertrouwen ontstaat en zij het zelf prettig vindt, wil Paul haar eventueel vrijblijvend maandelijks een klein beetje steunen zonder dat er iets aan de strijkstok van het camplatform blijft hangen (bijv. via Wise/Remitly of crypto), zonder daar iets voor terug te verwachten.`;
 
-const TONE_LABELS: Record<TolkTone, { label: string; instruction: string }> = {
-  warm: {
-    label: 'Vriendelijk & warm',
-    instruction:
-      'Toon: vriendelijk, warm, oprecht en belangstellend, maar absoluut NIET romantisch, flirterig of relatie-zoekend.',
-  },
-  light: {
-    label: 'Luchtig & speels',
-    instruction:
-      'Toon: luchtig, vrolijk, vriendelijk met een kleine glimlach, zonder romantische of flirterige bijbedoelingen.',
-  },
-  short: {
-    label: 'Kort & beleefd',
-    instruction:
-      'Toon: kort, natuurlijk, vriendelijk en ontspannen (1 korte zin), zonder romantische bijbedoelingen.',
-  },
-};
+const DEFAULT_TONE_INSTRUCTION =
+  'Toon: vriendelijk, warm, oprecht en belangstellend, maar absoluut NIET romantisch, flirterig of relatie-zoekend.';
 
 function fileToBase64(file: Blob): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
@@ -148,7 +132,6 @@ function loadLocalCache(): {
 export function ChatTranslatorHelper() {
   const initialCache = loadLocalCache();
   const [mode, setMode] = useState<TolkMode>('incoming');
-  const [tone, setTone] = useState<TolkTone>('warm');
   const [inputText, setInputText] = useState('');
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imagePayload, setImagePayload] = useState<{ base64: string; mimeType: string } | null>(null);
@@ -453,7 +436,7 @@ Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 VAST DOSSIER & SPELREGELS:
 ${dossier}
 
-- ${TONE_LABELS[tone].instruction}
+- ${DEFAULT_TONE_INSTRUCTION}
 - Als er een screenshot wordt meegestuurd, lees dan het nieuwste bericht van haar (meestal links in beeld).
 
 RECENTE INSTAGRAM-BERICHTEN:
@@ -475,7 +458,7 @@ VAST DOSSIER & SPELREGELS:
 ${dossier}
 
 - Vertaal Pauls Nederlandse tekst naar natuurlijk, vloeiend Colombiaans/Latijns-Amerikaans Spaans voor Instagram DM.
-- ${TONE_LABELS[tone].instruction}
+- ${DEFAULT_TONE_INSTRUCTION}
 
 RECENTE INSTAGRAM-BERICHTEN:
 ${recentInsta}
@@ -603,7 +586,7 @@ VAST DOSSIER & SPELREGELS:
 ${dossier}
 
 - Vertaal Pauls Nederlandse antwoord naar natuurlijk, vloeiend Colombiaans/Latijns-Amerikaans Spaans voor Instagram DM.
-- ${TONE_LABELS[tone].instruction}
+- ${DEFAULT_TONE_INSTRUCTION}
 
 RECENTE INSTAGRAM-BERICHTEN:
 ${recentInsta}
@@ -752,8 +735,8 @@ ${customDutchReply.trim()}`;
         </div>
       )}
 
-      {/* Mode Switch + Tone */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Mode Switch */}
+      <div className="flex flex-wrap items-center gap-3">
         <div className="inline-flex flex-wrap p-1 rounded-xl bg-white/5 border border-white/10 gap-1">
           <button
             type="button"
@@ -798,25 +781,6 @@ ${customDutchReply.trim()}`;
             <span>Sparren (NL)</span>
           </button>
         </div>
-
-        {mode !== 'spar' && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(Object.keys(TONE_LABELS) as TolkTone[]).map((tKey) => (
-              <button
-                key={tKey}
-                type="button"
-                onClick={() => setTone(tKey)}
-                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
-                  tone === tKey
-                    ? 'bg-earth-gold/15 border-earth-gold text-earth-gold font-semibold'
-                    : 'bg-white/5 border-white/10 text-earth-light/70 hover:text-white'
-                }`}
-              >
-                {TONE_LABELS[tKey].label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {/* Input Area */}
