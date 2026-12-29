@@ -1115,12 +1115,14 @@ export function Echo() {
                         title="Vind ik leuk"
                         className={`absolute bottom-2.5 left-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shadow-md transition-all cursor-pointer ${
                           likedBlooperIds.has(item.id)
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-black/75 hover:bg-black/90 text-white/90'
+                            ? 'bg-rose-600 text-white opacity-100'
+                            : (item.likes ?? 0) > 0
+                              ? 'bg-black/75 hover:bg-black/90 text-white/90 opacity-100'
+                              : 'bg-black/75 hover:bg-black/90 text-white/90 opacity-75 sm:opacity-0 sm:group-hover:opacity-100'
                         }`}
                       >
                         <Heart className={`w-3.5 h-3.5 ${likedBlooperIds.has(item.id) ? 'fill-current' : ''}`} />
-                        <span>{item.likes ?? 0}</span>
+                        {(item.likes ?? 0) > 0 && <span>{item.likes}</span>}
                       </button>
                       <button
                         type="button"

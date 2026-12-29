@@ -273,7 +273,7 @@ export function AiBlooperLightbox({
             title="Vind ik leuk"
           >
             <Heart className={`w-4 h-4 ${likedIds?.has(activeItem.id) ? 'fill-current' : ''}`} />
-            <span>{activeItem.likes ?? 0}</span>
+            {(activeItem.likes ?? 0) > 0 && <span>{activeItem.likes}</span>}
           </button>
         )}
 
