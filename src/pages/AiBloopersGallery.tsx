@@ -81,6 +81,30 @@ export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boole
       .catch(() => {});
   }, []);
 
+  // Probeer direct bij binnenkomst fullscreen te openen (net als de homepage);
+  // als de browser dit blokkeert zonder klikgebaar, activeer dan bij de allereerste klik/tik.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const tryFullscreen = () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
+    };
+    tryFullscreen();
+
+    const onFirstGesture = () => {
+      tryFullscreen();
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    };
+    window.addEventListener('pointerdown', onFirstGesture, true);
+    window.addEventListener('keydown', onFirstGesture, true);
+    return () => {
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -392,6 +416,9 @@ export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boole
               onClick={() => {
                 setAcceptedWarning(true);
                 markAiBloopersSeen(items);
+                if (!document.fullscreenElement) {
+                  document.documentElement.requestFullscreen?.().catch(() => {});
+                }
                 if (audioTracks.length > 0) {
                   startTrackOnDeck(0, 1500, 0);
                 }
