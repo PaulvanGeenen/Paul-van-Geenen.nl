@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   Check,
-  CheckCheck,
   Cloud,
   Copy,
   FileText,
@@ -1097,46 +1096,51 @@ ${customDutchReply.trim()}`;
             </div>
           </div>
 
-          <div className="space-y-2.5 max-h-96 overflow-y-auto px-2 py-2 rounded-xl bg-[#0b141a]/80 border border-white/5">
+          <div className="space-y-3 max-h-96 overflow-y-auto px-3 py-3 rounded-xl bg-[#0a0a0c] border border-white/10">
             {[...instaMessages].reverse().map((item) => {
               const isMe = item.role === 'me';
               return (
-                <div
-                  key={item.id}
-                  className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2 text-xs shadow-md ${
-                      isMe
-                        ? 'bg-[#005c4b] text-white rounded-tr-sm'
-                        : 'bg-[#202c33] text-[#e9edef] rounded-tl-sm'
-                    }`}
-                  >
-                    {item.imageDataUrl && (
+                <div key={item.id} className="space-y-1.5">
+                  <div className="text-center text-[10px] text-white/40 font-medium">
+                    {item.timestamp}
+                  </div>
+                  <div className={`flex items-end gap-2 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                    {!isMe && (
                       <img
-                        src={item.imageDataUrl}
-                        alt="Instagram screenshot"
-                        className="max-h-44 rounded-lg border border-white/15 mb-1.5"
+                        src="/images/karo-avatar.png"
+                        alt="Yaletzy"
+                        className="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-white/10"
                       />
                     )}
-                    {instaViewLang !== 'nl' && (
-                      <div className="leading-relaxed whitespace-pre-wrap">{item.spanish}</div>
-                    )}
-                    {instaViewLang === 'both' && (
-                      <div className="border-t border-white/15 my-1.5" />
-                    )}
-                    {instaViewLang !== 'es' && (
-                      <div
-                        className={`leading-relaxed whitespace-pre-wrap ${
-                          instaViewLang === 'both' ? 'text-[11px] opacity-85 italic' : ''
-                        }`}
-                      >
-                        {item.dutch}
-                      </div>
-                    )}
-                    <div className="flex items-center justify-end gap-1 text-[10px] opacity-65 mt-1">
-                      <span>{item.timestamp}</span>
-                      {isMe && <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb]" />}
+                    <div
+                      className={`max-w-[82%] sm:max-w-[75%] rounded-3xl px-4 py-2.5 text-xs shadow-md ${
+                        isMe
+                          ? 'bg-[#376ef5] text-white'
+                          : 'bg-[#262626] text-[#f5f5f5]'
+                      }`}
+                    >
+                      {item.imageDataUrl && (
+                        <img
+                          src={item.imageDataUrl}
+                          alt="Instagram screenshot"
+                          className="max-h-44 rounded-2xl border border-white/15 mb-2"
+                        />
+                      )}
+                      {instaViewLang !== 'nl' && (
+                        <div className="leading-relaxed whitespace-pre-wrap">{item.spanish}</div>
+                      )}
+                      {instaViewLang === 'both' && (
+                        <div className="border-t border-white/15 my-1.5" />
+                      )}
+                      {instaViewLang !== 'es' && (
+                        <div
+                          className={`leading-relaxed whitespace-pre-wrap ${
+                            instaViewLang === 'both' ? 'text-[11px] opacity-85 italic' : ''
+                          }`}
+                        >
+                          {item.dutch}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
