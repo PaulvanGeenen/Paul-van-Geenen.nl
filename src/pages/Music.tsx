@@ -34,6 +34,7 @@ import {
   playLockUnlockSound
 } from '../lib/trackLocks';
 import { requestScreenWakeLock, releaseScreenWakeLock } from '../lib/wakeLock';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import {
   MusicLanguage,
   detectMusicLanguageFromCountry,
@@ -7415,10 +7416,11 @@ export function Music() {
               <span>{t.desktop.backToHome}</span>
             </Link>
 
-            {/* 2-flag Language selector on desktop sidebar */}
-            <LanguageSelector
+            {/* Subtle 7-flag Language selector */}
+            <LanguageSwitcher
               lang={musicLang}
               onSelect={setMusicLang}
+              align="right"
               size="md"
             />
           </div>

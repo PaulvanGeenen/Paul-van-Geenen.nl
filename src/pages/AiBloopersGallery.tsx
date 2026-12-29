@@ -30,9 +30,11 @@ import {
   detectMusicLanguageFromCountry,
   getInitialMusicLanguage,
   getStoredMusicLanguage,
+  setStoredMusicLanguage,
   MusicLanguage,
 } from '../lib/musicTranslations';
 import { AiBlooperLightbox, downloadAiBlooperImage } from '../components/AiBlooperLightbox';
+import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { useAudio } from '../context/AudioContext';
 
 const CROSSFADE_SEC = 5;
@@ -41,6 +43,10 @@ export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boole
   const { reportVideoAudioStatus } = useAudio();
 
   const [lang, setLang] = useState<MusicLanguage>(getInitialMusicLanguage);
+  const handleSelectLang = (nextLang: MusicLanguage) => {
+    setLang(nextLang);
+    setStoredMusicLanguage(nextLang);
+  };
   const txt = aiGalleryTranslations[lang];
 
   const [items, setItems] = useState<AiBlooperItem[]>([]);
@@ -350,11 +356,14 @@ export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boole
               {txt.subtitle}
             </p>
           </div>
-          {!loading && items.length > 0 && (
-            <div className="text-xs font-mono text-earth-light/50 bg-white/5 px-3.5 py-2 rounded-full">
-              {items.length} {items.length === 1 ? txt.imageSingular : txt.imagePlural}
-            </div>
-          )}
+          <div className="flex items-center gap-2.5">
+            {!loading && items.length > 0 && (
+              <div className="text-xs font-mono text-earth-light/50 bg-white/5 px-3.5 py-2 rounded-full">
+                {items.length} {items.length === 1 ? txt.imageSingular : txt.imagePlural}
+              </div>
+            )}
+            <LanguageSwitcher lang={lang} onSelect={handleSelectLang} align="right" size="sm" />
+          </div>
         </div>
 
         {/* Content */}
