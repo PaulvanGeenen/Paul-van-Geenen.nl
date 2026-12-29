@@ -60,9 +60,12 @@ export function AiBlooperLightbox({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const finePointer = window.matchMedia?.('(pointer: fine)')?.matches;
+    const canHover = window.matchMedia?.('(hover: hover)')?.matches;
     const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
     const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    setIsTouchDevice(Boolean(coarse || hasTouch));
+    // Laptops/desktops met touchscreen hebben vaak maxTouchPoints > 0, maar wel een muis (pointer: fine / hover: hover).
+    setIsTouchDevice(Boolean((coarse && !finePointer) || (hasTouch && !finePointer && !canHover)));
   }, []);
 
   const resetZoom = () => {
@@ -121,6 +124,7 @@ export function AiBlooperLightbox({
   };
 
   const handleMouseDown = (e: React.MouseEvent<HTMLImageElement>) => {
+    setIsTouchDevice(false);
     if (scale <= 1) return;
     e.preventDefault();
     e.stopPropagation();
@@ -150,6 +154,7 @@ export function AiBlooperLightbox({
     Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLImageElement>) => {
+    setIsTouchDevice(true);
     e.stopPropagation();
     if (e.touches.length === 2) {
       dragStartRef.current = null;
