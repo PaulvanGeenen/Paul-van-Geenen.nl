@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   Check,
+  CheckCheck,
   Cloud,
   Copy,
   FileText,
@@ -169,6 +170,11 @@ export function ChatTranslatorHelper() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TolkResult | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [instaViewLang, setInstaViewLang] = useState<'nl' | 'es' | 'both'>(() => {
+    if (typeof window === 'undefined') return 'both';
+    const saved = localStorage.getItem('pvg_tolk_insta_view_lang_v1');
+    return saved === 'nl' || saved === 'es' || saved === 'both' ? saved : 'both';
+  });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1053,40 +1059,89 @@ ${customDutchReply.trim()}`;
         </div>
       )}
 
-      {/* Instagram Chat Log */}
+      {/* Instagram Chat Log (WhatsApp-stijl) */}
       {instaMessages.length > 0 && (
         <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-earth-light/85">
               <MessageSquare className="w-4 h-4 text-earth-gold" />
               <span>Opgeslagen Instagram-gesprek ({instaMessages.length})</span>
             </div>
+
+            <div className="inline-flex items-center p-0.5 rounded-lg bg-black/40 border border-white/10 text-[11px]">
+              {(
+                [
+                  { id: 'nl', label: 'NL' },
+                  { id: 'es', label: 'ES' },
+                  { id: 'both', label: 'Beide' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setInstaViewLang(opt.id);
+                    try {
+                      localStorage.setItem('pvg_tolk_insta_view_lang_v1', opt.id);
+                    } catch {}
+                  }}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    instaViewLang === opt.id
+                      ? 'bg-earth-gold text-black'
+                      : 'text-earth-light/65 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {[...instaMessages].reverse().map((item) => (
-              <div
-                key={item.id}
-                className={`rounded-xl px-3 py-2 text-xs border ${
-                  item.role === 'her'
-                    ? 'bg-black/30 border-white/10 text-earth-light/90'
-                    : 'bg-earth-gold/10 border-earth-gold/25 text-white'
-                }`}
-              >
-                <div className="flex items-center justify-between text-[10px] opacity-60 mb-0.5">
-                  <span>{item.role === 'her' ? 'Yaletzy (Insta)' : 'Paul (verstuurd)'}</span>
-                  <span>{item.timestamp}</span>
+
+          <div className="space-y-2.5 max-h-96 overflow-y-auto px-2 py-2 rounded-xl bg-[#0b141a]/80 border border-white/5">
+            {[...instaMessages].reverse().map((item) => {
+              const isMe = item.role === 'me';
+              return (
+                <div
+                  key={item.id}
+                  className={`flex ${isMe ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[85%] sm:max-w-[78%] rounded-2xl px-3.5 py-2 text-xs shadow-md ${
+                      isMe
+                        ? 'bg-[#005c4b] text-white rounded-tr-sm'
+                        : 'bg-[#202c33] text-[#e9edef] rounded-tl-sm'
+                    }`}
+                  >
+                    {item.imageDataUrl && (
+                      <img
+                        src={item.imageDataUrl}
+                        alt="Instagram screenshot"
+                        className="max-h-44 rounded-lg border border-white/15 mb-1.5"
+                      />
+                    )}
+                    {instaViewLang !== 'nl' && (
+                      <div className="leading-relaxed whitespace-pre-wrap">{item.spanish}</div>
+                    )}
+                    {instaViewLang === 'both' && (
+                      <div className="border-t border-white/15 my-1.5" />
+                    )}
+                    {instaViewLang !== 'es' && (
+                      <div
+                        className={`leading-relaxed whitespace-pre-wrap ${
+                          instaViewLang === 'both' ? 'text-[11px] opacity-85 italic' : ''
+                        }`}
+                      >
+                        {item.dutch}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-end gap-1 text-[10px] opacity-65 mt-1">
+                      <span>{item.timestamp}</span>
+                      {isMe && <CheckCheck className="w-3.5 h-3.5 text-[#53bdeb]" />}
+                    </div>
+                  </div>
                 </div>
-                {item.imageDataUrl && (
-                  <img
-                    src={item.imageDataUrl}
-                    alt="Instagram screenshot"
-                    className="max-h-40 rounded-lg border border-white/15 my-1.5"
-                  />
-                )}
-                <div className="font-medium">{item.spanish}</div>
-                <div className="text-[11px] opacity-70 italic mt-0.5">{item.dutch}</div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
