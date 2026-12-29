@@ -15,6 +15,12 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianG
 import { cn } from '../lib/utils';
 import { isOwnAnalyticsIgnored, setAdminCookie, markDeviceAsAdmin, checkCurrentNetworkAdminIp, setCurrentNetworkAdminIp } from '../lib/analytics';
 import {
+  MusicLanguage,
+  getStoredMusicLanguage,
+  setStoredMusicLanguage,
+  clearStoredMusicLanguage,
+} from '../lib/musicTranslations';
+import {
   isLockSystemEnabled,
   setLockSystemEnabled,
   resetUnlockedTracks,
@@ -283,6 +289,15 @@ export function Admin() {
   const [password, setPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const { isAdminPreview: christmasAdminPreview, isSeason: christmasInSeason } = useChristmasTheme();
+  const [previewLang, setPreviewLang] = useState<'auto' | MusicLanguage>(() => getStoredMusicLanguage() || 'auto');
+  const handlePreviewLangChange = (val: 'auto' | MusicLanguage) => {
+    setPreviewLang(val);
+    if (val === 'auto') {
+      clearStoredMusicLanguage();
+    } else {
+      setStoredMusicLanguage(val);
+    }
+  };
   const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter' | 'ai_bloopers'>('qrcodes');
   
   // Data lists
@@ -1721,6 +1736,38 @@ export function Admin() {
                       : 'Kerstsfeer (Admin Test): UIT'}
                 </span>
               </button>
+
+              {/* TAAL PREVIEW (ADMIN TEST VOOR BUITENLANDSE BEZOEKERS) */}
+              <div
+                className={cn(
+                  "flex items-center gap-2 border px-3 py-1 rounded-full text-xs font-medium transition-all",
+                  previewLang !== 'auto'
+                    ? "bg-earth-gold text-black border-earth-gold font-bold shadow-lg shadow-earth-gold/25"
+                    : "bg-white/5 border-earth-gold/30 text-white/90 hover:border-earth-gold hover:bg-earth-gold/10"
+                )}
+                title="Simuleer een bezoeker uit een ander land (alleen voor deze browser). Geldt voor Muziek, AI-galerij en Privacy."
+              >
+                <Globe className={cn("w-3.5 h-3.5 shrink-0", previewLang !== 'auto' ? "text-black" : "text-earth-gold")} />
+                <span className="whitespace-nowrap">Taal Preview:</span>
+                <select
+                  aria-label="Taal Preview"
+                  value={previewLang}
+                  onChange={(e) => handlePreviewLangChange(e.target.value as 'auto' | MusicLanguage)}
+                  className={cn(
+                    "bg-transparent text-xs font-semibold focus:outline-none cursor-pointer pr-1",
+                    previewLang !== 'auto' ? "text-black" : "text-earth-gold"
+                  )}
+                >
+                  <option value="auto" className="bg-[#14110e] text-white">Auto (op basis van land)</option>
+                  <option value="es" className="bg-[#14110e] text-white">Spaans (ES)</option>
+                  <option value="en" className="bg-[#14110e] text-white">Engels (EN)</option>
+                  <option value="de" className="bg-[#14110e] text-white">Duits (DE)</option>
+                  <option value="fr" className="bg-[#14110e] text-white">Frans (FR)</option>
+                  <option value="pt" className="bg-[#14110e] text-white">Portugees (PT)</option>
+                  <option value="it" className="bg-[#14110e] text-white">Italiaans (IT)</option>
+                  <option value="nl" className="bg-[#14110e] text-white">Nederlands (NL)</option>
+                </select>
+              </div>
 
               {/* AFBEELDING / KLEMBOARD -> NOTEBOOKLM PDF CONVERTER */}
               <input

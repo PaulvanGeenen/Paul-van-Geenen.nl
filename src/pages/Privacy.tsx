@@ -3,18 +3,29 @@ import { Shield, Lock, Eye, Server, RefreshCw, Mail, Globe, ArrowLeft } from 'lu
 import { Link } from 'react-router-dom';
 import { isLionBooksDomain, getCurrentDomainLabel, getCurrentDomainUrl } from '../utils/domain';
 import { getUserGeoLocation } from '../lib/analytics';
+import { getStoredMusicLanguage } from '../lib/musicTranslations';
 
 export function Privacy() {
   const isLion = isLionBooksDomain();
   const domainLabel = getCurrentDomainLabel();
   const domainUrl = getCurrentDomainUrl();
 
-  const [lang, setLang] = useState<'nl' | 'en'>('nl');
+  const [lang, setLang] = useState<'nl' | 'en'>(() => {
+    const stored = getStoredMusicLanguage();
+    if (stored) return stored === 'nl' ? 'nl' : 'en';
+    return 'nl';
+  });
   const [detectedCountry, setDetectedCountry] = useState<string>('Nederland');
   const [isDetecting, setIsDetecting] = useState<boolean>(true);
 
   useEffect(() => {
     let isMounted = true;
+    const stored = getStoredMusicLanguage();
+    if (stored) {
+      setLang(stored === 'nl' ? 'nl' : 'en');
+      setIsDetecting(false);
+      return;
+    }
     getUserGeoLocation().then((geo) => {
       if (!isMounted) return;
       if (geo && geo.country) {

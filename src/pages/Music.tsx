@@ -38,6 +38,7 @@ import {
   MusicLanguage,
   detectMusicLanguageFromCountry,
   getInitialMusicLanguage,
+  getStoredMusicLanguage,
   setStoredMusicLanguage,
   musicTranslations,
   isCountryNetherlands,
@@ -775,6 +776,8 @@ export function Music() {
   const [musicLang, setMusicLangState] = useState<MusicLanguage>(getInitialMusicLanguage);
   const [christmasGeoLang, setChristmasGeoLang] = useState<MusicLanguage>(() => {
     if (typeof window === 'undefined') return 'nl';
+    const stored = getStoredMusicLanguage();
+    if (stored) return stored === 'nl' ? 'nl' : 'en';
     const cachedCountry = sessionStorage.getItem('pv_user_country');
     if (cachedCountry) return isCountryNlOrBe(cachedCountry) ? 'nl' : 'en';
     const tz = (() => {
@@ -796,11 +799,11 @@ export function Music() {
     getUserGeoLocation().then(geo => {
       if (geo && geo.country) {
         const inNlOrBe = isCountryNlOrBe(geo.country);
-        const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
-        setChristmasGeoLang(xmasLang);
-        const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
-        const saved = typeof window !== 'undefined' ? localStorage.getItem('pv_music_lang') : null;
+        const saved = getStoredMusicLanguage();
         if (!saved) {
+          const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
+          setChristmasGeoLang(xmasLang);
+          const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
           setMusicLangState(detectedLang);
         }
         if (!manualSubtitleOverrideRef.current) {

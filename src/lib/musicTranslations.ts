@@ -57,11 +57,21 @@ export const detectMusicLanguageFromCountry = (country?: string): MusicLanguage 
   return 'en';
 };
 
+export const getStoredMusicLanguage = (): MusicLanguage | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const saved = localStorage.getItem('pv_music_lang');
+    return isSupportedMusicLanguage(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+};
+
 export const getInitialMusicLanguage = (): MusicLanguage => {
   if (typeof window === 'undefined') return 'nl';
 
-  const saved = localStorage.getItem('pv_music_lang');
-  if (isSupportedMusicLanguage(saved)) {
+  const saved = getStoredMusicLanguage();
+  if (saved) {
     return saved;
   }
 
@@ -84,6 +94,14 @@ export const setStoredMusicLanguage = (lang: MusicLanguage) => {
   try {
     localStorage.setItem('pv_music_lang', lang);
     sessionStorage.setItem('pv_music_lang', lang);
+  } catch (e) {}
+};
+
+export const clearStoredMusicLanguage = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('pv_music_lang');
+    sessionStorage.removeItem('pv_music_lang');
   } catch (e) {}
 };
 
