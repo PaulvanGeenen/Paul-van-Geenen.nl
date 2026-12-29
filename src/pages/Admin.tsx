@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap, Lightbulb, Copy, Mic, FileAudio } from 'lucide-react';
+import { Shield, Plus, Trash2, ExternalLink, X, Music, BookOpen, User, Book, ClipboardList, Download, Mail, Database, Sparkles, Clock, CheckCircle, Compass, MapPin, Smartphone, Eye, ArrowUpRight, BarChart3, ChevronRight, ChevronUp, ChevronDown, MousePointerClick, RefreshCw, Globe, Headphones, Radio, Activity, ThumbsUp, ThumbsDown, Disc3, Calendar, Filter, Lock, LockOpen, RotateCcw, QrCode, Upload, FileText, ClipboardPaste, HardDrive, Share2, Film, Images, Zap, Lightbulb, Copy, Mic, FileAudio, Languages } from 'lucide-react';
 import { buildAvailableAnalysisPaths, generateProjectAnalysis, formatDurationCompact } from '../utils/visitorProjectAnalysis';
 import { convertImageFileToNotebookLmPdf } from '../utils/notebookLmPdf';
 import {
@@ -59,6 +59,7 @@ import { FileManager } from '../components/FileManager';
 import { SocialComposer } from '../components/SocialComposer';
 import { ShareLinkStudio } from '../components/ShareLinkStudio';
 import { FragmentsManager } from '../components/FragmentsManager';
+import { ChatTranslatorHelper } from '../components/ChatTranslatorHelper';
 import { useChristmasTheme, setChristmasAdminPreview } from '../lib/christmasTheme';
 
 interface QRCodeData {
@@ -298,7 +299,7 @@ export function Admin() {
       setStoredMusicLanguage(val);
     }
   };
-  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter' | 'ai_bloopers'>('qrcodes');
+  const [activeTab, setActiveTab] = useState<'qrcodes' | 'boeken' | 'hoofdstukken' | 'subscribers' | 'analytics' | 'music' | 'music_db' | 'track_locks' | 'logboek' | 'files' | 'social' | 'share_links' | 'fragments_studio' | 'inkijk' | 'video_studio' | 'home_videos' | 'slideshow_studio' | 'video_compressor' | 'portrait_converter' | 'vocal_isolator' | 'audio_converter' | 'ai_bloopers' | 'tolk'>('qrcodes');
   
   // Data lists
   const [qrcodes, setQrcodes] = useState<QRCodeData[]>([]);
@@ -1713,6 +1714,21 @@ export function Admin() {
               >
                 <Images className={cn("w-3.5 h-3.5", activeTab === 'ai_bloopers' ? "text-white" : "text-rose-400")} />
                 <span>AI Gruwelgalerij</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('tolk')}
+                className={cn(
+                  "flex items-center gap-2 border px-3.5 py-1.5 rounded-full text-xs font-medium transition-all cursor-pointer",
+                  activeTab === 'tolk'
+                    ? "bg-earth-gold text-black border-earth-gold font-bold shadow-lg shadow-earth-gold/25"
+                    : "bg-white/5 border-earth-gold/30 text-white/90 hover:border-earth-gold hover:bg-earth-gold/10"
+                )}
+                title="Mini Spaans-Nederlands Chat-Tolk (ook direct bereikbaar op /tolk)"
+              >
+                <Languages className={cn("w-3.5 h-3.5", activeTab === 'tolk' ? "text-black" : "text-earth-gold")} />
+                <span>Spaanse Tolk</span>
               </button>
 
               {/* KERSTSFEER ADMIN-TEST SCHAKELAAR (ALLEEN ZICHTBAAR VOOR DEZE ADMIN-BROWSER; AUTOMATISCH 6 DEC T/M 6 JAN) */}
@@ -4693,6 +4709,11 @@ export function Admin() {
         {/* TAB 20: AI GRUWELGALERIJ */}
         {activeTab === 'ai_bloopers' && !loading && (
           <AiBloopersManager />
+        )}
+
+        {/* TAB 21: SPAANSE CHAT-TOLK */}
+        {activeTab === 'tolk' && !loading && (
+          <ChatTranslatorHelper />
         )}
 
         <p className="mt-8 text-center text-earth-light/20 text-xs">

@@ -47,6 +47,7 @@ const QRRedirect = lazy(() => import('./pages/QRRedirect').then(module => ({ def
 const Privacy = lazy(() => import('./pages/Privacy').then(module => ({ default: module.Privacy })));
 const BookSampleReader = lazy(() => import('./pages/BookSampleReader').then(module => ({ default: module.BookSampleReader })));
 const QrVideoPlayer = lazy(() => import('./pages/QrVideoPlayer').then(module => ({ default: module.QrVideoPlayer })));
+const Tolk = lazy(() => import('./pages/Tolk'));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -237,6 +238,7 @@ export default function App() {
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/beheer" element={<Admin />} />
                 <Route path="/beheer/qr-studio" element={<QRStudio />} />
+                <Route path="/tolk" element={<Tolk />} />
                 <Route path="/music" element={<Music />} />
                 <Route path="/music/*" element={<Music />} />
                 <Route path="/album/*" element={<Music />} />
