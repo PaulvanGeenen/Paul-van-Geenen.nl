@@ -736,51 +736,49 @@ ${customDutchReply.trim()}`;
       )}
 
       {/* Mode Switch */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex flex-wrap p-1 rounded-xl bg-white/5 border border-white/10 gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('incoming');
-              setResult(null);
-              setError(null);
-            }}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              mode === 'incoming' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
-            }`}
-          >
-            Zij schreef (ES → NL)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('outgoing');
-              setImagePreview(null);
-              setImagePayload(null);
-              setResult(null);
-              setError(null);
-            }}
-            className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              mode === 'outgoing' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
-            }`}
-          >
-            Zelf zeggen (NL → ES)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('spar');
-              setResult(null);
-              setError(null);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              mode === 'spar' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
-            }`}
-          >
-            <MessageCircle className="w-3.5 h-3.5" />
-            <span>Sparren (NL)</span>
-          </button>
-        </div>
+      <div className="grid grid-cols-3 w-full p-1 rounded-xl bg-white/5 border border-white/10 gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            setMode('incoming');
+            setResult(null);
+            setError(null);
+          }}
+          className={`px-3 py-2 rounded-lg text-xs font-semibold text-center transition-all cursor-pointer ${
+            mode === 'incoming' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
+          }`}
+        >
+          Zij schreef (ES → NL)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('outgoing');
+            setImagePreview(null);
+            setImagePayload(null);
+            setResult(null);
+            setError(null);
+          }}
+          className={`px-3 py-2 rounded-lg text-xs font-semibold text-center transition-all cursor-pointer ${
+            mode === 'outgoing' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
+          }`}
+        >
+          Zelf zeggen (NL → ES)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMode('spar');
+            setResult(null);
+            setError(null);
+          }}
+          className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-center transition-all cursor-pointer ${
+            mode === 'spar' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
+          }`}
+        >
+          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>Sparren (NL)</span>
+        </button>
       </div>
 
       {/* Input Area */}
