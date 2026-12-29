@@ -27,6 +27,7 @@ export interface InstaMessageItem {
   role: 'her' | 'me';
   spanish: string;
   dutch: string;
+  imageDataUrl?: string;
   timestamp: string;
 }
 
@@ -35,6 +36,7 @@ export interface SparMessageItem {
   role: 'user' | 'tolk';
   text: string;
   suggestedSpanish?: string;
+  imageDataUrl?: string;
   timestamp: string;
 }
 
@@ -99,6 +101,29 @@ function fileToBase64(file: Blob): Promise<{ base64: string; mimeType: string }>
   });
 }
 
+function compressDataUrlForStorage(dataUrl: string, maxDim = 720, quality = 0.72): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 function loadLocalCache(): {
   dossier: string;
   instaMessages: InstaMessageItem[];
@@ -134,6 +159,7 @@ export function ChatTranslatorHelper() {
   const [showDossier, setShowDossier] = useState(false);
 
   const [dossier, setDossier] = useState<string>(initialCache.dossier);
+  const [dossierUpdatedAt, setDossierUpdatedAt] = useState<string | null>(null);
   const [instaMessages, setInstaMessages] = useState<InstaMessageItem[]>(initialCache.instaMessages);
   const [sparMessages, setSparMessages] = useState<SparMessageItem[]>(initialCache.sparMessages);
 
@@ -180,6 +206,10 @@ export function ChatTranslatorHelper() {
         }),
       });
       if (!res.ok) throw new Error('Server save failed');
+      const resData = await res.json().catch(() => null);
+      if (resData?.updatedAt) {
+        setDossierUpdatedAt(String(resData.updatedAt));
+      }
       setSyncStatus('synced');
     } catch {
       setSyncStatus('offline');
@@ -207,6 +237,9 @@ export function ChatTranslatorHelper() {
         const serverInsta = Array.isArray(data.instaMessages) ? data.instaMessages : [];
         const serverSpar = Array.isArray(data.sparMessages) ? data.sparMessages : [];
 
+        if (data.updatedAt) {
+          setDossierUpdatedAt(String(data.updatedAt));
+        }
         if (!serverDossier) {
           // Eerste keer op server: sla het voorgevulde dossier direct op
           setDossier(DEFAULT_TOLK_DOSSIER);
@@ -242,8 +275,10 @@ export function ChatTranslatorHelper() {
   const handleImageFile = async (file: Blob) => {
     try {
       const payload = await fileToBase64(file);
+      const rawUrl = `data:${payload.mimeType};base64,${payload.base64}`;
+      const compactUrl = await compressDataUrlForStorage(rawUrl);
       setImagePayload(payload);
-      setImagePreview(`data:${payload.mimeType};base64,${payload.base64}`);
+      setImagePreview(compactUrl);
       setError(null);
     } catch (err: any) {
       setError(err?.message || 'Kon screenshot niet verwerken.');
@@ -370,6 +405,7 @@ Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
           id: `${Date.now()}-u`,
           role: 'user',
           text: inputText.trim() || '(Screenshot meegestuurd)',
+          imageDataUrl: imagePreview || undefined,
           timestamp: now,
         };
         const tolkEntry: SparMessageItem = {
@@ -468,6 +504,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             role: 'her' as const,
             spanish: String(parsed.herSpanish || inputText.trim()),
             dutch: nextResult.dutchMeaning,
+            imageDataUrl: imagePreview || undefined,
             timestamp: now,
           },
         ].slice(-60);
@@ -594,10 +631,17 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 
       {showDossier && (
         <div className="bg-[#14110e] border border-earth-gold/30 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-earth-gold">
-              Vast Dossier &amp; Achtergrond (wordt altijd meegelezen door Tolk &amp; Sparpartner)
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-semibold text-earth-gold block">
+                Vast Dossier &amp; Achtergrond (wordt altijd meegelezen door Tolk &amp; Sparpartner)
+              </span>
+              {dossierUpdatedAt && (
+                <span className="text-[11px] text-earth-light/50">
+                  Laatst bijgewerkt: {new Date(dossierUpdatedAt).toLocaleString('nl-NL')}
+                </span>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => persistState({ dossier })}
@@ -851,7 +895,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             </button>
           </div>
           <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-            {sparMessages.map((s) => (
+            {[...sparMessages].reverse().map((s) => (
               <div
                 key={s.id}
                 className={`rounded-xl px-3.5 py-2.5 text-xs border space-y-2 ${
@@ -864,6 +908,13 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
                   <span>{s.role === 'user' ? 'Paul' : 'Tolk'}</span>
                   <span>{s.timestamp}</span>
                 </div>
+                {s.imageDataUrl && (
+                  <img
+                    src={s.imageDataUrl}
+                    alt="Bijlage"
+                    className="max-h-40 rounded-lg border border-white/15"
+                  />
+                )}
                 <p className="leading-relaxed whitespace-pre-wrap">{s.text}</p>
                 {s.suggestedSpanish && (
                   <div className="bg-black/40 border border-white/10 rounded-lg p-2.5 flex items-center justify-between gap-2">
@@ -911,7 +962,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             </button>
           </div>
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {instaMessages.map((item) => (
+            {[...instaMessages].reverse().map((item) => (
               <div
                 key={item.id}
                 className={`rounded-xl px-3 py-2 text-xs border ${
@@ -924,6 +975,13 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
                   <span>{item.role === 'her' ? 'Yaletzy (Insta)' : 'Paul (verstuurd)'}</span>
                   <span>{item.timestamp}</span>
                 </div>
+                {item.imageDataUrl && (
+                  <img
+                    src={item.imageDataUrl}
+                    alt="Instagram screenshot"
+                    className="max-h-40 rounded-lg border border-white/15 my-1.5"
+                  />
+                )}
                 <div className="font-medium">{item.spanish}</div>
                 <div className="text-[11px] opacity-70 italic mt-0.5">{item.dutch}</div>
               </div>
