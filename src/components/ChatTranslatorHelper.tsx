@@ -406,7 +406,7 @@ Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         }
 
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash-lite',
           contents: [{ role: 'user', parts }],
         });
 
@@ -494,7 +494,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
       }
 
       const response = await ai.models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: [{ role: 'user', parts }],
       });
 
