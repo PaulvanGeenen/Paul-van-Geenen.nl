@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { GoogleGenAI } from '@google/genai';
 import {
   Check,
+  Cloud,
   Copy,
+  FileText,
   Image as ImageIcon,
   Key,
   Languages,
   Loader2,
+  MessageCircle,
   MessageSquare,
-  Send,
+  Save,
   Sparkles,
   Trash2,
   X,
@@ -16,10 +19,10 @@ import {
 import { fetchLogboekWithCover, saveLogboekGeminiKeyToServer } from '../lib/logboek';
 import { getSavedGeminiTtsKey, saveGeminiTtsKey } from '../lib/logboekTts';
 
-type TolkMode = 'incoming' | 'outgoing';
+type TolkMode = 'incoming' | 'outgoing' | 'spar';
 type TolkTone = 'warm' | 'light' | 'short';
 
-interface HistoryItem {
+export interface InstaMessageItem {
   id: string;
   role: 'her' | 'me';
   spanish: string;
@@ -27,14 +30,39 @@ interface HistoryItem {
   timestamp: string;
 }
 
+export interface SparMessageItem {
+  id: string;
+  role: 'user' | 'tolk';
+  text: string;
+  suggestedSpanish?: string;
+  timestamp: string;
+}
+
 interface TolkResult {
   dutchMeaning: string;
   spanishReply: string;
   replyDutch: string;
-  copied?: boolean;
 }
 
-const HISTORY_STORAGE_KEY = 'pvg_tolk_history_v1';
+const API_KEY = 'music-secret-key-paul-2026';
+const LOCAL_CACHE_KEY = 'pvg_tolk_server_cache_v1';
+
+export const DEFAULT_TOLK_DOSSIER = `OVER PAUL:
+- Nederlandse software engineer, schrijver (boeken: "De Echo", "De geboorte van de leeuw") en muzikant (album: "Under Black Neon").
+- Websites: lionbooks.nl, lionbooks.nl/neon (album), lionbooks.nl/ai-art (AI-kunstgalerij + achtergrondmuziek; opent automatisch in het Spaans voor haar).
+- Getrouwd met zijn vrouw (afkomstig uit Cebu, Filipijnen). Goed bevriend met zijn redacteur Jos en diens vrouw Lilly.
+- BELANGRIJKE SPELREGEL: Paul zoekt TOTAAL GEEN relatie. Alle communicatie moet warm, oprecht, vriendschappelijk en respectvol zijn — nooit romantisch, flirterig of claimerig.
+
+OVER HAAR:
+- Naam op Instagram: Yaletzy Bravo (@karo_060997, privé-account; op xHamsterLive heet ze Kristall_06).
+- Geboren vermoedelijk 06-09-1997 (29 jaar), woont in Bogotá, Colombia (6 uur vroeger dan Nederland).
+- Werkt via een camstudio op xHamsterLive (strenge regels, bevestigde dat het zwaar werk is voor wat het oplevert).
+- Paul heeft netjes volgens haar regels 600 tokens getipt zodat ze buiten het camplatform op Instagram konden verbinden (@paulvangeenrn).
+- Ze vond een AI-onderwaterafbeelding van Paul erg mooi en zei te zullen kijken naar zijn website/galerij zodra ze tijd heeft.
+- Paul heeft op Instagram een volgverzoek gestuurd ("Requested") en haar zijn eerste vriendschappelijke DM gestuurd na zijn koffie-afspraak met Jos & Lilly.
+
+DOEL VAN PAUL:
+- Gewoon vriendelijk en oprecht contact houden. Als er vertrouwen ontstaat en zij het zelf prettig vindt, wil Paul haar eventueel vrijblijvend maandelijks een klein beetje steunen zonder dat er iets aan de strijkstok van het camplatform blijft hangen (bijv. via Wise/Remitly of crypto), zonder daar iets voor terug te verwachten.`;
 
 const TONE_LABELS: Record<TolkTone, { label: string; instruction: string }> = {
   warm: {
@@ -54,25 +82,6 @@ const TONE_LABELS: Record<TolkTone, { label: string; instruction: string }> = {
   },
 };
 
-function loadHistory(): HistoryItem[] {
-  if (typeof window === 'undefined') return [];
-  try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.slice(-16) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveHistory(items: HistoryItem[]) {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items.slice(-16)));
-  } catch {}
-}
-
 function fileToBase64(file: Blob): Promise<{ base64: string; mimeType: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -90,7 +99,30 @@ function fileToBase64(file: Blob): Promise<{ base64: string; mimeType: string }>
   });
 }
 
+function loadLocalCache(): {
+  dossier: string;
+  instaMessages: InstaMessageItem[];
+  sparMessages: SparMessageItem[];
+} {
+  if (typeof window === 'undefined') {
+    return { dossier: DEFAULT_TOLK_DOSSIER, instaMessages: [], sparMessages: [] };
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_CACHE_KEY);
+    if (!raw) return { dossier: DEFAULT_TOLK_DOSSIER, instaMessages: [], sparMessages: [] };
+    const p = JSON.parse(raw);
+    return {
+      dossier: typeof p.dossier === 'string' && p.dossier.trim() ? p.dossier : DEFAULT_TOLK_DOSSIER,
+      instaMessages: Array.isArray(p.instaMessages) ? p.instaMessages : [],
+      sparMessages: Array.isArray(p.sparMessages) ? p.sparMessages : [],
+    };
+  } catch {
+    return { dossier: DEFAULT_TOLK_DOSSIER, instaMessages: [], sparMessages: [] };
+  }
+}
+
 export function ChatTranslatorHelper() {
+  const initialCache = loadLocalCache();
   const [mode, setMode] = useState<TolkMode>('incoming');
   const [tone, setTone] = useState<TolkTone>('warm');
   const [inputText, setInputText] = useState('');
@@ -99,13 +131,60 @@ export function ChatTranslatorHelper() {
 
   const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiTtsKey());
   const [showKeyBox, setShowKeyBox] = useState(false);
+  const [showDossier, setShowDossier] = useState(false);
+
+  const [dossier, setDossier] = useState<string>(initialCache.dossier);
+  const [instaMessages, setInstaMessages] = useState<InstaMessageItem[]>(initialCache.instaMessages);
+  const [sparMessages, setSparMessages] = useState<SparMessageItem[]>(initialCache.sparMessages);
+
+  const [syncStatus, setSyncStatus] = useState<'loading' | 'synced' | 'saving' | 'offline'>('loading');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TolkResult | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [history, setHistory] = useState<HistoryItem[]>(loadHistory);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const persistState = async (next: {
+    dossier?: string;
+    instaMessages?: InstaMessageItem[];
+    sparMessages?: SparMessageItem[];
+  }) => {
+    const mergedDossier = next.dossier ?? dossier;
+    const mergedInsta = next.instaMessages ?? instaMessages;
+    const mergedSpar = next.sparMessages ?? sparMessages;
+
+    try {
+      localStorage.setItem(
+        LOCAL_CACHE_KEY,
+        JSON.stringify({
+          dossier: mergedDossier,
+          instaMessages: mergedInsta,
+          sparMessages: mergedSpar,
+        })
+      );
+    } catch {}
+
+    setSyncStatus('saving');
+    try {
+      const res = await fetch('/api/tolk_database.php?action=save_state', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': API_KEY,
+        },
+        body: JSON.stringify({
+          dossier: mergedDossier,
+          instaMessages: mergedInsta,
+          sparMessages: mergedSpar,
+        }),
+      });
+      if (!res.ok) throw new Error('Server save failed');
+      setSyncStatus('synced');
+    } catch {
+      setSyncStatus('offline');
+    }
+  };
 
   useEffect(() => {
     fetchLogboekWithCover()
@@ -117,6 +196,47 @@ export function ChatTranslatorHelper() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/tolk_database.php?action=get_state', {
+      headers: { 'X-API-Key': API_KEY },
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then(async (data) => {
+        if (!data?.success) throw new Error('Invalid state');
+        const serverDossier = typeof data.dossier === 'string' && data.dossier.trim() ? data.dossier : '';
+        const serverInsta = Array.isArray(data.instaMessages) ? data.instaMessages : [];
+        const serverSpar = Array.isArray(data.sparMessages) ? data.sparMessages : [];
+
+        if (!serverDossier) {
+          // Eerste keer op server: sla het voorgevulde dossier direct op
+          setDossier(DEFAULT_TOLK_DOSSIER);
+          setInstaMessages(serverInsta);
+          setSparMessages(serverSpar);
+          await persistState({
+            dossier: DEFAULT_TOLK_DOSSIER,
+            instaMessages: serverInsta,
+            sparMessages: serverSpar,
+          });
+        } else {
+          setDossier(serverDossier);
+          setInstaMessages(serverInsta);
+          setSparMessages(serverSpar);
+          try {
+            localStorage.setItem(
+              LOCAL_CACHE_KEY,
+              JSON.stringify({
+                dossier: serverDossier,
+                instaMessages: serverInsta,
+                sparMessages: serverSpar,
+              })
+            );
+          } catch {}
+          setSyncStatus('synced');
+        }
+      })
+      .catch(() => {
+        setSyncStatus('offline');
+      });
   }, []);
 
   const handleImageFile = async (file: Blob) => {
@@ -154,6 +274,29 @@ export function ChatTranslatorHelper() {
     setShowKeyBox(false);
   };
 
+  const buildContextSummary = () => {
+    const recentInsta =
+      instaMessages.length > 0
+        ? instaMessages
+            .slice(-20)
+            .map(
+              (h) =>
+                `[${h.timestamp}] ${h.role === 'her' ? 'Zij (Insta)' : 'Paul (Insta)'}: ${h.spanish} (NL: ${h.dutch})`
+            )
+            .join('\n')
+        : 'Nog geen opgeslagen Instagram-berichten.';
+
+    const recentSpar =
+      sparMessages.length > 0
+        ? sparMessages
+            .slice(-10)
+            .map((s) => `[${s.timestamp}] ${s.role === 'user' ? 'Paul' : 'Tolk'}: ${s.text}`)
+            .join('\n')
+        : 'Nog geen eerdere overleggen.';
+
+    return { recentInsta, recentSpar };
+  };
+
   const handleRun = async () => {
     const key = geminiKey.trim();
     if (!key) {
@@ -165,56 +308,124 @@ export function ChatTranslatorHelper() {
       setError(
         mode === 'incoming'
           ? 'Plak eerst haar Spaanse berichtje (of plak/upload een screenshot).'
-          : 'Typ eerst in het Nederlands wat je wilt zeggen.'
+          : mode === 'outgoing'
+            ? 'Typ eerst in het Nederlands wat je wilt zeggen.'
+            : 'Typ eerst je vraag of gedachte om te overleggen.'
       );
       return;
     }
 
     setLoading(true);
     setError(null);
-    setCopied(false);
+    setCopiedId(null);
 
     try {
       const ai = new GoogleGenAI({ apiKey: key });
-      const recentContext =
-        history.length > 0
-          ? history
-              .slice(-10)
-              .map((h) => `${h.role === 'her' ? 'Zij (Spaans)' : 'Ik (Spaans)'}: ${h.spanish} [NL: ${h.dutch}]`)
-              .join('\n')
-          : 'Geen eerdere berichten.';
+      const { recentInsta, recentSpar } = buildContextSummary();
+      const now = new Date().toLocaleString('nl-NL', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      if (mode === 'spar') {
+        const sparPrompt = `Je bent Pauls persoonlijke Nederlandstalige sparringpartner & tolk.
+Paul wil met je overleggen (in het Nederlands) vóórdat hij eventueel iets naar Yaletzy/Karo op Instagram stuurt.
+
+VAST DOSSIER & SPELREGELS:
+${dossier}
+
+RECENTE INSTAGRAM-BERICHTEN:
+${recentInsta}
+
+EERDER OVERLEG TUSSEN PAUL EN JOU:
+${recentSpar}
+
+Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
+{
+  "advice": "jouw heldere, eerlijke, meedenkende antwoord aan Paul in het Nederlands (rekening houdend met dat hij geen relatie zoekt)",
+  "suggestedSpanish": "optioneel een natuurlijk Colombiaans-Spaans voorbeeldberichtje als dat bij zijn vraag past, anders lege string"
+}`;
+
+        const parts: any[] = [{ text: sparPrompt }];
+        if (inputText.trim()) {
+          parts.push({ text: `Pauls vraag/bericht aan jou:\n${inputText.trim()}` });
+        }
+        if (imagePayload) {
+          parts.push({ inlineData: { mimeType: imagePayload.mimeType, data: imagePayload.base64 } });
+        }
+
+        const response = await ai.models.generateContent({
+          model: 'gemini-2.5-flash',
+          contents: [{ role: 'user', parts }],
+        });
+
+        const rawText = (response.text || '').trim();
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('Onverwacht antwoord van de tolk. Probeer het nog eens.');
+
+        const parsed = JSON.parse(jsonMatch[0]);
+        const userEntry: SparMessageItem = {
+          id: `${Date.now()}-u`,
+          role: 'user',
+          text: inputText.trim() || '(Screenshot meegestuurd)',
+          timestamp: now,
+        };
+        const tolkEntry: SparMessageItem = {
+          id: `${Date.now() + 1}-t`,
+          role: 'tolk',
+          text: String(parsed.advice || ''),
+          suggestedSpanish: String(parsed.suggestedSpanish || '').trim() || undefined,
+          timestamp: now,
+        };
+
+        const nextSpar = [...sparMessages, userEntry, tolkEntry].slice(-40);
+        setSparMessages(nextSpar);
+        setInputText('');
+        setImagePreview(null);
+        setImagePayload(null);
+        await persistState({ sparMessages: nextSpar });
+        return;
+      }
 
       const systemPrompt =
         mode === 'incoming'
           ? `Je bent een persoonlijke Nederlands-Spaans (Colombiaans/Latijns-Amerikaans) chat-tolk voor Paul.
-Belangrijke spelregels:
-- Paul spreekt met een Colombiaanse vriendin/kennis (29 jaar, woont in Bogotá) via Instagram DM.
-- Paul is NIET op zoek naar een relatie. Houd de voorgestelde Spaanse reactie warm, vriendelijk, oprecht en ontspannen, maar nooit romantisch, flirterig of claimerig (vermijd dus woorden als "mi amor" of liefdesverklaringen; gewoon vriendelijk zoals "hola", "qué bueno", eventueel "cariño" alleen als het heel luchtig/vriendschappelijk past, of liever helemaal neutraal warm).
-- ${TONE_LABELS[tone].instruction}
-- Als er een screenshot wordt meegestuurd, lees dan vooral het laatste bericht van haar (meestal links in beeld).
 
-Eerdere gesprekscontext:
-${recentContext}
+VAST DOSSIER & SPELREGELS:
+${dossier}
+
+- ${TONE_LABELS[tone].instruction}
+- Als er een screenshot wordt meegestuurd, lees dan het nieuwste bericht van haar (meestal links in beeld).
+
+RECENTE INSTAGRAM-BERICHTEN:
+${recentInsta}
+
+RECENT OVERLEG MET PAUL:
+${recentSpar}
 
 Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 {
   "herSpanish": "de exacte Spaanse tekst van haar (overgenomen uit tekst of screenshot)",
   "dutchMeaning": "natuurlijke Nederlandse vertaling van wat zij zegt",
-  "spanishReply": "natuurlijk, foutloos Latijns-Amerikaans Spaans antwoord dat Paul zo kan kopiëren en sturen (met 1-2 passende emojis als dat natuurlijk voelt)",
+  "spanishReply": "natuurlijk, foutloos Latijns-Amerikaans Spaans antwoord dat Paul zo kan kopiëren en sturen (vriendelijk, niet romantisch)",
   "replyDutch": "Nederlandse vertaling van het voorgestelde Spaanse antwoord"
 }`
           : `Je bent een persoonlijke Nederlands-Spaans (Colombiaans/Latijns-Amerikaans) chat-tolk voor Paul.
-Belangrijke spelregels:
-- Vertaal Pauls Nederlandse tekst naar natuurlijk, vloeiend Colombiaans/Latijns-Amerikaans Spaans voor in een Instagram DM.
-- Paul is NIET op zoek naar een relatie. Houd de toon warm, vriendelijk en oprecht, maar nooit romantisch of flirterig.
+
+VAST DOSSIER & SPELREGELS:
+${dossier}
+
+- Vertaal Pauls Nederlandse tekst naar natuurlijk, vloeiend Colombiaans/Latijns-Amerikaans Spaans voor Instagram DM.
 - ${TONE_LABELS[tone].instruction}
 
-Eerdere gesprekscontext:
-${recentContext}
+RECENTE INSTAGRAM-BERICHTEN:
+${recentInsta}
 
 Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 {
-  "dutchMeaning": "Pauls oorspronkelijke Nederlandse boodschap (kort samengevat)",
+  "dutchMeaning": "Pauls oorspronkelijke Nederlandse boodschap",
   "spanishReply": "de natuurlijke Spaanse vertaling om direct te versturen",
   "replyDutch": "korte Nederlandse terugvertaling ter controle"
 }`;
@@ -229,12 +440,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         });
       }
       if (imagePayload) {
-        parts.push({
-          inlineData: {
-            mimeType: imagePayload.mimeType,
-            data: imagePayload.base64,
-          },
-        });
+        parts.push({ inlineData: { mimeType: imagePayload.mimeType, data: imagePayload.base64 } });
       }
 
       const response = await ai.models.generateContent({
@@ -244,9 +450,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 
       const rawText = (response.text || '').trim();
       const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) {
-        throw new Error('Onverwacht antwoord van de tolk. Probeer het nog eens.');
-      }
+      if (!jsonMatch) throw new Error('Onverwacht antwoord van de tolk. Probeer het nog eens.');
 
       const parsed = JSON.parse(jsonMatch[0]);
       const nextResult: TolkResult = {
@@ -256,90 +460,112 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
       };
       setResult(nextResult);
 
-      const now = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-      const additions: HistoryItem[] = [];
       if (mode === 'incoming' && (parsed.herSpanish || inputText.trim())) {
-        additions.push({
-          id: `${Date.now()}-her`,
-          role: 'her',
-          spanish: String(parsed.herSpanish || inputText.trim()),
-          dutch: nextResult.dutchMeaning,
-          timestamp: now,
-        });
-      }
-      if (additions.length > 0) {
-        const updated = [...history, ...additions].slice(-16);
-        setHistory(updated);
-        saveHistory(updated);
+        const nextInsta: InstaMessageItem[] = [
+          ...instaMessages,
+          {
+            id: `${Date.now()}-her`,
+            role: 'her' as const,
+            spanish: String(parsed.herSpanish || inputText.trim()),
+            dutch: nextResult.dutchMeaning,
+            timestamp: now,
+          },
+        ].slice(-60);
+        setInstaMessages(nextInsta);
+        await persistState({ instaMessages: nextInsta });
       }
     } catch (err: any) {
-      setError(err?.message || 'Fout bij vertalen.');
+      setError(err?.message || 'Fout bij verwerken.');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleCopyReply = async () => {
-    if (!result?.spanishReply) return;
+  const handleCopyAndLogOutgoing = async (spanishText: string, dutchText: string, idKey = 'main') => {
+    if (!spanishText) return;
     try {
-      await navigator.clipboard.writeText(result.spanishReply);
-      setCopied(true);
-      // Sla Pauls gekozen/gekopieerde reactie op in de gesprekscontext
-      const now = new Date().toLocaleTimeString('nl-NL', { hour: '2-digit', minute: '2-digit' });
-      const alreadySaved = history[history.length - 1]?.spanish === result.spanishReply;
-      if (!alreadySaved) {
-        const updated = [
-          ...history,
+      await navigator.clipboard.writeText(spanishText);
+      setCopiedId(idKey);
+      window.setTimeout(() => setCopiedId(null), 2000);
+
+      const alreadyLast = instaMessages[instaMessages.length - 1]?.spanish === spanishText;
+      if (!alreadyLast) {
+        const now = new Date().toLocaleString('nl-NL', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+        const nextInsta: InstaMessageItem[] = [
+          ...instaMessages,
           {
             id: `${Date.now()}-me`,
             role: 'me' as const,
-            spanish: result.spanishReply,
-            dutch: result.replyDutch,
+            spanish: spanishText,
+            dutch: dutchText,
             timestamp: now,
           },
-        ].slice(-16);
-        setHistory(updated);
-        saveHistory(updated);
+        ].slice(-60);
+        setInstaMessages(nextInsta);
+        await persistState({ instaMessages: nextInsta });
       }
-      window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setError('Kon niet automatisch kopiëren; selecteer de tekst even handmatig.');
     }
   };
 
-  const clearHistory = () => {
-    setHistory([]);
-    saveHistory([]);
-  };
-
   return (
-    <div className="space-y-6">
-      {/* Header + API Key toggle */}
+    <div className="space-y-5">
+      {/* Header + Server Sync + Key + Dossier */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-earth-gold/15 border border-earth-gold/30 flex items-center justify-center text-earth-gold shrink-0">
             <Languages className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-serif text-white font-semibold">Spaanse Chat-Tolk (NL ↔ ES)</h2>
-            <p className="text-xs text-earth-light/60">
-              Vertaalt Spaanse berichten (tekst of screenshot) &amp; maakt natuurlijke, vriendschappelijke reacties.
-            </p>
+            <h2 className="text-lg font-serif text-white font-semibold">Spaanse Chat-Tolk &amp; Sparpartner</h2>
+            <div className="flex items-center gap-2 text-xs text-earth-light/60">
+              <Cloud className="w-3.5 h-3.5 text-earth-gold" />
+              <span>
+                {syncStatus === 'loading'
+                  ? 'Laden vanaf server...'
+                  : syncStatus === 'saving'
+                    ? 'Opslaan op server...'
+                    : syncStatus === 'synced'
+                      ? 'Gesynchroniseerd tussen telefoon & laptop'
+                      : 'Lokaal actief (server niet bereikbaar)'}
+              </span>
+            </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowKeyBox((v) => !v)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
-            geminiKey.trim()
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
-              : 'bg-amber-500/15 border-amber-400/40 text-amber-200 hover:bg-amber-500/25'
-          }`}
-        >
-          <Key className="w-3.5 h-3.5" />
-          <span>{geminiKey.trim() ? 'Gemini sleutel actief' : 'Sleutel instellen'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDossier((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+              showDossier
+                ? 'bg-earth-gold text-black border-earth-gold font-bold'
+                : 'bg-white/5 border-white/15 text-earth-light/85 hover:bg-white/10'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Dossier</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowKeyBox((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+              geminiKey.trim()
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20'
+                : 'bg-amber-500/15 border-amber-400/40 text-amber-200 hover:bg-amber-500/25'
+            }`}
+          >
+            <Key className="w-3.5 h-3.5" />
+            <span>{geminiKey.trim() ? 'Gemini actief' : 'Sleutel instellen'}</span>
+          </button>
+        </div>
       </div>
 
       {showKeyBox && (
@@ -366,9 +592,33 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         </div>
       )}
 
+      {showDossier && (
+        <div className="bg-[#14110e] border border-earth-gold/30 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-earth-gold">
+              Vast Dossier &amp; Achtergrond (wordt altijd meegelezen door Tolk &amp; Sparpartner)
+            </span>
+            <button
+              type="button"
+              onClick={() => persistState({ dossier })}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-earth-gold text-black text-xs font-bold hover:bg-amber-400 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Dossier opslaan</span>
+            </button>
+          </div>
+          <textarea
+            value={dossier}
+            onChange={(e) => setDossier(e.target.value)}
+            rows={10}
+            className="w-full bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-earth-light/90 leading-relaxed focus:outline-none focus:border-earth-gold"
+          />
+        </div>
+      )}
+
       {/* Mode Switch + Tone */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-xl bg-white/5 border border-white/10">
+        <div className="inline-flex flex-wrap p-1 rounded-xl bg-white/5 border border-white/10 gap-1">
           <button
             type="button"
             onClick={() => {
@@ -376,13 +626,11 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
               setResult(null);
               setError(null);
             }}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              mode === 'incoming'
-                ? 'bg-earth-gold text-black shadow'
-                : 'text-earth-light/70 hover:text-white'
+            className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              mode === 'incoming' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
             }`}
           >
-            Zij schreef (ES → NL + Reactie)
+            Zij schreef (ES → NL)
           </button>
           <button
             type="button"
@@ -393,32 +641,46 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
               setResult(null);
               setError(null);
             }}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              mode === 'outgoing'
-                ? 'bg-earth-gold text-black shadow'
-                : 'text-earth-light/70 hover:text-white'
+            className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              mode === 'outgoing' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
             }`}
           >
-            Zelf iets zeggen (NL → ES)
+            Zelf zeggen (NL → ES)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('spar');
+              setResult(null);
+              setError(null);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              mode === 'spar' ? 'bg-earth-gold text-black shadow' : 'text-earth-light/70 hover:text-white'
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Sparren (NL)</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(Object.keys(TONE_LABELS) as TolkTone[]).map((tKey) => (
-            <button
-              key={tKey}
-              type="button"
-              onClick={() => setTone(tKey)}
-              className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
-                tone === tKey
-                  ? 'bg-earth-gold/15 border-earth-gold text-earth-gold font-semibold'
-                  : 'bg-white/5 border-white/10 text-earth-light/70 hover:text-white'
-              }`}
-            >
-              {TONE_LABELS[tKey].label}
-            </button>
-          ))}
-        </div>
+        {mode !== 'spar' && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(Object.keys(TONE_LABELS) as TolkTone[]).map((tKey) => (
+              <button
+                key={tKey}
+                type="button"
+                onClick={() => setTone(tKey)}
+                className={`px-3 py-1.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                  tone === tKey
+                    ? 'bg-earth-gold/15 border-earth-gold text-earth-gold font-semibold'
+                    : 'bg-white/5 border-white/10 text-earth-light/70 hover:text-white'
+                }`}
+              >
+                {TONE_LABELS[tKey].label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Input Area */}
@@ -435,19 +697,17 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
           rows={3}
           placeholder={
             mode === 'incoming'
-              ? 'Plak hier haar Spaanse berichtje, of plak met Ctrl+V een screenshot van de chat...'
-              : 'Typ (of dicteer op je telefoon) in het Nederlands wat je wilt zeggen...'
+              ? 'Plak hier haar Spaanse berichtje, of plak met Ctrl+V een screenshot van Instagram...'
+              : mode === 'outgoing'
+                ? 'Typ (of dicteer op je telefoon) in het Nederlands wat je wilt zeggen...'
+                : 'Overleg in het Nederlands met de tolk vóórdat je iets stuurt (bijv. "Wat bedoelt ze hier?" of "Is dit een goed moment om...?")...'
           }
           className="w-full bg-black/35 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-earth-light/40 focus:outline-none focus:border-earth-gold resize-y"
         />
 
         {imagePreview && (
           <div className="relative inline-block">
-            <img
-              src={imagePreview}
-              alt="Screenshot"
-              className="max-h-48 rounded-xl border border-white/15"
-            />
+            <img src={imagePreview} alt="Screenshot" className="max-h-48 rounded-xl border border-white/15" />
             <button
               type="button"
               onClick={() => {
@@ -464,7 +724,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            {mode === 'incoming' && (
+            {mode !== 'outgoing' && (
               <>
                 <input
                   ref={fileInputRef}
@@ -513,10 +773,12 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
             <span>
               {loading
-                ? 'Bezig met vertalen...'
+                ? 'Bezig...'
                 : mode === 'incoming'
                   ? 'Vertaal & maak reactie'
-                  : 'Vertaal naar Spaans'}
+                  : mode === 'outgoing'
+                    ? 'Vertaal naar Spaans'
+                    : 'Overleg met tolk'}
             </span>
           </button>
         </div>
@@ -528,8 +790,8 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         </div>
       )}
 
-      {/* Result Card */}
-      {result && (
+      {/* Result Card for Incoming / Outgoing */}
+      {result && mode !== 'spar' && (
         <div className="bg-[#161210] border border-earth-gold/30 rounded-2xl p-5 space-y-4 shadow-xl">
           {mode === 'incoming' && (
             <div className="space-y-1">
@@ -547,15 +809,15 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
               </span>
               <button
                 type="button"
-                onClick={handleCopyReply}
+                onClick={() => handleCopyAndLogOutgoing(result.spanishReply, result.replyDutch, 'main')}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  copied
+                  copiedId === 'main'
                     ? 'bg-emerald-500 text-black'
                     : 'bg-earth-gold text-black hover:bg-amber-400'
                 }`}
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Gekopieerd!' : 'Kopieer'}</span>
+                {copiedId === 'main' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedId === 'main' ? 'Gekopieerd & opgeslagen!' : 'Kopieer'}</span>
               </button>
             </div>
             <div className="bg-black/50 border border-white/10 rounded-xl p-3.5 text-sm text-white select-all leading-relaxed">
@@ -568,25 +830,88 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         </div>
       )}
 
-      {/* Conversation Memory */}
-      {history.length > 0 && (
+      {/* Sparren Log */}
+      {sparMessages.length > 0 && (
         <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-semibold text-earth-light/80">
-              <MessageSquare className="w-4 h-4 text-earth-gold" />
-              <span>Onthouden gesprekscontext ({history.length})</span>
+            <div className="flex items-center gap-2 text-xs font-semibold text-earth-light/85">
+              <MessageCircle className="w-4 h-4 text-earth-gold" />
+              <span>Overleg met de tolk ({sparMessages.length})</span>
             </div>
             <button
               type="button"
-              onClick={clearHistory}
+              onClick={() => {
+                setSparMessages([]);
+                persistState({ sparMessages: [] });
+              }}
               className="inline-flex items-center gap-1 text-[11px] text-earth-light/50 hover:text-red-400 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Wis geheugen</span>
+              <span>Wis overleg</span>
             </button>
           </div>
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-            {history.map((item) => (
+          <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+            {sparMessages.map((s) => (
+              <div
+                key={s.id}
+                className={`rounded-xl px-3.5 py-2.5 text-xs border space-y-2 ${
+                  s.role === 'user'
+                    ? 'bg-earth-gold/10 border-earth-gold/25 text-white'
+                    : 'bg-black/35 border-white/10 text-earth-light/90'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[10px] opacity-60">
+                  <span>{s.role === 'user' ? 'Paul' : 'Tolk'}</span>
+                  <span>{s.timestamp}</span>
+                </div>
+                <p className="leading-relaxed whitespace-pre-wrap">{s.text}</p>
+                {s.suggestedSpanish && (
+                  <div className="bg-black/40 border border-white/10 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                    <span className="text-white font-medium">{s.suggestedSpanish}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyAndLogOutgoing(s.suggestedSpanish!, 'Uit overleg overgenomen', s.id)
+                      }
+                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer ${
+                        copiedId === s.id
+                          ? 'bg-emerald-500 text-black'
+                          : 'bg-earth-gold text-black hover:bg-amber-400'
+                      }`}
+                    >
+                      {copiedId === s.id ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedId === s.id ? 'Gekopieerd' : 'Kopieer'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Instagram Chat Log */}
+      {instaMessages.length > 0 && (
+        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold text-earth-light/85">
+              <MessageSquare className="w-4 h-4 text-earth-gold" />
+              <span>Opgeslagen Instagram-gesprek ({instaMessages.length})</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setInstaMessages([]);
+                persistState({ instaMessages: [] });
+              }}
+              className="inline-flex items-center gap-1 text-[11px] text-earth-light/50 hover:text-red-400 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Wis gesprek</span>
+            </button>
+          </div>
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+            {instaMessages.map((item) => (
               <div
                 key={item.id}
                 className={`rounded-xl px-3 py-2 text-xs border ${
@@ -596,7 +921,7 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
                 }`}
               >
                 <div className="flex items-center justify-between text-[10px] opacity-60 mb-0.5">
-                  <span>{item.role === 'her' ? 'Zij' : 'Jij (gekopieerd)'}</span>
+                  <span>{item.role === 'her' ? 'Yaletzy (Insta)' : 'Paul (verstuurd)'}</span>
                   <span>{item.timestamp}</span>
                 </div>
                 <div className="font-medium">{item.spanish}</div>
