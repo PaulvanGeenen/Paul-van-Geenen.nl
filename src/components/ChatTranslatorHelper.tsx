@@ -164,6 +164,8 @@ export function ChatTranslatorHelper() {
 
   const [syncStatus, setSyncStatus] = useState<'loading' | 'synced' | 'saving' | 'offline'>('loading');
   const [loading, setLoading] = useState(false);
+  const [customDutchReply, setCustomDutchReply] = useState('');
+  const [customReplyLoading, setCustomReplyLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TolkResult | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -524,6 +526,8 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
         ];
         setInstaMessages(nextInsta);
         await persistState({ instaMessages: nextInsta });
+      } else if (mode === 'outgoing' && nextResult.spanishReply) {
+        await handleCopyAndLogOutgoing(nextResult.spanishReply, nextResult.replyDutch, 'main', true);
       }
     } catch (err: any) {
       setError(err?.message || 'Fout bij verwerken.');
@@ -532,36 +536,105 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
     }
   };
 
-  const handleCopyAndLogOutgoing = async (spanishText: string, dutchText: string, idKey = 'main') => {
+  const handleCopyAndLogOutgoing = async (
+    spanishText: string,
+    dutchText: string,
+    idKey = 'main',
+    silentClipboardError = false
+  ) => {
     if (!spanishText) return;
     try {
       await navigator.clipboard.writeText(spanishText);
       setCopiedId(idKey);
-      window.setTimeout(() => setCopiedId(null), 2000);
-
-      const alreadyLast = instaMessages[instaMessages.length - 1]?.spanish === spanishText;
-      if (!alreadyLast) {
-        const now = new Date().toLocaleString('nl-NL', {
-          day: '2-digit',
-          month: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        });
-        const nextInsta: InstaMessageItem[] = [
-          ...instaMessages,
-          {
-            id: `${Date.now()}-me`,
-            role: 'me' as const,
-            spanish: spanishText,
-            dutch: dutchText,
-            timestamp: now,
-          },
-        ];
-        setInstaMessages(nextInsta);
-        await persistState({ instaMessages: nextInsta });
-      }
+      window.setTimeout(() => setCopiedId(null), 3000);
     } catch {
-      setError('Kon niet automatisch kopiëren; selecteer de tekst even handmatig.');
+      if (!silentClipboardError) {
+        setError('Kon niet automatisch kopiëren; selecteer de tekst even handmatig.');
+      }
+    }
+
+    const alreadyLast = instaMessages[instaMessages.length - 1]?.spanish === spanishText;
+    if (!alreadyLast) {
+      const now = new Date().toLocaleString('nl-NL', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const nextInsta: InstaMessageItem[] = [
+        ...instaMessages,
+        {
+          id: `${Date.now()}-me`,
+          role: 'me' as const,
+          spanish: spanishText,
+          dutch: dutchText,
+          timestamp: now,
+        },
+      ];
+      setInstaMessages(nextInsta);
+      await persistState({ instaMessages: nextInsta });
+    }
+  };
+
+  const handleTranslateCustomDutchReply = async () => {
+    const key = geminiKey.trim();
+    if (!key) {
+      setShowKeyBox(true);
+      setError('Vul eerst je Gemini API-sleutel in.');
+      return;
+    }
+    if (!customDutchReply.trim()) return;
+
+    setCustomReplyLoading(true);
+    setError(null);
+    setCopiedId(null);
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: key });
+      const { recentInsta } = buildContextSummary();
+      const prompt = `Je bent een persoonlijke Nederlands-Spaans (Colombiaans/Latijns-Amerikaans) chat-tolk voor Paul.
+
+VAST DOSSIER & SPELREGELS:
+${dossier}
+
+- Vertaal Pauls Nederlandse antwoord naar natuurlijk, vloeiend Colombiaans/Latijns-Amerikaans Spaans voor Instagram DM.
+- ${TONE_LABELS[tone].instruction}
+
+RECENTE INSTAGRAM-BERICHTEN:
+${recentInsta}
+
+Geef antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
+{
+  "spanishReply": "de natuurlijke Spaanse vertaling om direct te versturen",
+  "replyDutch": "korte Nederlandse terugvertaling ter controle"
+}
+
+Pauls Nederlandse bericht:
+${customDutchReply.trim()}`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      });
+
+      const rawText = (response.text || '').trim();
+      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error('Onverwacht antwoord van de tolk. Probeer het nog eens.');
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      const spanish = String(parsed.spanishReply || '');
+      const replyNl = String(parsed.replyDutch || customDutchReply.trim());
+      setResult((prev) =>
+        prev
+          ? { ...prev, spanishReply: spanish, replyDutch: replyNl }
+          : { dutchMeaning: '', spanishReply: spanish, replyDutch: replyNl }
+      );
+      setCustomDutchReply('');
+      await handleCopyAndLogOutgoing(spanish, replyNl, 'main', true);
+    } catch (err: any) {
+      setError(err?.message || 'Fout bij vertalen van jouw bericht.');
+    } finally {
+      setCustomReplyLoading(false);
     }
   };
 
@@ -857,6 +930,42 @@ Geef je antwoord UITSLUITEND als geldig JSON zonder markdown codeblocks:
                 Ze zegt (Nederlands)
               </div>
               <p className="text-sm text-white leading-relaxed">{result.dutchMeaning}</p>
+            </div>
+          )}
+
+          {mode === 'incoming' && (
+            <div className="space-y-2 pt-3 border-t border-white/10">
+              <label className="block text-[11px] font-mono uppercase tracking-wider text-earth-gold/90">
+                Jouw eigen antwoord in het Nederlands (vertaalt &amp; kopieert direct naar klembord)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  value={customDutchReply}
+                  onChange={(e) => setCustomDutchReply(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                      e.preventDefault();
+                      handleTranslateCustomDutchReply();
+                    }
+                  }}
+                  rows={2}
+                  placeholder="Typ hier in het Nederlands wat jij wilt antwoorden..."
+                  className="flex-1 bg-black/45 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder:text-earth-light/40 focus:outline-none focus:border-earth-gold resize-y"
+                />
+                <button
+                  type="button"
+                  onClick={handleTranslateCustomDutchReply}
+                  disabled={customReplyLoading || !customDutchReply.trim()}
+                  className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-earth-gold hover:bg-amber-400 disabled:opacity-50 text-black text-xs font-bold shadow-lg shadow-earth-gold/20 transition-all cursor-pointer"
+                >
+                  {customReplyLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4" />
+                  )}
+                  <span>{customReplyLoading ? 'Vertalen...' : 'Vertaal & kopieer'}</span>
+                </button>
+              </div>
             </div>
           )}
 
