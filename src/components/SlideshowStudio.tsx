@@ -23,6 +23,7 @@ import {
   Scissors,
   Sliders,
   ArrowLeft,
+  Camera,
 } from 'lucide-react';
 import {
   exportTrackMasterVideo,
@@ -208,6 +209,77 @@ async function downloadSlideMedia(media: SlideMedia): Promise<void> {
   }
 }
 
+async function downloadVideoLastFrame(media: SlideMedia): Promise<void> {
+  const fullUrl = toFullMediaUrl(media.url);
+  if (!fullUrl) return;
+
+  const res = await fetch(fullUrl);
+  if (!res.ok) throw new Error(`Kon video niet ophalen (HTTP ${res.status})`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+
+  try {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.src = objectUrl;
+
+    await new Promise<void>((resolve, reject) => {
+      const onLoaded = () => {
+        cleanup();
+        resolve();
+      };
+      const onErr = () => {
+        cleanup();
+        reject(new Error('Kon video metadata niet laden'));
+      };
+      const cleanup = () => {
+        video.removeEventListener('loadeddata', onLoaded);
+        video.removeEventListener('error', onErr);
+      };
+      video.addEventListener('loadeddata', onLoaded);
+      video.addEventListener('error', onErr);
+    });
+
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const targetTime = Math.max(0, duration - 0.03);
+
+    if (targetTime > 0) {
+      await new Promise<void>((resolve) => {
+        const onSeeked = () => {
+          video.removeEventListener('seeked', onSeeked);
+          resolve();
+        };
+        video.addEventListener('seeked', onSeeked);
+        video.currentTime = targetTime;
+      });
+      await new Promise((r) => setTimeout(r, 40));
+    }
+
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas niet beschikbaar');
+    ctx.drawImage(video, 0, 0, width, height);
+
+    const pngBlob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Kon afbeelding niet genereren'))),
+        'image/png'
+      );
+    });
+
+    const baseName = (media.filename || 'video').replace(/\.[^.]+$/, '');
+    triggerBlobDownload(pngBlob, `${baseName}_laatste_frame.png`);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 function MediaSlot({
   orientation,
   media,
@@ -225,6 +297,7 @@ function MediaSlot({
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [extractingFrame, setExtractingFrame] = useState(false);
 
   const isPortrait = orientation === 'portrait';
   const boxSizeClass = isPortrait ? 'w-[76px] h-[112px]' : 'w-[144px] h-[86px]';
@@ -352,6 +425,32 @@ function MediaSlot({
               >
                 <Download className="w-3.5 h-3.5" />
               </button>
+              {media.type === 'video' && (
+                <button
+                  type="button"
+                  disabled={extractingFrame}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (extractingFrame) return;
+                    setExtractingFrame(true);
+                    try {
+                      await downloadVideoLastFrame(media);
+                    } catch (err: any) {
+                      alert(err?.message || 'Kon laatste frame niet downloaden.');
+                    } finally {
+                      setExtractingFrame(false);
+                    }
+                  }}
+                  className="p-1.5 rounded-lg bg-sky-600/85 hover:bg-sky-500 text-white transition-colors cursor-pointer disabled:opacity-50"
+                  title="Laatste frame downloaden (PNG)"
+                >
+                  {extractingFrame ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={(e) => {
@@ -1585,6 +1684,23 @@ export function SlideshowStudio() {
                 )}
               </div>
               <div className="flex items-center gap-2">
+                {previewModal.media.type === 'video' && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await downloadVideoLastFrame(previewModal.media);
+                      } catch (err: any) {
+                        alert(err?.message || 'Kon laatste frame niet downloaden.');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600/85 hover:bg-sky-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    title="Download allerlaatste frame als PNG"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Laatste frame</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => void downloadSlideMedia(previewModal.media)}
