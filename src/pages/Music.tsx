@@ -5966,15 +5966,15 @@ export function Music() {
                           toggleCarMode();
                         }}
                         className="h-10 sm:h-12 px-3 sm:px-4 rounded-2xl bg-white/15 hover:bg-white/25 active:bg-white/30 border border-white/25 text-white flex items-center gap-2 cursor-pointer transition-all active:scale-95 shadow-lg"
-                        title="Terug naar normale weergave"
+                        title={t.player.carModeNormalTitle}
                       >
                         <img
                           src="/images/car-mode-icon.png"
-                          alt="Auto-modus"
+                          alt={t.player.carModeNormal}
                           className="w-5 h-3.5 sm:w-7 sm:h-5 object-contain pointer-events-none"
                         />
                         <span className="text-xs sm:text-sm font-bold tracking-wider uppercase pointer-events-none">
-                          Normaal
+                          {t.player.carModeNormal}
                         </span>
                       </button>
                     </div>
@@ -6137,11 +6137,11 @@ export function Music() {
                       handlePrev();
                     }}
                     className="flex-1 h-32 sm:h-44 md:h-56 max-h-[60vh] rounded-3xl bg-white/10 hover:bg-white/15 active:bg-white/25 border-2 border-white/15 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-[0.98] select-none shadow-2xl group"
-                    title="Vorige SoundTrack"
+                    title={t.player.prevTrack}
                   >
                     <SkipBack className="w-12 h-12 sm:w-18 sm:h-18 md:w-24 md:h-24 text-white fill-current drop-shadow-lg group-hover:scale-110 transition-transform pointer-events-none" />
                     <span className="text-xs sm:text-sm md:text-base font-bold text-white/70 tracking-widest uppercase mt-2 pointer-events-none">
-                      Vorige
+                      {t.player.carModePrev}
                     </span>
                   </button>
 
@@ -6155,7 +6155,7 @@ export function Music() {
                       togglePlayPause();
                     }}
                     className="flex-[1.25] sm:flex-[1.35] h-36 sm:h-48 md:h-64 max-h-[65vh] rounded-3xl bg-earth-gold hover:bg-earth-gold/90 active:bg-earth-gold/80 text-black flex flex-col items-center justify-center cursor-pointer transition-all active:scale-[0.97] select-none shadow-[0_0_50px_rgba(217,160,54,0.4)] border-2 border-amber-300/40 group"
-                    title={isPlaying ? "Pauzeer" : "Afspelen"}
+                    title={isPlaying ? t.player.carModePause : t.player.carModePlay}
                   >
                     {isPlaying ? (
                       <Pause className="w-16 h-16 sm:w-24 sm:h-24 md:w-32 md:h-32 fill-black drop-shadow group-hover:scale-110 transition-transform pointer-events-none" />
@@ -6163,7 +6163,7 @@ export function Music() {
                       <Play className="w-16 h-16 sm:w-24 sm:h-24 md:w-32 md:h-32 fill-black ml-2 drop-shadow group-hover:scale-110 transition-transform pointer-events-none" />
                     )}
                     <span className="text-xs sm:text-sm md:text-base font-black text-black tracking-widest uppercase mt-2 pointer-events-none">
-                      {isPlaying ? 'Pauze' : 'Speel af'}
+                      {isPlaying ? t.player.carModePause : t.player.carModePlay}
                     </span>
                   </button>
 
@@ -6177,11 +6177,11 @@ export function Music() {
                       handleNext();
                     }}
                     className="flex-1 h-32 sm:h-44 md:h-56 max-h-[60vh] rounded-3xl bg-white/10 hover:bg-white/15 active:bg-white/25 border-2 border-white/15 flex flex-col items-center justify-center cursor-pointer transition-all active:scale-[0.98] select-none shadow-2xl group"
-                    title="Volgende SoundTrack"
+                    title={t.player.nextTrack}
                   >
                     <SkipForward className="w-12 h-12 sm:w-18 sm:h-18 md:w-24 md:h-24 text-white fill-current drop-shadow-lg group-hover:scale-110 transition-transform pointer-events-none" />
                     <span className="text-xs sm:text-sm md:text-base font-bold text-white/70 tracking-widest uppercase mt-2 pointer-events-none">
-                      Volgende
+                      {t.player.carModeNext}
                     </span>
                   </button>
                 </motion.div>
@@ -7259,11 +7259,11 @@ export function Music() {
                         type="button"
                         onClick={toggleCarMode}
                         className="p-1 hover:scale-110 active:scale-95 transition-transform cursor-pointer relative group"
-                        title="Auto-modus (grote schermvullende knoppen voor veilig rijden)"
+                        title={t.player.carModeToggleTitle}
                       >
                         <img
                           src="/images/car-mode-icon.png"
-                          alt="Auto-modus"
+                          alt={t.player.carModeToggleTitle}
                           className="w-10 h-7 sm:w-12 sm:h-8 object-contain drop-shadow-[0_2px_8px_rgba(239,68,68,0.5)] group-hover:drop-shadow-[0_0_12px_rgba(239,68,68,0.8)]"
                         />
                       </button>
