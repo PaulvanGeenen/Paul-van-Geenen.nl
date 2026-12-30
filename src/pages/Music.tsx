@@ -3155,8 +3155,15 @@ export function Music() {
     targetTrack: Track,
     targetEffectiveFormat: 'mp3' | 'audiobook' | 'reflection' | 'video'
   ) => {
+    const involvesWav = Boolean(
+      currentTrack?.introWav ||
+      currentTrack?.outroWav ||
+      targetTrack?.introWav ||
+      targetTrack?.outroWav
+    );
+
     cancelEndTransition();
-    stopBgAudio(300);
+    stopBgAudio(involvesWav ? 0 : 300);
     setShowEndedSoundtrackCover(false);
     if (introAudioRef.current && !introAudioRef.current.paused) {
       try {
@@ -3186,8 +3193,21 @@ export function Music() {
       clearElFadeTimer(incomingEl);
     }
 
-    // Smoothly fade OUT outgoing track over 320ms on desktop/Android, pause directly on iOS
-    if (outgoingEl && outgoingEl !== incomingEl) {
+    // Als er WAV-bestanden (introWav / outroWav) bij de huidige of nieuwe track horen:
+    // stop alle andere decks direct zonder crossfade zodat WAV en MP3 nooit tegelijk klinken.
+    if (involvesWav) {
+      [audioRefA.current, audioRefB.current, videoRef.current].forEach((el) => {
+        if (!el || el === incomingEl) return;
+        clearElFadeTimer(el);
+        try {
+          if (!el.paused) el.pause();
+          el.currentTime = 0;
+          if (!isIOS && !isMobileDevice) {
+            equalizerEngine.detachMediaElement(el);
+          }
+        } catch (e) {}
+      });
+    } else if (outgoingEl && outgoingEl !== incomingEl) {
       if (!outgoingEl.paused) {
         if (isIOS) {
           try {
