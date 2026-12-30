@@ -45,6 +45,8 @@ const QRStudio = lazy(() => import('./pages/QRStudio').then(module => ({ default
 const Music = lazy(() => import('./pages/Music').then(module => ({ default: module.Music })));
 const QRRedirect = lazy(() => import('./pages/QRRedirect').then(module => ({ default: module.QRRedirect })));
 const Privacy = lazy(() => import('./pages/Privacy').then(module => ({ default: module.Privacy })));
+const Cookies = lazy(() => import('./pages/Cookies').then(module => ({ default: module.Cookies })));
+const Terms = lazy(() => import('./pages/Terms').then(module => ({ default: module.Terms })));
 const BookSampleReader = lazy(() => import('./pages/BookSampleReader').then(module => ({ default: module.BookSampleReader })));
 const QrVideoPlayer = lazy(() => import('./pages/QrVideoPlayer').then(module => ({ default: module.QrVideoPlayer })));
 const Tolk = lazy(() => import('./pages/Tolk'));
@@ -62,6 +64,7 @@ import { LionBooksIntro, requestAutoFullscreenOnce } from './components/ui/LionB
 import { LogboekOverlay } from './components/LogboekOverlay';
 import { ChristmasAtmosphere } from './components/ChristmasAtmosphere';
 import { SeoHead } from './components/SeoHead';
+import { CookieNotice } from './components/CookieNotice';
 import { decodeLogboekShareCode, openLogboekOverlay } from './lib/logboek';
 
 function LogboekDirectRoute() {
@@ -182,7 +185,7 @@ function LayoutWrapper({ children }: LayoutWrapperProps) {
     pathname.startsWith('/qrcode/') || 
     pathname.startsWith('/scan/') ||
     (pathname !== '/' && 
-     !['/boeken', '/de-echo', '/ai-art', '/fragmenten', '/over-mij', '/contact', '/mri-scan', '/beheer', '/privacy', '/logboek'].some(p => pathname.toLowerCase().startsWith(p)));
+     !['/boeken', '/de-echo', '/ai-art', '/fragmenten', '/over-mij', '/contact', '/mri-scan', '/beheer', '/privacy', '/cookies', '/voorwaarden', '/tolk', '/logboek'].some(p => pathname.toLowerCase().startsWith(p)));
 
   if (isRedirectPage) {
     return (
@@ -199,6 +202,7 @@ function LayoutWrapper({ children }: LayoutWrapperProps) {
         {children}
       </main>
       <Footer />
+      <CookieNotice />
     </div>
   );
 }
@@ -236,6 +240,8 @@ export default function App() {
                 <Route path="/logboek" element={<LogboekDirectRoute />} />
                 <Route path="/logboek/:entryId" element={<LogboekDirectRoute />} />
                 <Route path="/privacy" element={<Privacy />} />
+                <Route path="/cookies" element={<Cookies />} />
+                <Route path="/voorwaarden" element={<Terms />} />
                 <Route path="/beheer" element={<Admin />} />
                 <Route path="/beheer/qr-studio" element={<QRStudio />} />
                 <Route path="/tolk" element={<Tolk />} />

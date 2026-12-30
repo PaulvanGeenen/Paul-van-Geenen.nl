@@ -104,8 +104,10 @@ export function Footer() {
         <p className="font-medium text-white/85 text-center sm:text-left">
           &copy; 2026 Paul van Geenen / Lion Books. Alle rechten voorbehouden.
         </p>
-        <div className="shrink-0">
-          <Link to="/privacy" className="underline hover:text-white transition-colors">Privacyverklaring</Link>
+        <div className="shrink-0 flex flex-wrap items-center gap-4">
+          <Link to="/privacy" className="underline hover:text-white transition-colors">Privacybeleid</Link>
+          <Link to="/cookies" className="underline hover:text-white transition-colors">Cookiebeleid</Link>
+          <Link to="/voorwaarden" className="underline hover:text-white transition-colors">Algemene voorwaarden</Link>
         </div>
       </div>
     </footer>
