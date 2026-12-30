@@ -3269,6 +3269,10 @@ export function Music() {
     activeListenRecordIdRef.current = null;
     isListenCompletedRef.current = false;
 
+    if (index !== currentTrackIndex) {
+      setLoopMode((prev) => (prev === 'off' ? 'all' : prev));
+    }
+
     setSelectedFormat(newSelectedFormat);
     setCurrentTrackIndex(index);
     setShowEndedSoundtrackCover(false);
@@ -4484,6 +4488,9 @@ export function Music() {
                     <div
                       key={album.id}
                       onClick={() => {
+                        if (album.title !== selectedAlbum) {
+                          setLoopMode((prev) => (prev === 'off' ? 'all' : prev));
+                        }
                         setSelectedAlbum(album.title);
                         setPhase('list');
                       }}
