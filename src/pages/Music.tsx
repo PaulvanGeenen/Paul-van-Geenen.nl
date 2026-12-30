@@ -6398,6 +6398,7 @@ export function Music() {
                   : null;
                 const gateAlbumCover = gateAlbumObj?.cover ? sanitizeCoverImageUrl(gateAlbumObj.cover) : undefined;
                 const rawGateCovers = getTrackCoverCandidates(gateTrack, 'portrait');
+                const rawGateLandscapeCovers = getTrackCoverCandidates(gateTrack, 'landscape');
                 const gateCovers = gateAlbumCover
                   ? Array.from(new Set([gateAlbumCover, ...rawGateCovers]))
                   : rawGateCovers;
@@ -6406,10 +6407,10 @@ export function Music() {
                   const action = shareTapGateActionRef.current;
                   shareTapGateActionRef.current = null;
                   shareTapGateActiveRef.current = false;
-                  setShareTapGateTrackIdx(null);
-                  setIsAlbumTapGate(false);
                   // Synchroon binnen het tik-gebaar starten zodat Safari het geluid toestaat
                   if (action) action();
+                  setShareTapGateTrackIdx(null);
+                  setIsAlbumTapGate(false);
                   enterBrowserFullscreenSafely(true);
                 };
                 return (
@@ -6417,10 +6418,17 @@ export function Music() {
                     key="share-tap-gate"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    exit={{ opacity: 0, transition: { duration: 0.5 } }}
+                    exit={{ opacity: 0, transition: { duration: 1.15, ease: 'easeInOut' } }}
                     onClick={handleGateTap}
-                    className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-black cursor-pointer select-none overflow-hidden px-6"
+                    className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-[#100e0c] cursor-pointer select-none overflow-hidden px-6"
                   >
+                    {/* Preload de exacte achtergrond van het volgende scherm zodat er geen zwart beeld ontstaat tijdens het overvloeien */}
+                    {rawGateLandscapeCovers[0] && (
+                      <img src={rawGateLandscapeCovers[0]} alt="" aria-hidden="true" className="hidden" referrerPolicy="no-referrer" />
+                    )}
+                    {rawGateCovers[0] && (
+                      <img src={rawGateCovers[0]} alt="" aria-hidden="true" className="hidden" referrerPolicy="no-referrer" />
+                    )}
                     {gateCovers[0] && (
                       <img
                         src={gateCovers[0]}
