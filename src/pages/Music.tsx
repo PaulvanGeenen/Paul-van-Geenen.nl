@@ -8105,7 +8105,7 @@ export function Music() {
           setEqualizerPrefs(getEqualizerPreferences());
         }}
         isPlaying={isPlaying}
-        lang={musicLang === 'nl' ? 'nl' : 'en'}
+        lang={musicLang}
       />
 
       {/* Boekcode / GUID Invoeren Modal (24-uurs of Onbeperkte Vrijgave & Toggle-to-Lock) */}

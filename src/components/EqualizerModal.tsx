@@ -9,16 +9,18 @@ import {
   setEqualizerPreferences,
   equalizerEngine
 } from '../lib/equalizer';
+import type { MusicLanguage } from '../lib/musicTranslations';
+import { equalizerTranslations } from '../lib/equalizerTranslations';
 
 interface EqualizerModalProps {
   isOpen: boolean;
   onClose: () => void;
   isPlaying?: boolean;
-  lang?: 'nl' | 'en';
+  lang?: MusicLanguage;
 }
 
 export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose, isPlaying = false, lang = 'nl' }) => {
-  const isEn = lang === 'en';
+  const t = equalizerTranslations[lang] || equalizerTranslations.en;
   const [preferences, setPreferences] = useState<EqualizerPreferences>(() => getEqualizerPreferences());
   const [activePresetId, setActivePresetId] = useState<string>(() => preferences.presetId);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -188,10 +190,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
               </div>
               <div>
                 <h3 className="text-white font-serif text-lg font-bold flex items-center gap-2">
-                  {isEn ? 'Sound & Equalizer' : 'Klank & Equalizer'}
+                  {t.title}
                 </h3>
                 <p className="text-earth-light/60 text-xs font-mono">
-                  {isEn ? 'Personalize audio tone to your preference' : 'Personaliseer het geluid naar uw smaak'}
+                  {t.subtitle}
                 </p>
               </div>
             </div>
@@ -206,17 +208,17 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
                     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-sm'
                     : 'bg-white/5 text-white/50 border-white/10 hover:text-white'
                 }`}
-                title={preferences.enabled ? (isEn ? 'Equalizer is active (click to bypass)' : 'Equalizer is actief (klik om uit te schakelen)') : (isEn ? 'Equalizer is bypassed' : 'Equalizer is uitgeschakeld')}
+                title={preferences.enabled ? t.eqActiveTooltip : t.eqBypassedTooltip}
               >
                 <Power className={`w-3.5 h-3.5 ${preferences.enabled ? 'text-emerald-400' : 'text-white/40'}`} />
-                <span>{preferences.enabled ? (isEn ? 'EQ ON' : 'EQ AAN') : (isEn ? 'EQ OFF' : 'EQ UIT')}</span>
+                <span>{preferences.enabled ? t.eqOn : t.eqOff}</span>
               </button>
 
               <button
                 type="button"
                 onClick={onClose}
                 className="p-1.5 rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                title={isEn ? 'Close' : 'Sluiten'}
+                title={t.close}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -230,10 +232,10 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-xs text-earth-gold/80 font-mono">
                   <Activity className="w-3.5 h-3.5 text-earth-gold" />
-                  <span>{isEn ? 'Realtime Audio Spectrum' : 'Realtime Audio Spectrum'}</span>
+                  <span>{t.realtimeSpectrum}</span>
                 </div>
                 <span className="text-[11px] text-earth-light/50 font-mono">
-                  {isPlaying ? (isEn ? 'Music playing live' : 'Muziek speelt live') : (isEn ? 'Paused' : 'Gepauzeerd')}
+                  {isPlaying ? t.musicPlayingLive : t.paused}
                 </span>
               </div>
 
@@ -246,7 +248,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
 
               {!preferences.enabled && (
                 <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center text-xs text-white/70 font-mono">
-                  {isEn ? 'Equalizer is bypassed (neutral audio)' : 'Equalizer is uitgeschakeld (neutrale doorgifte)'}
+                  {t.bypassedOverlay}
                 </div>
               )}
             </div>
@@ -256,32 +258,25 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
               <div className="flex items-center justify-between">
                 <span className="text-xs uppercase tracking-wider text-earth-light/60 font-mono font-bold flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-earth-gold" />
-                  {isEn ? 'Preset Profiles' : 'Voorgedefinieerde Profielen'}
+                  {t.presetProfiles}
                 </span>
                 <button
                   type="button"
                   onClick={handleReset}
                   className="text-[11px] text-earth-gold hover:text-amber-300 font-mono flex items-center gap-1 cursor-pointer transition-colors"
-                  title={isEn ? 'Reset to flat (0 dB)' : 'Herstel naar neutraal (0 dB)'}
+                  title={t.resetTooltip}
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>{isEn ? 'Reset (Flat 0 dB)' : 'Reset (0 dB)'}</span>
+                  <span>{t.resetLabel}</span>
                 </button>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {EQUALIZER_PRESETS.map((preset) => {
                   const isSelected = activePresetId === preset.id;
-                  const enNames: Record<string, { title: string; desc: string }> = {
-                    flat: { title: 'Standard (Flat)', desc: 'Natural and uncolored, as mastered in the studio.' },
-                    vocal: { title: 'Warm Vocal & Audiobook', desc: 'Accentuates vocal clarity with warmth and presence.' },
-                    acoustic: { title: 'Acoustic & Guitar', desc: 'Crisp acoustic strings and open, spacious ballads.' },
-                    bass: { title: 'Deep Bass (Bass Boost)', desc: 'Adds low-end body and punch on smaller speakers.' },
-                    bright: { title: 'Bright & Crisp', desc: 'Enhances high frequencies and delicate details.' },
-                    night: { title: 'Headphones / Late Night', desc: 'Soft low frequencies for relaxed listening.' }
-                  };
-                  const displayTitle = isEn && enNames[preset.id] ? enNames[preset.id].title : preset.name.split(' (')[0];
-                  const displayDesc = isEn && enNames[preset.id] ? enNames[preset.id].desc : preset.description;
+                  const translatedPreset = t.presets[preset.id as keyof typeof t.presets];
+                  const displayTitle = translatedPreset ? translatedPreset.title : preset.name.split(' (')[0];
+                  const displayDesc = translatedPreset ? translatedPreset.desc : preset.description;
 
                   return (
                     <button
@@ -311,11 +306,11 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
                 {activePresetId === 'custom' && (
                   <div className="p-2.5 rounded-xl border bg-earth-gold/20 border-earth-gold text-white flex flex-col justify-between shadow-md">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-xs text-earth-gold">{isEn ? 'Custom' : 'Aangepast'}</span>
+                      <span className="font-semibold text-xs text-earth-gold">{t.customTitle}</span>
                       <Check className="w-3.5 h-3.5 text-earth-gold shrink-0" />
                     </div>
                     <span className="text-[10px] text-earth-light/70 leading-tight">
-                      {isEn ? 'Manual slider adjustment' : 'Handmatige schuifregelaar instelling'}
+                      {t.customDesc}
                     </span>
                   </div>
                 )}
@@ -326,7 +321,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
             <div className="space-y-3 bg-[#141210] border border-white/10 p-4 rounded-xl">
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs uppercase tracking-wider text-earth-light/60 font-mono font-bold">
-                  {isEn ? '5-Band Frequency Sliders (-12 dB to +12 dB)' : '5-Bands Frequentieregelaars (-12 dB tot +12 dB)'}
+                  {t.slidersHeading}
                 </span>
               </div>
 
@@ -336,14 +331,7 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
                   const gain = preferences.gains[idx] ?? 0;
                   const isPositive = gain > 0;
                   const isNegative = gain < 0;
-                  const enSubLabels: Record<string, string> = {
-                    'Diepe bas': 'Deep bass',
-                    'Warmte': 'Warmth',
-                    'Stem / Zang': 'Vocals',
-                    'Helderheid': 'Clarity',
-                    'Sprankel': 'Sparkle'
-                  };
-                  const subLabel = isEn && enSubLabels[band.subLabel] ? enSubLabels[band.subLabel] : band.subLabel;
+                  const subLabel = t.bandSubLabels[band.label as keyof typeof t.bandSubLabels] || band.subLabel;
 
                   return (
                     <div key={band.freq} className="flex flex-col items-center space-y-2">
@@ -395,15 +383,9 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-earth-gold/10 border border-earth-gold/25 text-earth-light/80 text-xs">
               <Cookie className="w-4 h-4 text-earth-gold shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                {isEn ? (
-                  <>
-                    Your sound profile and equalizer settings are <strong className="text-earth-gold font-semibold">automatically saved in a cookie</strong>. On every visit your music will immediately play according to your personal preferences.
-                  </>
-                ) : (
-                  <>
-                    Uw klankprofiel en equalizer-instellingen worden <strong className="text-earth-gold font-semibold">automatisch bewaard in een cookie</strong>. Bij elk volgend bezoek klinkt uw muziek meteen weer volgens uw persoonlijke voorkeuren.
-                  </>
-                )}
+                {t.cookieNoticePrefix}
+                <strong className="text-earth-gold font-semibold">{t.cookieNoticeBold}</strong>
+                {t.cookieNoticeSuffix}
               </p>
             </div>
           </div>
@@ -411,14 +393,14 @@ export const EqualizerModal: React.FC<EqualizerModalProps> = ({ isOpen, onClose,
           {/* Footer */}
           <div className="px-5 py-3 border-t border-white/10 bg-[#1f1c19] flex items-center justify-between">
             <div className="text-[11px] text-earth-light/50 font-mono">
-              Status: <span className="text-earth-gold font-bold">{preferences.enabled ? (isEn ? 'Active' : 'Actief') : (isEn ? 'Bypassed' : 'Gedeactiveerd')}</span>
+              {t.statusLabel} <span className="text-earth-gold font-bold">{preferences.enabled ? t.statusActive : t.statusBypassed}</span>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="px-5 py-1.5 rounded-full bg-earth-gold text-black font-semibold text-xs hover:bg-amber-300 transition-colors cursor-pointer shadow-md"
             >
-              {isEn ? 'Done' : 'Klaar'}
+              {t.done}
             </button>
           </div>
         </motion.div>
