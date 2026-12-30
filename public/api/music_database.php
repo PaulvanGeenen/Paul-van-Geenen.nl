@@ -273,11 +273,19 @@ function resolveTrackFiles($folderName, $title) {
         else if (preg_match('/^(background|achtergrond)\.(mp3|m4a|ogg|aac|flac)$/i', $f)) {
             $result['backgroundAudio'] = $fileUrl;
         }
-        // MP3 (als nog niet gevonden, of als extra achtergrond-audiofile in de map)
-        else if (preg_match('/\.mp3$/i', $f)) {
-            if (empty($mp3BaseName)) {
+        // MP3 (alleen als het niet de hoofd-mp3, audiobook of reflectie is, als extra achtergrond-audiofile)
+        else if (
+            preg_match('/\.mp3$/i', $f) &&
+            strpos($fLower, 'audiobook') === false &&
+            strpos($fLower, 'audioboek') === false &&
+            strpos($fLower, 'reflectie') === false &&
+            strpos($fLower, 'reflection') === false &&
+            strpos($fLower, 'reglectie') === false
+        ) {
+            if (empty($result['mp3'])) {
                 $result['mp3'] = $fileUrl;
-            } else if (empty($result['backgroundAudio'])) {
+                $mp3BaseName = $baseName;
+            } else if ($baseName !== $mp3BaseName && empty($result['backgroundAudio'])) {
                 $result['backgroundAudio'] = $fileUrl;
             }
         }

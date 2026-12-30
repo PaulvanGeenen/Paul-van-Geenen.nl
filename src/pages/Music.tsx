@@ -1191,7 +1191,10 @@ export function Music() {
 
   const startIntroWithBackground = (track: Track, wavEl: HTMLMediaElement | null) => {
     const bgEl = bgAudioRef.current;
-    const bgUrl = track.backgroundAudio;
+    const rawBgUrl = track.backgroundAudio;
+    const bgUrl = rawBgUrl && (!track.mp3 || !doesMediaElementMatchUrl({ src: rawBgUrl } as HTMLMediaElement, track.mp3))
+      ? rawBgUrl
+      : undefined;
     const wavUrl = track.introWav;
     clearWavStageTimer();
     clearBgWavDelayTimer();
