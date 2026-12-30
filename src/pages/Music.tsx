@@ -1804,12 +1804,12 @@ export function Music() {
         const t5 = setTimeout(() => {
           isUnlockCeremonyActiveRef.current = false;
           setUnlockCeremonyPhase('idle');
-          playTrack(matchedIdx, matchedFormat);
+          playTrack(matchedIdx, matchedFormat, true);
         }, 7650);
 
         unlockCeremonyTimersRef.current = [t1, t2, t3, t4, t5];
       } else {
-        playTrack(matchedIdx, matchedFormat);
+        playTrack(matchedIdx, matchedFormat, true);
       }
 
       // Als iemand op de site komt met een link naar een track/video (o.a. via QR-code):
@@ -3248,7 +3248,8 @@ export function Music() {
   const finalizeTrackSwitch = (
     index: number,
     format?: 'mp3' | 'audiobook' | 'reflection' | 'video',
-    stageOverride?: TrackAudioStage
+    stageOverride?: TrackAudioStage,
+    preserveLoopMode?: boolean
   ) => {
     const targetTrack = tracks[index] || tracks[0];
     const newSelectedFormat = format || selectedFormat || 'mp3';
@@ -3269,7 +3270,7 @@ export function Music() {
     activeListenRecordIdRef.current = null;
     isListenCompletedRef.current = false;
 
-    if (index !== currentTrackIndex) {
+    if (!preserveLoopMode && index !== currentTrackIndex) {
       setLoopMode((prev) => (prev === 'off' ? 'all' : prev));
     }
 
@@ -3298,7 +3299,11 @@ export function Music() {
   };
 
   // Start playing a track directly
-  const playTrack = (index: number, format?: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+  const playTrack = (
+    index: number,
+    format?: 'mp3' | 'audiobook' | 'reflection' | 'video',
+    preserveLoopMode?: boolean
+  ) => {
     cancelEndTransition();
     setShowEndedSoundtrackCover(false);
     enterBrowserFullscreenSafely();
@@ -3350,7 +3355,7 @@ export function Music() {
     }
 
     startDeckPlayback(targetTrack, targetEffectiveFormat);
-    finalizeTrackSwitch(index, newSelectedFormat);
+    finalizeTrackSwitch(index, newSelectedFormat, undefined, preserveLoopMode);
   };
 
   // Loop mode handler
