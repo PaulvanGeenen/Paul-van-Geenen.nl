@@ -2656,11 +2656,11 @@ export function Music() {
     });
   }, [prevBgImage, currBgImage, nextBgImage, tracks, awaitingDirectTrackMatch, directEntryCurtainVisible]);
 
-  // Auto-hide navbar logic (4 seconds timeout when playing, 5 minutes when paused)
+  // Auto-hide navbar logic (4 seconds timeout when playing, 5 minutes when paused, blijft zichtbaar na einde los nummer)
   const resetNavBarTimer = () => {
     setShowNavBar(true);
     if (navBarTimeoutRef.current) clearTimeout(navBarTimeoutRef.current);
-    if (phase === 'player') {
+    if (phase === 'player' && !(showEndedSoundtrackCover && !isPlaying)) {
       const timeoutDuration = isPlaying ? 4000 : 5 * 60 * 1000; // 4s if playing, 5 minutes (300,000ms) if paused
       navBarTimeoutRef.current = setTimeout(() => {
         setShowNavBar(false);
@@ -3696,6 +3696,8 @@ export function Music() {
           isEndTransitioningRef.current = false;
           setEndTransitionPhase('idle');
           endTransitionTimersRef.current = [];
+          if (navBarTimeoutRef.current) clearTimeout(navBarTimeoutRef.current);
+          setShowNavBar(true);
         }, END_FADE_IN_MS);
         endTransitionTimersRef.current.push(tDone);
       }, END_HOLD_MS);
@@ -6028,16 +6030,24 @@ export function Music() {
                       <button
                         type="button"
                         onClick={() => setPhase('albums')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/90 hover:text-white border border-white/20 backdrop-blur-md text-xs font-semibold transition-all cursor-pointer active:scale-95 shadow-sm"
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md text-xs transition-all cursor-pointer active:scale-95 ${
+                          showEndedSoundtrackCover && !isPlaying
+                            ? 'bg-earth-gold hover:bg-amber-400 text-black font-bold border border-amber-200 shadow-[0_0_22px_rgba(217,160,54,0.6)] ring-2 ring-earth-gold/45 animate-pulse'
+                            : 'bg-white/10 hover:bg-white/20 text-white/90 hover:text-white border border-white/20 font-semibold shadow-sm'
+                        }`}
                         title={t.topNav.albumsTitle}
                       >
-                        <Disc3 className="w-3.5 h-3.5 text-earth-gold" />
+                        <Disc3 className={`w-3.5 h-3.5 ${showEndedSoundtrackCover && !isPlaying ? 'text-black' : 'text-earth-gold'}`} />
                         <span>{t.topNav.toAlbums}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setPhase('list')}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-earth-gold/20 hover:bg-earth-gold/30 text-earth-gold border border-earth-gold/40 backdrop-blur-md text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-sm"
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md text-xs font-bold transition-all cursor-pointer active:scale-95 ${
+                          showEndedSoundtrackCover && !isPlaying
+                            ? 'bg-earth-gold/30 hover:bg-earth-gold/45 text-amber-200 border border-earth-gold shadow-[0_0_20px_rgba(217,160,54,0.5)] ring-2 ring-earth-gold/40 animate-pulse'
+                            : 'bg-earth-gold/20 hover:bg-earth-gold/30 text-earth-gold border border-earth-gold/40 shadow-sm'
+                        }`}
                         title={t.topNav.tracksTitle}
                       >
                         <ArrowLeft className="w-3.5 h-3.5" />
