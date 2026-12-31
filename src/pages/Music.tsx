@@ -6788,7 +6788,92 @@ export function Music() {
                   );
                 }
 
-                if (!nextUrl) return null;
+                if (!nextUrl) {
+                  const isDutchAudience =
+                    musicLang === 'nl' ||
+                    (typeof navigator !== 'undefined' && (navigator.language || '').toLowerCase().startsWith('nl'));
+                  const offerAudiobook = Boolean(currentTrack?.audiobook && effectiveFormat !== 'audiobook');
+                  const offerReflection = Boolean(currentTrack?.reflection && effectiveFormat !== 'reflection');
+
+                  if (!currentTrack || isPlaying || !isDutchAudience || (!offerAudiobook && !offerReflection)) {
+                    return null;
+                  }
+
+                  const isKrabbels = (currentTrack.album || '').toLowerCase().includes('krabbels');
+                  const encouragementText =
+                    offerAudiobook && offerReflection
+                      ? isKrabbels
+                        ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
+                        : 'Dit nummer hoort bij een geschreven verhaal. Ontdek ook de voorgelezen tekst of mijn reflectie.'
+                      : offerAudiobook
+                        ? isKrabbels
+                          ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
+                          : 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
+                        : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
+
+                  return (
+                    <motion.div
+                      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 14, scale: 0.96 }}
+                      transition={{ duration: 0.35 }}
+                      className="fixed inset-x-0 bottom-36 sm:bottom-44 z-40 flex justify-center px-3 sm:px-4 pointer-events-none"
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="pointer-events-auto w-full max-w-md rounded-2xl bg-black/85 backdrop-blur-xl border border-earth-gold/45 p-3.5 sm:p-4 shadow-[0_18px_50px_rgba(0,0,0,0.85)] space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs sm:text-sm text-amber-100/95 leading-snug font-medium">
+                            {encouragementText}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setShowEndedSoundtrackCover(false)}
+                            aria-label="Sluiten"
+                            className="p-1 rounded-full text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {offerAudiobook && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowEndedSoundtrackCover(false);
+                                playTrack(currentTrackIndex, 'audiobook');
+                              }}
+                              className="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-earth-gold hover:bg-amber-400 text-black font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
+                            >
+                              <BookOpen className="w-4 h-4 shrink-0" />
+                              <span>{isKrabbels ? 'Luister de krabbel' : 'Luisterboek'}</span>
+                            </button>
+                          )}
+
+                          {offerReflection && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowEndedSoundtrackCover(false);
+                                playTrack(currentTrackIndex, 'reflection');
+                              }}
+                              className={`flex-1 min-w-[140px] py-2 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer ${
+                                offerAudiobook
+                                  ? 'bg-purple-500/25 hover:bg-purple-500/35 text-purple-100 border border-purple-400/50'
+                                  : 'bg-earth-gold hover:bg-amber-400 text-black'
+                              }`}
+                            >
+                              <MessageCircle className="w-4 h-4 shrink-0" />
+                              <span>Luister reflectie</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  );
+                }
                 const customLabel = (urlParams.get('nextLabel') || '').trim();
                 const buttonLabel =
                   customLabel ||
