@@ -70,6 +70,12 @@ interface Track {
   outroWav?: string;
   backgroundAudio?: string;
   audiobook?: string;
+  audiobooks?: {
+    NL?: string;
+    EN?: string;
+    ES?: string;
+    GB?: string;
+  };
   reflection?: string;
   coverJpg?: string;
   portraitJpg?: string;
@@ -393,13 +399,28 @@ export const normalizeTrack = (t: Track): Track => {
 
   const portraitUrl = sanitizeCoverImageUrl(t.portraitJpg);
 
+  const normAudiobooks: Record<string, string> = {};
+  if (t.audiobooks && typeof t.audiobooks === 'object') {
+    for (const [k, v] of Object.entries(t.audiobooks)) {
+      const s = sanitizeMediaUrl(v as string);
+      if (s) normAudiobooks[k.toUpperCase()] = s;
+    }
+  }
+  const fallbackAudiobook =
+    sanitizeMediaUrl(t.audiobook) ||
+    normAudiobooks.NL ||
+    normAudiobooks.EN ||
+    normAudiobooks.GB ||
+    normAudiobooks.ES;
+
   return {
     ...t,
     mp3: mp3Url,
     introWav: sanitizeMediaUrl(t.introWav),
     outroWav: sanitizeMediaUrl(t.outroWav),
     backgroundAudio: sanitizeMediaUrl(t.backgroundAudio),
-    audiobook: sanitizeMediaUrl(t.audiobook),
+    audiobook: fallbackAudiobook,
+    audiobooks: Object.keys(normAudiobooks).length > 0 ? normAudiobooks : undefined,
     reflection: sanitizeMediaUrl(t.reflection),
     videoMov: sanitizeMediaUrl(t.videoMov) || sanitizeMediaUrl(t.videoLandscape) || sanitizeMediaUrl(t.videoPortrait),
     videoPortrait: sanitizeMediaUrl(t.videoPortrait),
@@ -821,6 +842,8 @@ export function Music() {
           if (inNlOrBe) {
             setSubtitleLang('NL');
             setSubtitleSize('xl');
+          } else if (detectMusicLanguageFromCountry(geo.country) === 'es') {
+            setSubtitleLang('ES');
           }
         }
       }
@@ -843,7 +866,7 @@ export function Music() {
   const initialUrlSub = typeof window !== 'undefined'
     ? (new URLSearchParams(window.location.search).get('sub') || parseAlbumPathRoute().subParam || '').toLowerCase()
     : '';
-  const manualSubtitleOverrideRef = useRef<boolean>(initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'off' || initialUrlSub === '0');
+  const manualSubtitleOverrideRef = useRef<boolean>(initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'es' || initialUrlSub === 'off' || initialUrlSub === '0');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(() => {
     if (initialUrlSub === 'off' || initialUrlSub === '0') return false;
     if (initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'es') return true;
@@ -2247,6 +2270,18 @@ export function Music() {
     return 'mp3';
   };
 
+  const getAudiobookUrl = (track: Track | undefined, lang: MusicLanguage): string | undefined => {
+    if (!track) return undefined;
+    const map = track.audiobooks;
+    if (map) {
+      if (lang === 'nl' && map.NL) return map.NL;
+      if (lang === 'es' && map.ES) return map.ES;
+      if (lang !== 'nl' && lang !== 'es' && (map.EN || map.GB)) return map.EN || map.GB;
+      return track.audiobook || map.NL || map.EN || map.GB || map.ES;
+    }
+    return track.audiobook;
+  };
+
   // Handle media URL retrieval based on effective format & current device orientation
   const getMediaUrl = (track: Track | undefined, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
     if (!track) return undefined;
@@ -2256,7 +2291,10 @@ export function Music() {
       }
       return track.videoLandscape || track.videoMov || track.videoPortrait;
     }
-    if (format === 'audiobook' && track.audiobook) return track.audiobook;
+    if (format === 'audiobook') {
+      const abUrl = getAudiobookUrl(track, musicLang);
+      if (abUrl) return abUrl;
+    }
     if (format === 'reflection' && track.reflection) return track.reflection;
     return track.mp3;
   };
@@ -6815,24 +6853,43 @@ export function Music() {
                   const isDutchAudience =
                     musicLang === 'nl' ||
                     (typeof navigator !== 'undefined' && (navigator.language || '').toLowerCase().startsWith('nl'));
-                  const offerAudiobook = Boolean(currentTrack?.audiobook && effectiveFormat !== 'audiobook');
-                  const offerReflection = Boolean(currentTrack?.reflection && effectiveFormat !== 'reflection');
+                  const isSpanishAudience = musicLang === 'es';
+                  const hasLocalizedAudiobook = Boolean(
+                    isDutchAudience
+                      ? (currentTrack?.audiobooks?.NL || currentTrack?.audiobook)
+                      : isSpanishAudience
+                        ? currentTrack?.audiobooks?.ES
+                        : (currentTrack?.audiobooks?.EN || currentTrack?.audiobooks?.GB)
+                  );
+                  const offerAudiobook = Boolean(hasLocalizedAudiobook && effectiveFormat !== 'audiobook');
+                  const offerReflection = Boolean(isDutchAudience && currentTrack?.reflection && effectiveFormat !== 'reflection');
 
-                  if (!currentTrack || isPlaying || !isDutchAudience || (!offerAudiobook && !offerReflection)) {
+                  if (!currentTrack || isPlaying || (!offerAudiobook && !offerReflection)) {
                     return null;
                   }
 
                   const isKrabbels = (currentTrack.album || '').toLowerCase().includes('krabbels');
-                  const encouragementText =
-                    offerAudiobook && offerReflection
-                      ? isKrabbels
-                        ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
-                        : 'Dit nummer hoort bij een geschreven verhaal. Ontdek ook de voorgelezen tekst of mijn reflectie.'
-                      : offerAudiobook
+                  const encouragementText = isSpanishAudience
+                    ? '¿Quieres escuchar la historia y el significado detrás de esta canción?'
+                    : !isDutchAudience
+                      ? 'Curious about the story behind this song? Listen to the spoken background.'
+                      : offerAudiobook && offerReflection
                         ? isKrabbels
-                          ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
-                          : 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
-                        : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
+                          ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
+                          : 'Dit nummer hoort bij een geschreven verhaal. Ontdek ook de voorgelezen tekst of mijn reflectie.'
+                        : offerAudiobook
+                          ? isKrabbels
+                            ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
+                            : 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
+                          : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
+
+                  const audiobookButtonLabel = isSpanishAudience
+                    ? 'Escuchar historia'
+                    : !isDutchAudience
+                      ? 'Listen to story'
+                      : isKrabbels
+                        ? 'Luister de krabbel'
+                        : 'Luisterboek';
 
                   return (
                     <motion.div
@@ -6871,7 +6928,7 @@ export function Music() {
                               className="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-earth-gold hover:bg-amber-400 text-black font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer"
                             >
                               <BookOpen className="w-4 h-4 shrink-0" />
-                              <span>{isKrabbels ? 'Luister de krabbel' : 'Luisterboek'}</span>
+                              <span>{audiobookButtonLabel}</span>
                             </button>
                           )}
 

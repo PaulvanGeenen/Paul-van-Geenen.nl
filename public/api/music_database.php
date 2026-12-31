@@ -189,6 +189,7 @@ function resolveTrackFiles($folderName, $title) {
         'outroWav' => null,
         'backgroundAudio' => null,
         'audiobook' => null,
+        'audiobooks' => [],
         'reflection' => null,
         'videoMov' => null,
         'videoPortrait' => null,
@@ -293,9 +294,18 @@ function resolveTrackFiles($folderName, $title) {
         else if (preg_match('/\.(m4a|ogg|aac|flac)$/i', $f) && empty($result['backgroundAudio'])) {
             $result['backgroundAudio'] = $fileUrl;
         }
-        // Audiobook
+        // Audiobook (ondersteunt optioneel _NL, _EN/_GB, _ES naast losse standaard-audiobook)
         else if (strpos($fLower, 'audiobook') !== false || strpos($fLower, 'audioboek') !== false) {
-            $result['audiobook'] = $fileUrl;
+            if (preg_match('/[-_](nl|en|gb|es)\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f, $abMatch)) {
+                $abLang = strtoupper($abMatch[1]);
+                if ($abLang === 'GB') $abLang = 'EN';
+                $result['audiobooks'][$abLang] = $fileUrl;
+                if (empty($result['audiobook']) || $abLang === 'NL') {
+                    $result['audiobook'] = $fileUrl;
+                }
+            } else {
+                $result['audiobook'] = $fileUrl;
+            }
         }
         // Reflectie / Reflection
         else if (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false || strpos($fLower, 'reglectie') !== false) {
@@ -374,6 +384,9 @@ function resolveTrackFiles($folderName, $title) {
 
     if (empty($result['subtitles'])) {
         unset($result['subtitles']);
+    }
+    if (empty($result['audiobooks'])) {
+        unset($result['audiobooks']);
     }
 
     return $result;
@@ -915,6 +928,9 @@ if ($action === 'get_catalog') {
 
             if (isset($media['subtitles'])) {
                 $trackObj['subtitles'] = $media['subtitles'];
+            }
+            if (isset($media['audiobooks'])) {
+                $trackObj['audiobooks'] = $media['audiobooks'];
             }
 
             $appTracks[] = $trackObj;
