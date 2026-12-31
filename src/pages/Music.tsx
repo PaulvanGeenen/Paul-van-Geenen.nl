@@ -6876,7 +6876,16 @@ export function Music() {
                     return null;
                   }
 
-                  const isKrabbels = (currentTrack.album || '').toLowerCase().includes('krabbels');
+                  const albumLower = (currentTrack.album || '').toLowerCase().trim();
+                  const isKrabbels = albumLower.includes('krabbels');
+                  const isBookAlbum =
+                    !isKrabbels &&
+                    (albumLower.includes('de echo') ||
+                      albumLower === 'echo' ||
+                      albumLower.includes('leeuw') ||
+                      albumLower.includes('geboorte') ||
+                      albumLower.includes('bestemming'));
+
                   const encouragementText = isSpanishAudience
                     ? '¿Quieres escuchar la historia y el significado detrás de esta canción?'
                     : !isDutchAudience
@@ -6884,11 +6893,15 @@ export function Music() {
                       : offerAudiobook && offerReflection
                         ? isKrabbels
                           ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
-                          : 'Dit nummer hoort bij een geschreven verhaal. Ontdek ook de voorgelezen tekst of mijn reflectie.'
+                          : isBookAlbum
+                            ? 'Dit nummer hoort bij een geschreven verhaal uit mijn boek. Ontdek ook het fragment of mijn reflectie.'
+                            : 'Benieuwd naar het verhaal en de gedachte achter dit nummer? Luister de gesproken achtergrond of reflectie.'
                         : offerAudiobook
                           ? isKrabbels
                             ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
-                            : 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
+                            : isBookAlbum
+                              ? 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
+                              : 'Benieuwd naar het verhaal en de betekenis achter dit nummer? Luister naar de gesproken achtergrond.'
                           : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
 
                   const audiobookButtonLabel = isSpanishAudience
@@ -6897,7 +6910,9 @@ export function Music() {
                       ? 'Listen to story'
                       : isKrabbels
                         ? 'Luister de krabbel'
-                        : 'Luisterboek';
+                        : isBookAlbum
+                          ? 'Luisterboek'
+                          : 'Luister het verhaal';
 
                   return (
                     <motion.div
