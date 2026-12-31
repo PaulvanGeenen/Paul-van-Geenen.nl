@@ -187,8 +187,8 @@ const normAlbumOrSongName = (str?: string | null): string => {
 };
 
 const areAlbumsOrBooksEqual = (nameA?: string | null, nameB?: string | null): boolean => {
-  const a = normAlbumOrSongName(nameA);
-  const b = normAlbumOrSongName(nameB);
+  const a = normAlbumOrSongName(nameA).replace(/\becho's\b/g, 'echoes');
+  const b = normAlbumOrSongName(nameB).replace(/\becho's\b/g, 'echoes');
   if (!a || !b) return false;
   if (a === b) return true;
   const stripArticles = (s: string) => s.replace(/^(de|the|het|een)\s+/, '').trim();
