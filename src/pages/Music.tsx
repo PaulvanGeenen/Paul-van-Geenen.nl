@@ -82,6 +82,7 @@ interface Track {
   subtitles?: {
     GB?: string;
     NL?: string;
+    ES?: string;
     [lang: string]: string | undefined;
   };
   isHidden?: boolean;
@@ -138,6 +139,14 @@ const NlFlag = ({ className = "w-5 h-3.5" }: { className?: string }) => (
     <rect fill="#AE1C28" width="9" height="2" y="0"/>
     <rect fill="#FFFFFF" width="9" height="2" y="2"/>
     <rect fill="#21468B" width="9" height="2" y="4"/>
+  </svg>
+);
+
+const EsFlag = ({ className = "w-5 h-3.5" }: { className?: string }) => (
+  <svg viewBox="0 0 9 6" className={`${className} rounded-[2px] shadow-sm shrink-0 inline-block overflow-hidden`} aria-hidden="true">
+    <rect fill="#AA151B" width="9" height="1.5" y="0"/>
+    <rect fill="#F1BF00" width="9" height="3" y="1.5"/>
+    <rect fill="#AA151B" width="9" height="1.5" y="4.5"/>
   </svg>
 );
 
@@ -837,11 +846,12 @@ export function Music() {
   const manualSubtitleOverrideRef = useRef<boolean>(initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'off' || initialUrlSub === '0');
   const [subtitlesEnabled, setSubtitlesEnabled] = useState<boolean>(() => {
     if (initialUrlSub === 'off' || initialUrlSub === '0') return false;
-    if (initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb') return true;
+    if (initialUrlSub === 'nl' || initialUrlSub === 'en' || initialUrlSub === 'gb' || initialUrlSub === 'es') return true;
     return christmasGeoLang === 'nl';
   });
-  const [subtitleLang, setSubtitleLang] = useState<'GB' | 'NL'>(() => {
+  const [subtitleLang, setSubtitleLang] = useState<'GB' | 'NL' | 'ES'>(() => {
     if (initialUrlSub === 'nl') return 'NL';
+    if (initialUrlSub === 'es') return 'ES';
     if (initialUrlSub === 'en' || initialUrlSub === 'gb') return 'GB';
     return christmasGeoLang === 'nl' ? 'NL' : getSubtitlePreferences().lang;
   });
@@ -860,7 +870,7 @@ export function Music() {
     setSubtitlePreferences(nextVal, subtitleLang, subtitleSize);
   };
 
-  const handleSelectSubtitleLang = (lang: 'GB' | 'NL') => {
+  const handleSelectSubtitleLang = (lang: 'GB' | 'NL' | 'ES') => {
     manualSubtitleOverrideRef.current = true;
     setSubtitleLang(lang);
     setSubtitlePreferences(subtitlesEnabled, lang, subtitleSize);
@@ -2299,12 +2309,25 @@ export function Music() {
   const areSubtitlesAvailableInCurrentView = hasSubtitles && effectiveFormat !== 'reflection';
 
   // If user preferred language is available, use it; otherwise fallback to other available subtitle
-  const activeSubtitleUrl = availableSubtitles[subtitleLang] 
-    || (subtitleLang === 'GB' ? (availableSubtitles.EN || availableSubtitles.NL) : (availableSubtitles.NL || availableSubtitles.GB || availableSubtitles.EN))
+  const activeSubtitleUrl = availableSubtitles[subtitleLang]
+    || (subtitleLang === 'GB'
+      ? (availableSubtitles.EN || availableSubtitles.NL || availableSubtitles.ES)
+      : subtitleLang === 'ES'
+      ? (availableSubtitles.NL || availableSubtitles.GB || availableSubtitles.EN)
+      : (availableSubtitles.NL || availableSubtitles.GB || availableSubtitles.EN || availableSubtitles.ES))
     || Object.values(availableSubtitles)[0];
-  const activeSubtitleLang: 'GB' | 'NL' = (subtitleLang === 'NL' && availableSubtitles.NL)
-    ? 'NL'
-    : ((availableSubtitles.GB || availableSubtitles.EN) ? 'GB' : (availableSubtitles.NL ? 'NL' : 'GB'));
+  const activeSubtitleLang: 'GB' | 'NL' | 'ES' =
+    subtitleLang === 'NL' && availableSubtitles.NL
+      ? 'NL'
+      : subtitleLang === 'ES' && availableSubtitles.ES
+      ? 'ES'
+      : (availableSubtitles.GB || availableSubtitles.EN)
+      ? 'GB'
+      : availableSubtitles.NL
+      ? 'NL'
+      : availableSubtitles.ES
+      ? 'ES'
+      : 'GB';
 
   // Load and parse SRT file whenever activeSubtitleUrl changes with robust fallback
   useEffect(() => {
@@ -6983,10 +7006,10 @@ export function Music() {
                       </button>
                     </div>
 
-                    {/* Language Selection: GB vs NL with SVG flags */}
+                    {/* Language Selection: GB vs NL vs ES with SVG flags */}
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-earth-light/70">{t.subtitlesModal.chooseLanguage}</label>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-3 gap-2">
                         {/* GB - English */}
                         <button
                           type="button"
@@ -7035,6 +7058,33 @@ export function Music() {
                             {subtitleLang === 'NL' && <Check className="w-3.5 h-3.5 text-earth-gold shrink-0" />}
                           </div>
                           {availableSubtitles.NL ? (
+                            <span className="text-[9px] text-emerald-400 font-mono mt-0.5 font-bold">{t.subtitlesModal.available}</span>
+                          ) : (
+                            <span className="text-[9px] text-white/40 font-mono mt-0.5">{t.subtitlesModal.notAvailable}</span>
+                          )}
+                        </button>
+
+                        {/* ES - Spanish */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectSubtitleLang('ES');
+                            if (!subtitlesEnabled) handleToggleSubtitles(true);
+                          }}
+                          className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-xs font-medium transition-all cursor-pointer ${
+                            subtitleLang === 'ES'
+                              ? 'bg-earth-gold/25 border-earth-gold text-white font-semibold shadow-inner'
+                              : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <div className="mb-1 flex items-center justify-center">
+                            <EsFlag className="w-6 h-4" />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span>{(t.subtitlesModal as any).spanish || 'Spaans (ES)'}</span>
+                            {subtitleLang === 'ES' && <Check className="w-3.5 h-3.5 text-earth-gold shrink-0" />}
+                          </div>
+                          {availableSubtitles.ES ? (
                             <span className="text-[9px] text-emerald-400 font-mono mt-0.5 font-bold">{t.subtitlesModal.available}</span>
                           ) : (
                             <span className="text-[9px] text-white/40 font-mono mt-0.5">{t.subtitlesModal.notAvailable}</span>

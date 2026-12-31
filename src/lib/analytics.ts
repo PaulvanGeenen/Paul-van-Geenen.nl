@@ -7,8 +7,9 @@ export function getCookie(name: string): string | null {
 }
 
 export type SubtitleSize = 'sm' | 'md' | 'lg' | 'xl';
+export type SubtitleLang = 'GB' | 'NL' | 'ES';
 
-export function getSubtitlePreferences(): { enabled: boolean; lang: 'GB' | 'NL'; size: SubtitleSize } {
+export function getSubtitlePreferences(): { enabled: boolean; lang: SubtitleLang; size: SubtitleSize } {
   try {
     const cookieEnabled = getCookie('pv_subtitle_enabled');
     const cookieLang = getCookie('pv_subtitle_lang');
@@ -24,10 +25,12 @@ export function getSubtitlePreferences(): { enabled: boolean; lang: 'GB' | 'NL';
       enabled = true;
     }
 
-    let lang: 'GB' | 'NL' = 'NL';
+    let lang: SubtitleLang = 'NL';
     const effectiveLang = cookieLang || localLang;
     if (effectiveLang === 'NL' || effectiveLang === 'nl') {
       lang = 'NL';
+    } else if (effectiveLang === 'ES' || effectiveLang === 'es') {
+      lang = 'ES';
     } else if (effectiveLang === 'GB' || effectiveLang === 'gb' || effectiveLang === 'EN' || effectiveLang === 'en') {
       lang = 'GB';
     }
@@ -50,7 +53,7 @@ export function getSubtitlePreferences(): { enabled: boolean; lang: 'GB' | 'NL';
   }
 }
 
-export function setSubtitlePreferences(enabled: boolean, lang: 'GB' | 'NL', size: SubtitleSize = 'md'): void {
+export function setSubtitlePreferences(enabled: boolean, lang: SubtitleLang, size: SubtitleSize = 'md'): void {
   if (typeof document !== 'undefined') {
     const maxAge = 365 * 24 * 60 * 60; // 1 year
     document.cookie = `pv_subtitle_enabled=${enabled ? 'true' : 'false'}; path=/; max-age=${maxAge}; SameSite=Lax`;

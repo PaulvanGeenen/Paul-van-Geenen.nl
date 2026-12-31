@@ -338,6 +338,9 @@ function resolveTrackFiles($folderName, $title) {
         else if (preg_match('/[-_]nl\.srt$/i', $f)) {
             $result['subtitles']['NL'] = $fileUrl;
         }
+        else if (preg_match('/[-_]es\.srt$/i', $f)) {
+            $result['subtitles']['ES'] = $fileUrl;
+        }
         else if (preg_match('/[-_]gb\.srt$/i', $f)) {
             $result['subtitles']['GB'] = $fileUrl;
         }
