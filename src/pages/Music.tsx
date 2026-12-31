@@ -2343,8 +2343,9 @@ export function Music() {
   }, [currentTrack]);
 
   const hasSubtitles = Object.keys(availableSubtitles).length > 0;
-  // Subtitles can be viewed in both portrait and landscape mode, but are never shown during reflections
-  const areSubtitlesAvailableInCurrentView = hasSubtitles && effectiveFormat !== 'reflection';
+  // Subtitles can be viewed in both portrait and landscape mode, but are never shown during reflections or audiobooks
+  const areSubtitlesAvailableInCurrentView =
+    hasSubtitles && effectiveFormat !== 'reflection' && effectiveFormat !== 'audiobook';
 
   // If user preferred language is available, use it; otherwise fallback to other available subtitle
   const activeSubtitleUrl = availableSubtitles[subtitleLang]
