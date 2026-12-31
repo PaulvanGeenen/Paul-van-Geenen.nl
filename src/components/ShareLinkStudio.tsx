@@ -23,8 +23,14 @@ import {
   BookOpen,
   MessageCircle,
   Sparkles,
-  Volume2
+  Volume2,
+  Download,
+  Image as ImageIcon,
+  Wand2
 } from 'lucide-react';
+import { GoogleGenAI } from '@google/genai';
+import { fetchLogboekWithCover } from '../lib/logboek';
+import { getSavedGeminiTtsKey, saveGeminiTtsKey } from '../lib/logboekTts';
 import { cn } from '../lib/utils';
 import {
   isAlbumLocksEnabled,
@@ -158,6 +164,13 @@ export function ShareLinkStudio() {
   const [hasSubmitted, setHasSubmitted] = useState<boolean>(false);
   const [acknowledgedNoVideoWarning, setAcknowledgedNoVideoWarning] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+  const [copiedCover, setCopiedCover] = useState<boolean>(false);
+  const [coverCopyError, setCoverCopyError] = useState<string | null>(null);
+  const [fbTextVariant, setFbTextVariant] = useState<number>(0);
+  const [fbPostText, setFbPostText] = useState<string>('');
+  const [copiedFbText, setCopiedFbText] = useState<boolean>(false);
+  const [generatingAiFbText, setGeneratingAiFbText] = useState<boolean>(false);
+  const [geminiKey, setGeminiKey] = useState<string>(() => getSavedGeminiTtsKey());
 
   const fetchBridge = async (action: string, method: string = 'GET', body?: any): Promise<any> => {
     const urlsToTry = [apiUrl, '/api/music_database.php', 'https://paulvangeenen.nl/api/music_database.php'];
@@ -956,6 +969,147 @@ export function ShareLinkStudio() {
     setTimeout(() => setCopiedUrl(false), 2600);
   };
 
+  useEffect(() => {
+    if (geminiKey) return;
+    fetchLogboekWithCover()
+      .then((data) => {
+        if (data?.geminiApiKey) {
+          setGeminiKey(data.geminiApiKey);
+          saveGeminiTtsKey(data.geminiApiKey);
+        }
+      })
+      .catch(() => {});
+  }, [geminiKey]);
+
+  const buildCatchyFacebookVariants = (
+    albumTitle: string,
+    trackTitle: string | null,
+    currentScope: ShareScope,
+    currentMediaPref: MediaPreference
+  ): string[] => {
+    const isSingle = currentScope === 'single_track' && trackTitle;
+    const isFromTrack = currentScope === 'album_from_track' && trackTitle;
+    const subject = isSingle ? `"${trackTitle}"` : isFromTrack ? `"${trackTitle}" (${albumTitle})` : `"${albumTitle}"`;
+    const isVideo = currentMediaPref === 'video_preferred';
+    const isAudioBook = currentMediaPref === 'audiobook';
+    const isReflection = currentMediaPref === 'reflection';
+
+    if (isAudioBook && trackTitle) {
+      return [
+        `Soms zegt een verhaal meer als je het niet alleen leest, maar hoort. 🎧\n\nEen fragment uit ${subject} — luister even in stilte.\n\n👇 De directe luisterlink staat in de eerste reactie hieronder.`,
+        `Even helemaal weg uit de drukte van de dag. ✨\n\nZet je koptelefoon op voor ${subject} en laat de woorden binnenkomen.\n\n💬 Link om direct te luisteren vind je in de comments!`
+      ];
+    }
+
+    if (isReflection && trackTitle) {
+      return [
+        `Wat er écht achter ${subject} zit... 🎙️\n\nIk deelde een korte persoonlijke reflectie bij dit stuk. Benieuwd wat het bij jou oproept.\n\n👇 De link staat in de eerste reactie hieronder.`,
+        `Achter elke noot zit een gedachte die je niet zomaar op papier zet. 💭\n\nLuister naar mijn reflectie bij ${subject}.\n\n💬 Directe link in de comments!`
+      ];
+    }
+
+    if (isSingle && trackTitle) {
+      return [
+        `Sommige nummers schrijf je niet met je hoofd, maar met alles wat je ooit hebt gevoeld. 🎶🔥\n\nDit is "${trackTitle}" — van het album ${albumTitle}.${isVideo ? ' (Met bijbehorende video.)' : ''}\n\n👇 De directe link om te luisteren staat in de eerste reactie hieronder.`,
+        `Zet het geluid even iets harder en neem drie minuten voor jezelf. 🎧✨\n\n"${trackTitle}" uit ${albumTitle} raakt een snaar die je niet zomaar uitlegt — je moet 'm horen.\n\n💬 Link naar het nummer staat in de comments!`,
+        `Als één nummer vandaag bij je mag blijven hangen, laat het dan deze zijn. 🦁🎵\n\n"${trackTitle}" — ${albumTitle}.\nWat hoor jij erin?\n\n👇 Klikbare link in de eerste reactie hieronder.`,
+        `Geen grote woorden vooraf. Gewoon luisteren en voelen wat "${trackTitle}" met je doet. 🖤🎶\n\n(Uit het album ${albumTitle})\n\n💬 De luisterlink staat hieronder in de reacties.`
+      ];
+    }
+
+    return [
+      `Een compleet verhaal in muziek — van het eerste akkoord tot de laatste stilte. 🎶✨\n\nLuister naar ${subject}${isVideo ? ' (inclusief video’s)' : ''}.\n\n👇 De directe luisterlink staat in de eerste reactie hieronder.`,
+      `Sommige albums zet je niet op als achtergrondmuziek, maar omdat je even ergens anders wilt zijn. 🎧🔥\n\nOntdek ${subject}.\n\n💬 De link om direct te luisteren vind je in de comments!`
+    ];
+  };
+
+  const facebookVariants = useMemo(() => {
+    if (!selectedAlbum) return [];
+    return buildCatchyFacebookVariants(
+      selectedAlbum.title,
+      selectedTrack?.title || null,
+      scope,
+      mediaPref
+    );
+  }, [selectedAlbum, selectedTrack, scope, mediaPref]);
+
+  useEffect(() => {
+    if (facebookVariants.length === 0) return;
+    const idx = fbTextVariant % facebookVariants.length;
+    setFbPostText(facebookVariants[idx]);
+  }, [facebookVariants, fbTextVariant]);
+
+  const handleNextFbVariant = () => {
+    if (facebookVariants.length === 0) return;
+    setFbTextVariant((prev) => (prev + 1) % facebookVariants.length);
+  };
+
+  const handleGenerateAiFbText = async () => {
+    const key = geminiKey.trim();
+    if (!key || !selectedAlbum) return;
+    setGeneratingAiFbText(true);
+    try {
+      const ai = new GoogleGenAI({ apiKey: key });
+      const targetName =
+        scope === 'single_track' && selectedTrack
+          ? `het nummer "${selectedTrack.title}" van het album "${selectedAlbum.title}"`
+          : scope === 'album_from_track' && selectedTrack
+            ? `het album "${selectedAlbum.title}" (startend bij "${selectedTrack.title}")`
+            : `het album "${selectedAlbum.title}"`;
+      const prompt = `Schrijf 1 pakkende, prikkelende en authentieke Nederlandstalige Facebook-post voor Paul van Geenen over ${targetName}.
+Regels:
+- Maximaal 4 korte alinea's / regels, vlot leesbaar op Facebook, met hooguit 2-3 passende emoji's.
+- Maak de lezer nieuwsgierig om te gaan luisteren zonder schreeuwerige clickbait.
+- Zet géén URL in de tekst, maar sluit af met een korte verwijzing dat de luisterlink in de eerste reactie (comments) hieronder staat.
+- Geef alleen de tekst zelf terug, zonder aanhalingstekens of uitleg.`;
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.5-flash-lite',
+        contents: [{ role: 'user', parts: [{ text: prompt }] }]
+      });
+      const text = (response.text || '').trim();
+      if (text) {
+        setFbPostText(text);
+      }
+    } catch {
+      // Fall back to cycling built-in variant if AI call fails
+      handleNextFbVariant();
+    } finally {
+      setGeneratingAiFbText(false);
+    }
+  };
+
+  const handleCopyFbText = () => {
+    if (!fbPostText.trim()) return;
+    navigator.clipboard.writeText(fbPostText).catch(() => {});
+    setCopiedFbText(true);
+    setTimeout(() => setCopiedFbText(false), 2600);
+  };
+
+  const handleCopyCoverImage = async () => {
+    if (!analysis.ogCover) return;
+    setCoverCopyError(null);
+    try {
+      const response = await fetch(analysis.ogCover, { mode: 'cors' });
+      if (!response.ok) throw new Error('Afbeelding kon niet worden opgehaald.');
+      const blob = await response.blob();
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas niet beschikbaar.');
+      ctx.drawImage(bitmap, 0, 0);
+      const pngBlob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!pngBlob) throw new Error('PNG-conversie mislukt.');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+      setCopiedCover(true);
+      setTimeout(() => setCopiedCover(false), 2800);
+    } catch {
+      setCoverCopyError('Kopiëren naar klembord werd geblokkeerd door de browser — gebruik de downloadknop hiernaast.');
+      setTimeout(() => setCoverCopyError(null), 4500);
+    }
+  };
+
   if (loading && albums.length === 0) {
     return (
       <div className="bg-[#181818] border border-white/10 rounded-2xl p-10 flex items-center justify-center gap-3 text-earth-light/70">
@@ -1683,6 +1837,123 @@ export function ShareLinkStudio() {
                         <div className="text-xs text-white/70 line-clamp-2">{analysis.ogDescription}</div>
                         <div className="text-[11px] text-white/45 pt-0.5">lionbooks.nl</div>
                       </div>
+                    </div>
+                  </div>
+
+                  {/* FACEBOOK POST-KIT: VIERKANTE COVER + PAKKENDE TEKST */}
+                  <div className="pt-3 border-t border-white/10 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-earth-gold flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Facebook Post-kit (cover + tekst)</span>
+                      </div>
+                      <span className="text-[11px] text-earth-light/50">Link in comments</span>
+                    </div>
+
+                    {/* Volledige vierkante cover zonder bijsnijden */}
+                    <div className="space-y-2.5">
+                      <div className="aspect-square w-full max-w-[260px] mx-auto rounded-xl overflow-hidden border border-earth-gold/30 bg-black/70 shadow-lg">
+                        <img
+                          src={analysis.ogCover}
+                          alt={analysis.ogTitle}
+                          className="w-full h-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleCopyCoverImage}
+                          className="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-earth-gold/40 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                        >
+                          {copiedCover ? (
+                            <>
+                              <Check className="w-4 h-4 text-emerald-400" />
+                              <span className="text-emerald-300">Cover gekopieerd! Plak op FB (Ctrl+V)</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-4 h-4 text-earth-gold" />
+                              <span>Kopieer vierkante cover</span>
+                            </>
+                          )}
+                        </button>
+
+                        <a
+                          href={analysis.ogCover}
+                          download
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Download vierkante cover"
+                          className="py-2.5 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-earth-light/80 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
+                        >
+                          <Download className="w-4 h-4" />
+                        </a>
+                      </div>
+
+                      {coverCopyError && (
+                        <p className="text-[11px] text-amber-300 text-center">{coverCopyError}</p>
+                      )}
+                    </div>
+
+                    {/* Pakkende Facebook-tekst */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-earth-light/60">
+                          Pakkende Facebook-tekst
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleNextFbVariant}
+                            className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] text-earth-light/80 hover:text-white flex items-center gap-1 transition-all cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Andere tekst</span>
+                          </button>
+                          {geminiKey.trim() && (
+                            <button
+                              type="button"
+                              onClick={handleGenerateAiFbText}
+                              disabled={generatingAiFbText}
+                              className="px-2.5 py-1 rounded-lg bg-earth-gold/15 hover:bg-earth-gold/25 border border-earth-gold/35 text-[11px] text-earth-gold flex items-center gap-1 transition-all cursor-pointer disabled:opacity-50"
+                            >
+                              <Wand2 className={cn('w-3 h-3', generatingAiFbText && 'animate-spin')} />
+                              <span>{generatingAiFbText ? 'Schrijven...' : 'AI-tekst'}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <textarea
+                        value={fbPostText}
+                        onChange={(e) => setFbPostText(e.target.value)}
+                        rows={6}
+                        className="w-full rounded-xl bg-black/70 border border-white/15 focus:border-earth-gold/60 focus:outline-none p-3 text-xs text-earth-light/95 leading-relaxed resize-y"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={handleCopyFbText}
+                        className="w-full py-2.5 px-4 rounded-xl bg-earth-gold hover:bg-amber-400 text-black font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all cursor-pointer"
+                      >
+                        {copiedFbText ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            <span>Facebook-tekst gekopieerd!</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            <span>Kopieer Facebook-tekst</span>
+                          </>
+                        )}
+                      </button>
+
+                      <p className="text-[11px] text-earth-light/50 leading-relaxed">
+                        Tip: plak deze tekst + de gekopieerde vierkante cover in je Facebook-bericht, en plak daarna de deellink hierboven in de eerste reactie.
+                      </p>
                     </div>
                   </div>
 
