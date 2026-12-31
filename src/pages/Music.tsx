@@ -3154,9 +3154,16 @@ export function Music() {
         autoplayGestureCleanupRef.current = null;
       }
       setPhase('player');
+      const wasEndedAudiobook = showEndedSoundtrackCover && activeFormat === 'audiobook';
       setShowEndedSoundtrackCover(false);
       shouldAutoPlayRef.current = false;
       setIsAutoplayMuted(false);
+
+      if (wasEndedAudiobook && currentTrack && (currentTrack.mp3 || currentTrack.videoMov || currentTrack.videoPortrait || currentTrack.videoLandscape)) {
+        const songFormat = getEffectiveFormat(currentTrack, currentTrack.videoMov ? 'video' : 'mp3');
+        playTrack(currentTrackIndex, songFormat);
+        return;
+      }
 
       if (el) {
         const needsInitialLoad = !el.src || Boolean(el.error);
