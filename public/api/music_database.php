@@ -190,6 +190,8 @@ function resolveTrackFiles($folderName, $title) {
         'backgroundAudio' => null,
         'audiobook' => null,
         'audiobooks' => [],
+        'podcast' => null,
+        'podcasts' => [],
         'reflection' => null,
         'videoMov' => null,
         'videoPortrait' => null,
@@ -223,6 +225,7 @@ function resolveTrackFiles($folderName, $title) {
             preg_match('/\.mp3$/i', $f) &&
             strpos($fLower, 'audiobook') === false &&
             strpos($fLower, 'audioboek') === false &&
+            strpos($fLower, 'podcast') === false &&
             strpos($fLower, 'reflectie') === false &&
             strpos($fLower, 'reflection') === false &&
             strpos($fLower, 'reglectie') === false &&
@@ -279,6 +282,7 @@ function resolveTrackFiles($folderName, $title) {
             preg_match('/\.mp3$/i', $f) &&
             strpos($fLower, 'audiobook') === false &&
             strpos($fLower, 'audioboek') === false &&
+            strpos($fLower, 'podcast') === false &&
             strpos($fLower, 'reflectie') === false &&
             strpos($fLower, 'reflection') === false &&
             strpos($fLower, 'reglectie') === false
@@ -305,6 +309,19 @@ function resolveTrackFiles($folderName, $title) {
                 }
             } else {
                 $result['audiobook'] = $fileUrl;
+            }
+        }
+        // Podcast (ondersteunt optioneel _NL, _EN/_GB, _ES naast losse standaard-podcast)
+        else if (strpos($fLower, 'podcast') !== false) {
+            if (preg_match('/[-_](nl|en|gb|es)\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f, $pcMatch)) {
+                $pcLang = strtoupper($pcMatch[1]);
+                if ($pcLang === 'GB') $pcLang = 'EN';
+                $result['podcasts'][$pcLang] = $fileUrl;
+                if (empty($result['podcast']) || $pcLang === 'NL') {
+                    $result['podcast'] = $fileUrl;
+                }
+            } else {
+                $result['podcast'] = $fileUrl;
             }
         }
         // Reflectie / Reflection
@@ -387,6 +404,9 @@ function resolveTrackFiles($folderName, $title) {
     }
     if (empty($result['audiobooks'])) {
         unset($result['audiobooks']);
+    }
+    if (empty($result['podcasts'])) {
+        unset($result['podcasts']);
     }
 
     return $result;
@@ -915,6 +935,7 @@ if ($action === 'get_catalog') {
                 "outroWav" => $media['outroWav'],
                 "backgroundAudio" => $media['backgroundAudio'],
                 "audiobook" => $media['audiobook'],
+                "podcast" => $media['podcast'],
                 "reflection" => $media['reflection'],
                 "videoMov" => $media['videoMov'],
                 "videoPortrait" => $media['videoPortrait'],
@@ -931,6 +952,9 @@ if ($action === 'get_catalog') {
             }
             if (isset($media['audiobooks'])) {
                 $trackObj['audiobooks'] = $media['audiobooks'];
+            }
+            if (isset($media['podcasts'])) {
+                $trackObj['podcasts'] = $media['podcasts'];
             }
 
             $appTracks[] = $trackObj;

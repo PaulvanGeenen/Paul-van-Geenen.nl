@@ -320,7 +320,7 @@ export async function getUserGeoLocation(): Promise<{
  */
 export async function recordMusicPlay(
   track: { id?: string; title?: string; order?: string; folderName?: string; album?: string },
-  format: 'mp3' | 'audiobook' | 'reflection' | 'video',
+  format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video',
   customRating: 'up' | 'down' | null = null,
   completed: boolean = false,
   durationSeconds: number = 0
@@ -459,7 +459,7 @@ export async function updateMusicPlay(
  */
 export async function recordMusicRating(
   track: { id?: string; title?: string; order?: string; folderName?: string; album?: string },
-  format: 'mp3' | 'audiobook' | 'reflection' | 'video',
+  format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video',
   rating: 'up' | 'down' | null
 ): Promise<void> {
   if (isOwnAnalyticsIgnored()) {

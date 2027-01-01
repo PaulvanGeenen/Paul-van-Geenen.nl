@@ -76,6 +76,13 @@ interface Track {
     ES?: string;
     GB?: string;
   };
+  podcast?: string;
+  podcasts?: {
+    NL?: string;
+    EN?: string;
+    ES?: string;
+    GB?: string;
+  };
   reflection?: string;
   coverJpg?: string;
   portraitJpg?: string;
@@ -413,6 +420,20 @@ export const normalizeTrack = (t: Track): Track => {
     normAudiobooks.GB ||
     normAudiobooks.ES;
 
+  const normPodcasts: Record<string, string> = {};
+  if (t.podcasts && typeof t.podcasts === 'object') {
+    for (const [k, v] of Object.entries(t.podcasts)) {
+      const s = sanitizeMediaUrl(v as string);
+      if (s) normPodcasts[k.toUpperCase()] = s;
+    }
+  }
+  const fallbackPodcast =
+    sanitizeMediaUrl(t.podcast) ||
+    normPodcasts.NL ||
+    normPodcasts.EN ||
+    normPodcasts.GB ||
+    normPodcasts.ES;
+
   return {
     ...t,
     mp3: mp3Url,
@@ -421,6 +442,8 @@ export const normalizeTrack = (t: Track): Track => {
     backgroundAudio: sanitizeMediaUrl(t.backgroundAudio),
     audiobook: fallbackAudiobook,
     audiobooks: Object.keys(normAudiobooks).length > 0 ? normAudiobooks : undefined,
+    podcast: fallbackPodcast,
+    podcasts: Object.keys(normPodcasts).length > 0 ? normPodcasts : undefined,
     reflection: sanitizeMediaUrl(t.reflection),
     videoMov: sanitizeMediaUrl(t.videoMov) || sanitizeMediaUrl(t.videoLandscape) || sanitizeMediaUrl(t.videoPortrait),
     videoPortrait: sanitizeMediaUrl(t.videoPortrait),
@@ -458,10 +481,10 @@ export const getAlbumCover = (alb?: Album | null, albTracks?: Track[]): string =
 
 // YouTube-style encrypted/obfuscated share code generator & direct link helpers
 const SHARE_SALT = 0x7a3c9b14;
-const formatToCode: Record<string, number> = { mp3: 0, audiobook: 1, reflection: 2, video: 3 };
-const codeToFormat: Record<number, 'mp3' | 'audiobook' | 'reflection' | 'video'> = { 0: 'mp3', 1: 'audiobook', 2: 'reflection', 3: 'video' };
+const formatToCode: Record<string, number> = { mp3: 0, audiobook: 1, reflection: 2, video: 3, podcast: 4 };
+const codeToFormat: Record<number, 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'> = { 0: 'mp3', 1: 'audiobook', 2: 'reflection', 3: 'video', 4: 'podcast' };
 
-const encodeShareCode = (trackId: string, format: 'mp3' | 'audiobook' | 'reflection' | 'video'): string => {
+const encodeShareCode = (trackId: string, format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'): string => {
   const fmtCode = formatToCode[format] ?? 0;
   const raw = `${trackId}~${fmtCode}`;
   let encoded = '';
@@ -476,7 +499,7 @@ const encodeShareCode = (trackId: string, format: 'mp3' | 'audiobook' | 'reflect
     .replace(/=+$/, '');
 };
 
-const decodeShareCode = (code: string): { trackIdentifier: string; format: 'mp3' | 'audiobook' | 'reflection' | 'video' } | null => {
+const decodeShareCode = (code: string): { trackIdentifier: string; format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video' } | null => {
   try {
     let base64 = code.replace(/-/g, '+').replace(/_/g, '/');
     while (base64.length % 4 !== 0) {
@@ -711,13 +734,14 @@ export function Music() {
 
   // Current playing track & audio version
   const [currentTrackIndex, setCurrentTrackIndex] = useState<number>(0);
-  const [selectedFormat, setSelectedFormat] = useState<'mp3' | 'audiobook' | 'reflection' | 'video'>(() => {
+  const [selectedFormat, setSelectedFormat] = useState<'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'>(() => {
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search);
       const albRoute = parseAlbumPathRoute();
       const effMedia = (p.get('media') || albRoute.mediaParam || '').toLowerCase();
       if (effMedia === 'audio') return 'mp3';
       if (effMedia === 'audiobook' || p.get('format') === 'audiobook') return 'audiobook';
+      if (effMedia === 'podcast' || p.get('format') === 'podcast') return 'podcast';
       if (effMedia === 'reflection' || p.get('format') === 'reflection') return 'reflection';
       // Bij een gedeeld album (?album=... of /album/...) krijgt video standaard voorrang zodra een nummer een video heeft (tenzij media=audio)
       if (p.get('album') || albRoute.albumParam) return 'video';
@@ -1327,7 +1351,7 @@ export function Music() {
 
   const registerTrackListen = async (
     track: Track,
-    format: 'mp3' | 'audiobook' | 'reflection' | 'video',
+    format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video',
     completed: boolean = false,
     durationSecs: number = 10,
     customRating: 'up' | 'down' | null = null
@@ -1620,7 +1644,7 @@ export function Music() {
   };
 
   // Construct encrypted YouTube-style share URL (e.g. /music?v=x7K9p2M)
-  const getCleanSharePath = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+  const getCleanSharePath = (track: Track, format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video') => {
     const rawPath = window.location.pathname;
     let basePath = '/music';
     if (rawPath.toLowerCase().startsWith('/@music')) {
@@ -1631,7 +1655,7 @@ export function Music() {
     return `${basePath}?v=${encryptedCode}`;
   };
 
-  const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+  const getCleanShareUrl = (track: Track, format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video') => {
     return `https://lionbooks.nl${getCleanSharePath(track, format)}`;
   };
 
@@ -1653,7 +1677,7 @@ export function Music() {
     const albPathRoute = parseAlbumPathRoute();
     const encryptedVParam = urlParams.get('v');
     const trackParam = urlParams.get('track');
-    const formatParam = urlParams.get('format') as 'mp3' | 'audiobook' | 'reflection' | 'video' | null;
+    const formatParam = urlParams.get('format') as 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video' | null;
     const mediaParam = (urlParams.get('media') || albPathRoute.mediaParam || '').toLowerCase();
     const playParam = (urlParams.get('play') || albPathRoute.playParam || '').toLowerCase();
     const startParam = urlParams.get('start') || albPathRoute.startParam;
@@ -1665,7 +1689,7 @@ export function Music() {
     }
 
     let matchedIdx = -1;
-    let matchedFormat: 'mp3' | 'audiobook' | 'reflection' | 'video' = 'mp3';
+    let matchedFormat: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video' = 'mp3';
 
     // 1. Check YouTube-style encrypted share parameter (?v=...)
     if (encryptedVParam) {
@@ -1680,7 +1704,7 @@ export function Music() {
     if (matchedIdx === -1 && trackParam) {
       const searchVal = decodeURIComponent(trackParam).toLowerCase().trim();
       matchedIdx = findTrackMatch(searchVal);
-      if (formatParam && ['mp3', 'audiobook', 'reflection', 'video'].includes(formatParam)) {
+      if (formatParam && ['mp3', 'audiobook', 'podcast', 'reflection', 'video'].includes(formatParam)) {
         matchedFormat = formatParam;
       }
     }
@@ -2259,31 +2283,57 @@ export function Music() {
   };
 
   // Calculate effective format for a track based on user preference (sticky mode)
-  const getEffectiveFormat = (track: Track | undefined, preferredFormat: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+  const getEffectiveFormat = (track: Track | undefined, preferredFormat: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video') => {
     if (!track) return 'mp3';
     if (preferredFormat === 'video' && (track.videoMov || track.videoPortrait || track.videoLandscape)) {
       if (isAmbientLoopVideoTrack(track, orientation)) return 'mp3';
       return 'video';
     }
-    if (preferredFormat === 'audiobook' && track.audiobook) return 'audiobook';
+    if (preferredFormat === 'audiobook' && (track.audiobook || track.audiobooks)) return 'audiobook';
+    if (preferredFormat === 'podcast' && (track.podcast || track.podcasts)) return 'podcast';
     if (preferredFormat === 'reflection' && track.reflection) return 'reflection';
     return 'mp3';
   };
 
-  const getAudiobookUrl = (track: Track | undefined, lang: MusicLanguage): string | undefined => {
-    if (!track) return undefined;
-    const map = track.audiobooks;
-    if (map) {
-      if (lang === 'nl' && map.NL) return map.NL;
-      if (lang === 'es' && map.ES) return map.ES;
-      if (lang !== 'nl' && lang !== 'es' && (map.EN || map.GB)) return map.EN || map.GB;
-      return track.audiobook || map.NL || map.EN || map.GB || map.ES;
+  // Taal voor gesproken content (audiobook & podcast):
+  // Volgt de gekozen ondertitel wanneer ondertitels aan staan, anders de taal van het land (musicLang)
+  const getSpokenContentLanguage = (): 'NL' | 'EN' | 'ES' => {
+    if (subtitlesEnabled) {
+      if (subtitleLang === 'NL') return 'NL';
+      if (subtitleLang === 'ES') return 'ES';
+      return 'EN';
     }
-    return track.audiobook;
+    if (musicLang === 'nl') return 'NL';
+    if (musicLang === 'es') return 'ES';
+    return 'EN';
+  };
+
+  const resolveLocalizedSpokenUrl = (
+    singleUrl: string | undefined,
+    langMap: { NL?: string; EN?: string; ES?: string; GB?: string } | undefined,
+    spokenLang: 'NL' | 'EN' | 'ES'
+  ): string | undefined => {
+    if (langMap) {
+      if (spokenLang === 'NL' && langMap.NL) return langMap.NL;
+      if (spokenLang === 'ES' && langMap.ES) return langMap.ES;
+      if (spokenLang === 'EN' && (langMap.EN || langMap.GB)) return langMap.EN || langMap.GB;
+      return singleUrl || langMap.NL || langMap.EN || langMap.GB || langMap.ES;
+    }
+    return singleUrl;
+  };
+
+  const getAudiobookUrl = (track: Track | undefined): string | undefined => {
+    if (!track) return undefined;
+    return resolveLocalizedSpokenUrl(track.audiobook, track.audiobooks, getSpokenContentLanguage());
+  };
+
+  const getPodcastUrl = (track: Track | undefined): string | undefined => {
+    if (!track) return undefined;
+    return resolveLocalizedSpokenUrl(track.podcast, track.podcasts, getSpokenContentLanguage());
   };
 
   // Handle media URL retrieval based on effective format & current device orientation
-  const getMediaUrl = (track: Track | undefined, format: 'mp3' | 'audiobook' | 'reflection' | 'video') => {
+  const getMediaUrl = (track: Track | undefined, format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video') => {
     if (!track) return undefined;
     if (format === 'video') {
       if (orientation === 'portrait') {
@@ -2292,8 +2342,12 @@ export function Music() {
       return track.videoLandscape || track.videoMov || track.videoPortrait;
     }
     if (format === 'audiobook') {
-      const abUrl = getAudiobookUrl(track, musicLang);
+      const abUrl = getAudiobookUrl(track);
       if (abUrl) return abUrl;
+    }
+    if (format === 'podcast') {
+      const pcUrl = getPodcastUrl(track);
+      if (pcUrl) return pcUrl;
     }
     if (format === 'reflection' && track.reflection) return track.reflection;
     return track.mp3;
@@ -2301,7 +2355,7 @@ export function Music() {
 
   const getInitialPlaybackMedia = (
     track: Track | undefined,
-    format: 'mp3' | 'audiobook' | 'reflection' | 'video'
+    format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'
   ): { url: string | undefined; stage: TrackAudioStage } => {
     if (format === 'mp3' && track?.introWav) {
       return { url: track.introWav, stage: 'introWav' };
@@ -2311,7 +2365,7 @@ export function Music() {
 
   const getCurrentStageMediaUrl = (
     track: Track | undefined,
-    format: 'mp3' | 'audiobook' | 'reflection' | 'video'
+    format: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'
   ): string | undefined => {
     if (format === 'mp3') {
       if (trackAudioStageRef.current === 'introWav' && track?.introWav) return track.introWav;
@@ -2343,9 +2397,9 @@ export function Music() {
   }, [currentTrack]);
 
   const hasSubtitles = Object.keys(availableSubtitles).length > 0;
-  // Subtitles can be viewed in both portrait and landscape mode, but are never shown during reflections or audiobooks
+  // Subtitles can be viewed in both portrait and landscape mode, but are never shown during reflections, audiobooks or podcasts
   const areSubtitlesAvailableInCurrentView =
-    hasSubtitles && effectiveFormat !== 'reflection' && effectiveFormat !== 'audiobook';
+    hasSubtitles && effectiveFormat !== 'reflection' && effectiveFormat !== 'audiobook' && effectiveFormat !== 'podcast';
 
   // If user preferred language is available, use it; otherwise fallback to other available subtitle
   const activeSubtitleUrl = availableSubtitles[subtitleLang]
@@ -3154,12 +3208,13 @@ export function Music() {
         autoplayGestureCleanupRef.current = null;
       }
       setPhase('player');
-      const wasEndedAudiobook = showEndedSoundtrackCover && activeFormat === 'audiobook';
+      const wasEndedSpokenTrack =
+        showEndedSoundtrackCover && (activeFormat === 'audiobook' || activeFormat === 'podcast');
       setShowEndedSoundtrackCover(false);
       shouldAutoPlayRef.current = false;
       setIsAutoplayMuted(false);
 
-      if (wasEndedAudiobook && currentTrack && (currentTrack.mp3 || currentTrack.videoMov || currentTrack.videoPortrait || currentTrack.videoLandscape)) {
+      if (wasEndedSpokenTrack && currentTrack && (currentTrack.mp3 || currentTrack.videoMov || currentTrack.videoPortrait || currentTrack.videoLandscape)) {
         const songFormat = getEffectiveFormat(currentTrack, currentTrack.videoMov ? 'video' : 'mp3');
         playTrack(currentTrackIndex, songFormat);
         return;
@@ -3225,7 +3280,7 @@ export function Music() {
   // Synchronously switches and starts media playback on the alternate deck with true crossfading
   const startDeckPlayback = (
     targetTrack: Track,
-    targetEffectiveFormat: 'mp3' | 'audiobook' | 'reflection' | 'video'
+    targetEffectiveFormat: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video'
   ) => {
     const involvesWav = Boolean(
       currentTrack?.introWav ||
@@ -3339,7 +3394,7 @@ export function Music() {
   // Finalizes React state, URL bar, and tracking metrics when track changes
   const finalizeTrackSwitch = (
     index: number,
-    format?: 'mp3' | 'audiobook' | 'reflection' | 'video',
+    format?: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video',
     stageOverride?: TrackAudioStage,
     preserveLoopMode?: boolean
   ) => {
@@ -3393,7 +3448,7 @@ export function Music() {
   // Start playing a track directly
   const playTrack = (
     index: number,
-    format?: 'mp3' | 'audiobook' | 'reflection' | 'video',
+    format?: 'mp3' | 'audiobook' | 'podcast' | 'reflection' | 'video',
     preserveLoopMode?: boolean
   ) => {
     cancelEndTransition();
@@ -6858,21 +6913,30 @@ export function Music() {
                 }
 
                 if (!nextUrl) {
-                  const isDutchAudience =
-                    musicLang === 'nl' ||
-                    (typeof navigator !== 'undefined' && (navigator.language || '').toLowerCase().startsWith('nl'));
-                  const isSpanishAudience = musicLang === 'es';
+                  const spokenLang = getSpokenContentLanguage();
+                  const isDutchAudience = spokenLang === 'NL';
+                  const isSpanishAudience = spokenLang === 'ES';
+
                   const hasLocalizedAudiobook = Boolean(
                     isDutchAudience
                       ? (currentTrack?.audiobooks?.NL || currentTrack?.audiobook)
                       : isSpanishAudience
-                        ? currentTrack?.audiobooks?.ES
-                        : (currentTrack?.audiobooks?.EN || currentTrack?.audiobooks?.GB)
+                        ? (currentTrack?.audiobooks?.ES || currentTrack?.audiobook)
+                        : (currentTrack?.audiobooks?.EN || currentTrack?.audiobooks?.GB || currentTrack?.audiobook)
                   );
+                  const hasLocalizedPodcast = Boolean(
+                    isDutchAudience
+                      ? (currentTrack?.podcasts?.NL || currentTrack?.podcast)
+                      : isSpanishAudience
+                        ? (currentTrack?.podcasts?.ES || currentTrack?.podcast)
+                        : (currentTrack?.podcasts?.EN || currentTrack?.podcasts?.GB || currentTrack?.podcast)
+                  );
+
                   const offerAudiobook = Boolean(hasLocalizedAudiobook && effectiveFormat !== 'audiobook');
+                  const offerPodcast = Boolean(hasLocalizedPodcast && effectiveFormat !== 'podcast');
                   const offerReflection = Boolean(isDutchAudience && currentTrack?.reflection && effectiveFormat !== 'reflection');
 
-                  if (!currentTrack || isPlaying || (!offerAudiobook && !offerReflection)) {
+                  if (!currentTrack || isPlaying || (!offerAudiobook && !offerPodcast && !offerReflection)) {
                     return null;
                   }
 
@@ -6887,22 +6951,38 @@ export function Music() {
                       albumLower.includes('bestemming'));
 
                   const encouragementText = isSpanishAudience
-                    ? '¿Quieres escuchar la historia y el significado detrás de esta canción?'
+                    ? offerAudiobook && offerPodcast
+                      ? '¿Quieres escuchar la historia detrás de esta canción o el podcast completo?'
+                      : offerPodcast
+                        ? '¿Quieres escuchar el podcast sobre esta canción?'
+                        : '¿Quieres escuchar la historia y el significado detrás de esta canción?'
                     : !isDutchAudience
-                      ? 'Curious about the story behind this song? Listen to the spoken background.'
-                      : offerAudiobook && offerReflection
+                      ? offerAudiobook && offerPodcast
+                        ? 'Curious about the story behind this song? Choose the spoken background or the podcast.'
+                        : offerPodcast
+                          ? 'Want to dive deeper? Listen to the podcast about this song.'
+                          : 'Curious about the story behind this song? Listen to the spoken background.'
+                      : offerAudiobook && offerPodcast
                         ? isKrabbels
-                          ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
+                          ? 'Dit nummer is gebaseerd op een krabbel. Wil je de voorgelezen tekst of de podcast luisteren?'
                           : isBookAlbum
-                            ? 'Dit nummer hoort bij een geschreven verhaal uit mijn boek. Ontdek ook het fragment of mijn reflectie.'
-                            : 'Benieuwd naar het verhaal en de gedachte achter dit nummer? Luister de gesproken achtergrond of reflectie.'
-                        : offerAudiobook
+                            ? 'Ontdek meer achter dit nummer: kies het voorgelezen fragment of de podcast.'
+                            : 'Benieuwd naar de achtergrond van dit nummer? Kies het verhaal of de podcast.'
+                        : offerAudiobook && offerReflection
                           ? isKrabbels
-                            ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
+                            ? 'Dit nummer is gebaseerd op een geschreven tekst. Zin in het verhaal of de gedachte erachter?'
                             : isBookAlbum
-                              ? 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
-                              : 'Benieuwd naar het verhaal en de betekenis achter dit nummer? Luister naar de gesproken achtergrond.'
-                          : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
+                              ? 'Dit nummer hoort bij een geschreven verhaal uit mijn boek. Ontdek ook het fragment of mijn reflectie.'
+                              : 'Benieuwd naar het verhaal en de gedachte achter dit nummer? Luister de gesproken achtergrond of reflectie.'
+                          : offerPodcast
+                            ? 'Wil je dieper duiken in dit nummer? Luister ook naar de podcast.'
+                            : offerAudiobook
+                              ? isKrabbels
+                                ? 'Dit nummer is gebaseerd op een geschreven tekst. Hoor nu de originele krabbel voorgelezen.'
+                                : isBookAlbum
+                                  ? 'Dit nummer hoort bij een verhaal uit mijn boek. Luister ook naar het voorgelezen fragment.'
+                                  : 'Benieuwd naar het verhaal en de betekenis achter dit nummer? Luister naar de gesproken achtergrond.'
+                              : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
 
                   const audiobookButtonLabel = isSpanishAudience
                     ? 'Escuchar historia'
@@ -6913,6 +6993,12 @@ export function Music() {
                         : isBookAlbum
                           ? 'Luisterboek'
                           : 'Luister het verhaal';
+
+                  const podcastButtonLabel = isSpanishAudience
+                    ? 'Escuchar podcast'
+                    : !isDutchAudience
+                      ? 'Listen to podcast'
+                      : 'Luister podcast';
 
                   return (
                     <motion.div
@@ -6955,6 +7041,24 @@ export function Music() {
                             </button>
                           )}
 
+                          {offerPodcast && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowEndedSoundtrackCover(false);
+                                playTrack(currentTrackIndex, 'podcast');
+                              }}
+                              className={`flex-1 min-w-[140px] py-2 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer ${
+                                offerAudiobook
+                                  ? 'bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-100 border border-emerald-400/50'
+                                  : 'bg-earth-gold hover:bg-amber-400 text-black'
+                              }`}
+                            >
+                              <Headphones className="w-4 h-4 shrink-0" />
+                              <span>{podcastButtonLabel}</span>
+                            </button>
+                          )}
+
                           {offerReflection && (
                             <button
                               type="button"
@@ -6963,7 +7067,7 @@ export function Music() {
                                 playTrack(currentTrackIndex, 'reflection');
                               }}
                               className={`flex-1 min-w-[140px] py-2 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer ${
-                                offerAudiobook
+                                offerAudiobook || offerPodcast
                                   ? 'bg-purple-500/25 hover:bg-purple-500/35 text-purple-100 border border-purple-400/50'
                                   : 'bg-earth-gold hover:bg-amber-400 text-black'
                               }`}
@@ -7311,6 +7415,7 @@ export function Music() {
                       const availableFormatsCount = [
                         currentTrack.mp3,
                         currentTrack.audiobook,
+                        currentTrack.podcast,
                         currentTrack.reflection,
                         currentTrack.videoMov
                       ].filter(Boolean).length;
@@ -7336,6 +7441,16 @@ export function Music() {
                               className="text-xs sm:text-sm px-3.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer font-medium bg-white/10 hover:bg-white/20 text-white/90 hover:text-white border border-white/10 active:scale-95 shadow-sm"
                             >
                               <BookOpen className="w-3.5 h-3.5 text-amber-300" /> {t.player.audiobook}
+                            </button>
+                          )}
+
+                          {currentTrack.podcast && effectiveFormat !== 'podcast' && (
+                            <button
+                              type="button"
+                              onClick={() => playTrack(currentTrackIndex, 'podcast')}
+                              className="text-xs sm:text-sm px-3.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer font-medium bg-white/10 hover:bg-white/20 text-white/90 hover:text-white border border-white/10 active:scale-95 shadow-sm"
+                            >
+                              <Headphones className="w-3.5 h-3.5 text-emerald-300" /> Podcast
                             </button>
                           )}
 
