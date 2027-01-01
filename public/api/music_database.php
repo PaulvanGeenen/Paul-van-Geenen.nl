@@ -294,12 +294,11 @@ function resolveTrackFiles($folderName, $title) {
                 $result['backgroundAudio'] = $fileUrl;
             }
         }
-        // Overige losse audio (m4a/ogg/aac/flac) als background audio indien nog leeg
-        else if (preg_match('/\.(m4a|ogg|aac|flac)$/i', $f) && empty($result['backgroundAudio'])) {
-            $result['backgroundAudio'] = $fileUrl;
-        }
         // Audiobook (ondersteunt optioneel _NL, _EN/_GB, _ES naast losse standaard-audiobook)
-        else if (strpos($fLower, 'audiobook') !== false || strpos($fLower, 'audioboek') !== false) {
+        else if (
+            preg_match('/\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f) &&
+            (strpos($fLower, 'audiobook') !== false || strpos($fLower, 'audioboek') !== false)
+        ) {
             if (preg_match('/[-_](nl|en|gb|es)\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f, $abMatch)) {
                 $abLang = strtoupper($abMatch[1]);
                 if ($abLang === 'GB') $abLang = 'EN';
@@ -312,7 +311,10 @@ function resolveTrackFiles($folderName, $title) {
             }
         }
         // Podcast (ondersteunt optioneel _NL, _EN/_GB, _ES naast losse standaard-podcast)
-        else if (strpos($fLower, 'podcast') !== false) {
+        else if (
+            preg_match('/\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f) &&
+            strpos($fLower, 'podcast') !== false
+        ) {
             if (preg_match('/[-_](nl|en|gb|es)\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f, $pcMatch)) {
                 $pcLang = strtoupper($pcMatch[1]);
                 if ($pcLang === 'GB') $pcLang = 'EN';
@@ -325,8 +327,15 @@ function resolveTrackFiles($folderName, $title) {
             }
         }
         // Reflectie / Reflection
-        else if (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false || strpos($fLower, 'reglectie') !== false) {
+        else if (
+            preg_match('/\.(mp3|wav|m4a|ogg|aac|flac)$/i', $f) &&
+            (strpos($fLower, 'reflectie') !== false || strpos($fLower, 'reflection') !== false || strpos($fLower, 'reglectie') !== false)
+        ) {
             $result['reflection'] = $fileUrl;
+        }
+        // Overige losse audio (m4a/ogg/aac/flac) als background audio indien nog leeg
+        else if (preg_match('/\.(m4a|ogg|aac|flac)$/i', $f) && empty($result['backgroundAudio'])) {
+            $result['backgroundAudio'] = $fileUrl;
         }
         // Intro WAV (zelfde bestandsnaam als mp3 -> speelt vóór mp3) of Outro WAV (andere naam -> speelt ná mp3)
         else if (preg_match('/\.wav$/i', $f)) {
