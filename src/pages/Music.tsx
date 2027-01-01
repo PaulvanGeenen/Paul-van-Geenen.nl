@@ -825,14 +825,10 @@ export function Music() {
     });
   };
 
-  // Music Section Localization (Dutch vs English)
-  // Automatically detects user country: inside NL/BE -> Dutch, outside NL/BE -> English.
-  // Manual override toggle is stored in localStorage ('pv_music_lang').
+  // Music Section Localization: always automatically follows the visitor's country
   const [musicLang, setMusicLangState] = useState<MusicLanguage>(getInitialMusicLanguage);
   const [christmasGeoLang, setChristmasGeoLang] = useState<MusicLanguage>(() => {
     if (typeof window === 'undefined') return 'nl';
-    const stored = getStoredMusicLanguage();
-    if (stored) return stored === 'nl' ? 'nl' : 'en';
     const cachedCountry = sessionStorage.getItem('pv_user_country');
     if (cachedCountry) return isCountryNlOrBe(cachedCountry) ? 'nl' : 'en';
     const tz = (() => {
@@ -846,21 +842,17 @@ export function Music() {
 
   const setMusicLang = (lang: MusicLanguage) => {
     setMusicLangState(lang);
-    setStoredMusicLanguage(lang);
   };
 
-  // Detect country via geolocation to set English if outside Netherlands/Belgium
+  // Detect country via geolocation to always match the visitor's country language
   useEffect(() => {
     getUserGeoLocation().then(geo => {
       if (geo && geo.country) {
         const inNlOrBe = isCountryNlOrBe(geo.country);
-        const saved = getStoredMusicLanguage();
-        if (!saved) {
-          const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
-          setChristmasGeoLang(xmasLang);
-          const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
-          setMusicLangState(detectedLang);
-        }
+        const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
+        setChristmasGeoLang(xmasLang);
+        const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
+        setMusicLangState(detectedLang);
         if (!manualSubtitleOverrideRef.current) {
           setSubtitlesEnabled(inNlOrBe);
           if (inNlOrBe) {
@@ -2397,7 +2389,19 @@ export function Music() {
   }, [currentTrack]);
 
   const hasSubtitles = Object.keys(availableSubtitles).length > 0;
-  // Subtitles can be viewed in both portrait and landscape mode, but are never shown during reflections, audiobooks or podcasts
+  const hasMultilingualSpokenContent = Boolean(
+    currentTrack?.audiobooks?.NL ||
+    currentTrack?.audiobooks?.EN ||
+    currentTrack?.audiobooks?.GB ||
+    currentTrack?.audiobooks?.ES ||
+    currentTrack?.podcasts?.NL ||
+    currentTrack?.podcasts?.EN ||
+    currentTrack?.podcasts?.GB ||
+    currentTrack?.podcasts?.ES
+  );
+  // Subtitle selector (CC) is always available when subtitles or multilingual spoken content exist
+  const canSelectSubtitles = hasSubtitles || hasMultilingualSpokenContent;
+  // Song subtitle lines are never shown during reflections, audiobooks or podcasts
   const areSubtitlesAvailableInCurrentView =
     hasSubtitles && effectiveFormat !== 'reflection' && effectiveFormat !== 'audiobook' && effectiveFormat !== 'podcast';
 
@@ -4573,7 +4577,7 @@ export function Music() {
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                {areSubtitlesAvailableInCurrentView && (
+                {canSelectSubtitles && (
                   <button
                     type="button"
                     onClick={() => setShowSubtitleMenu(true)}
@@ -4966,7 +4970,7 @@ export function Music() {
                     </button>
                   );
                 })()}
-                {areSubtitlesAvailableInCurrentView && (
+                {canSelectSubtitles && (
                   <button
                     type="button"
                     onClick={() => setShowSubtitleMenu(true)}
@@ -6191,8 +6195,8 @@ export function Music() {
                     )}
 
                     <div className="flex items-center gap-2">
-                      {/* Subtitles CC Button in Top Bar (Only visible in landscape mode when subtitles are available) */}
-                      {areSubtitlesAvailableInCurrentView && (
+                      {/* Subtitles CC Button in Top Bar (Always available when track has subtitles or multilingual spoken content) */}
+                      {canSelectSubtitles && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -7533,8 +7537,8 @@ export function Music() {
                       </span>
                     </button>
 
-                    {/* Subtitle CC Button (Only visible in landscape mode when subtitles are available) */}
-                    {areSubtitlesAvailableInCurrentView && (
+                    {/* Subtitle CC Button (Always available when track has subtitles or multilingual spoken content) */}
+                    {canSelectSubtitles && (
                       <button
                         type="button"
                         onClick={(e) => {
