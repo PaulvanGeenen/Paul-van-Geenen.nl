@@ -6914,27 +6914,29 @@ export function Music() {
 
                 if (!nextUrl) {
                   const spokenLang = getSpokenContentLanguage();
-                  const isDutchAudience = spokenLang === 'NL';
-                  const isSpanishAudience = spokenLang === 'ES';
+                  const isDutchSpoken = spokenLang === 'NL';
+                  const isSpanishSpoken = spokenLang === 'ES';
+                  const isDutchUi = musicLang === 'nl';
+                  const isSpanishUi = musicLang === 'es';
 
                   const hasLocalizedAudiobook = Boolean(
-                    isDutchAudience
+                    isDutchSpoken
                       ? (currentTrack?.audiobooks?.NL || currentTrack?.audiobook)
-                      : isSpanishAudience
+                      : isSpanishSpoken
                         ? (currentTrack?.audiobooks?.ES || currentTrack?.audiobook)
                         : (currentTrack?.audiobooks?.EN || currentTrack?.audiobooks?.GB || currentTrack?.audiobook)
                   );
                   const hasLocalizedPodcast = Boolean(
-                    isDutchAudience
+                    isDutchSpoken
                       ? (currentTrack?.podcasts?.NL || currentTrack?.podcast)
-                      : isSpanishAudience
+                      : isSpanishSpoken
                         ? (currentTrack?.podcasts?.ES || currentTrack?.podcast)
                         : (currentTrack?.podcasts?.EN || currentTrack?.podcasts?.GB || currentTrack?.podcast)
                   );
 
                   const offerAudiobook = Boolean(hasLocalizedAudiobook && effectiveFormat !== 'audiobook');
                   const offerPodcast = Boolean(hasLocalizedPodcast && effectiveFormat !== 'podcast');
-                  const offerReflection = Boolean(isDutchAudience && currentTrack?.reflection && effectiveFormat !== 'reflection');
+                  const offerReflection = Boolean(isDutchSpoken && currentTrack?.reflection && effectiveFormat !== 'reflection');
 
                   if (!currentTrack || isPlaying || (!offerAudiobook && !offerPodcast && !offerReflection)) {
                     return null;
@@ -6950,13 +6952,13 @@ export function Music() {
                       albumLower.includes('geboorte') ||
                       albumLower.includes('bestemming'));
 
-                  const encouragementText = isSpanishAudience
+                  const encouragementText = isSpanishUi
                     ? offerAudiobook && offerPodcast
                       ? '¿Quieres escuchar la historia detrás de esta canción o el podcast completo?'
                       : offerPodcast
                         ? '¿Quieres escuchar el podcast sobre esta canción?'
                         : '¿Quieres escuchar la historia y el significado detrás de esta canción?'
-                    : !isDutchAudience
+                    : !isDutchUi
                       ? offerAudiobook && offerPodcast
                         ? 'Curious about the story behind this song? Choose the spoken background or the podcast.'
                         : offerPodcast
@@ -6984,9 +6986,9 @@ export function Music() {
                                   : 'Benieuwd naar het verhaal en de betekenis achter dit nummer? Luister naar de gesproken achtergrond.'
                               : 'Benieuwd wat er achter dit nummer zit? Luister naar mijn korte persoonlijke reflectie.';
 
-                  const audiobookButtonLabel = isSpanishAudience
+                  const audiobookButtonLabel = isSpanishUi
                     ? 'Escuchar historia'
-                    : !isDutchAudience
+                    : !isDutchUi
                       ? 'Listen to story'
                       : isKrabbels
                         ? 'Luister de krabbel'
@@ -6994,9 +6996,9 @@ export function Music() {
                           ? 'Luisterboek'
                           : 'Luister het verhaal';
 
-                  const podcastButtonLabel = isSpanishAudience
+                  const podcastButtonLabel = isSpanishUi
                     ? 'Escuchar podcast'
-                    : !isDutchAudience
+                    : !isDutchUi
                       ? 'Listen to podcast'
                       : 'Luister podcast';
 
