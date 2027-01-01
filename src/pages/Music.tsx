@@ -825,10 +825,12 @@ export function Music() {
     });
   };
 
-  // Music Section Localization: always automatically follows the visitor's country
+  // Music Section Localization: follows Admin "Taal Preview" if set, otherwise automatically follows the visitor's country
   const [musicLang, setMusicLangState] = useState<MusicLanguage>(getInitialMusicLanguage);
   const [christmasGeoLang, setChristmasGeoLang] = useState<MusicLanguage>(() => {
     if (typeof window === 'undefined') return 'nl';
+    const stored = getStoredMusicLanguage();
+    if (stored) return stored === 'nl' ? 'nl' : 'en';
     const cachedCountry = sessionStorage.getItem('pv_user_country');
     if (cachedCountry) return isCountryNlOrBe(cachedCountry) ? 'nl' : 'en';
     const tz = (() => {
@@ -842,24 +844,42 @@ export function Music() {
 
   const setMusicLang = (lang: MusicLanguage) => {
     setMusicLangState(lang);
+    setStoredMusicLanguage(lang);
   };
 
-  // Detect country via geolocation to always match the visitor's country language
+  // Detect country via geolocation (unless Admin "Taal Preview" override is active)
   useEffect(() => {
+    const saved = getStoredMusicLanguage();
+    if (saved && !manualSubtitleOverrideRef.current) {
+      const previewNl = saved === 'nl';
+      setSubtitlesEnabled(previewNl);
+      if (previewNl) {
+        setSubtitleLang('NL');
+        setSubtitleSize('xl');
+      } else if (saved === 'es') {
+        setSubtitleLang('ES');
+      } else {
+        setSubtitleLang('GB');
+      }
+    }
+
     getUserGeoLocation().then(geo => {
       if (geo && geo.country) {
         const inNlOrBe = isCountryNlOrBe(geo.country);
-        const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
-        setChristmasGeoLang(xmasLang);
-        const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
-        setMusicLangState(detectedLang);
-        if (!manualSubtitleOverrideRef.current) {
-          setSubtitlesEnabled(inNlOrBe);
-          if (inNlOrBe) {
-            setSubtitleLang('NL');
-            setSubtitleSize('xl');
-          } else if (detectMusicLanguageFromCountry(geo.country) === 'es') {
-            setSubtitleLang('ES');
+        const currentSaved = getStoredMusicLanguage();
+        if (!currentSaved) {
+          const xmasLang: 'nl' | 'en' = inNlOrBe ? 'nl' : 'en';
+          setChristmasGeoLang(xmasLang);
+          const detectedLang: MusicLanguage = detectMusicLanguageFromCountry(geo.country);
+          setMusicLangState(detectedLang);
+          if (!manualSubtitleOverrideRef.current) {
+            setSubtitlesEnabled(inNlOrBe);
+            if (inNlOrBe) {
+              setSubtitleLang('NL');
+              setSubtitleSize('xl');
+            } else if (detectedLang === 'es') {
+              setSubtitleLang('ES');
+            }
           }
         }
       }

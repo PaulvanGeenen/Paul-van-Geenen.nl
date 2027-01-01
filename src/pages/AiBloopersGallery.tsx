@@ -71,9 +71,10 @@ export function AiBloopersGallery({ skipWarning = false }: { skipWarning?: boole
   const autoStartAttemptedRef = useRef(false);
 
   useEffect(() => {
+    if (getStoredMusicLanguage()) return;
     getUserGeoLocation()
       .then((geo) => {
-        if (geo?.country) {
+        if (geo?.country && !getStoredMusicLanguage()) {
           setLang(detectMusicLanguageFromCountry(geo.country));
         }
       })

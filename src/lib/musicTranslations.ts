@@ -70,6 +70,11 @@ export const getStoredMusicLanguage = (): MusicLanguage | null => {
 export const getInitialMusicLanguage = (): MusicLanguage => {
   if (typeof window === 'undefined') return 'nl';
 
+  const saved = getStoredMusicLanguage();
+  if (saved) {
+    return saved;
+  }
+
   const cachedCountry = sessionStorage.getItem('pv_user_country');
   if (cachedCountry) {
     return detectMusicLanguageFromCountry(cachedCountry);
